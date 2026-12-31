@@ -42,8 +42,21 @@ internal enum class TapBeside(val closes: Boolean, val isAll: Boolean) {
 /** What the popup under the cover is for. */
 sealed interface TrackPopup {
 
-    /** Whether [match] is the series, to be put on [trackerIds]. */
-    data class Same(val match: Match, val trackerIds: List<Long>) : TrackPopup
+    /** Whether the series is to be tracked on [trackerIds]: these may come by themselves. */
+    sealed interface Question : TrackPopup {
+        val trackerIds: List<Long>
+
+        /** Those too it may go on yet. */
+        val all: List<Long> get() = trackerIds
+    }
+
+    /** Its ids lead to [trackerIds], and MangaBaka is still asked for those on [looking]. */
+    data class Named(override val trackerIds: List<Long>, val looking: List<Long> = emptyList()) : Question {
+        override val all get() = trackerIds + looking
+    }
+
+    /** Whether [match] is the series. */
+    data class Same(val match: Match, override val trackerIds: List<Long>) : Question
 
     /** One of [all]. */
     data class Status(val all: List<ListStatus>) : TrackPopup
@@ -77,6 +90,10 @@ class PageTracking internal constructor(
     var matches: MatchList? by mutableStateOf(null)
         private set
 
+    /** He was asked already since the page is open. */
+    var hasAsked = false
+        private set
+
     /** Whether to remove tracking is asked. */
     var isStopping by mutableStateOf(false)
     private var listing: CoroutineScope? = null
@@ -87,8 +104,9 @@ class PageTracking internal constructor(
         tracking.start()
     }
 
-    /** The page is left for good. */
+    /** The page is left for good, by Back if the popup is still open. */
     fun close() {
+        answered()
         if (isIn) tracking.close()
     }
 
@@ -96,7 +114,24 @@ class PageTracking internal constructor(
         this.popup = popup
         this.isUnasked = isUnasked
         isOpen = true
-        if (popup is TrackPopup.Same) tracking.popupShown()
+        if (popup !is TrackPopup.Question) return
+        hasAsked = true
+        // One that came by itself counts once it was seen, or answered
+        if (!isUnasked) tracking.asked(popup.trackerIds)
+    }
+
+    /** What the open popup asks by itself, null for nothing. */
+    internal val question: TrackPopup.Question?
+        get() = (popup as? TrackPopup.Question)?.takeIf { isOpen && isUnasked }
+
+    /** MangaBaka said more: the open popup asks [now]. */
+    internal fun update(now: TrackPopup.Named) {
+        popup = now
+    }
+
+    /** The user did something about the [question], if only by closing it. */
+    internal fun answered() {
+        question?.let { tracking.asked(it.all) }
     }
 
     internal fun shut() {
@@ -109,6 +144,7 @@ class PageTracking internal constructor(
 
     fun openList() {
         if (listing != null) return
+        answered()
         // Under the list the popup is there because he left it
         isUnasked = false
         val scope = CoroutineScope(scope.coroutineContext + Job(scope.coroutineContext[Job]))

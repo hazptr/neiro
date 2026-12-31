@@ -56,6 +56,7 @@ import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import tachiyomi.core.common.preference.Preference as PreferenceData
 
 /** Mihon's page of the trackers, [screen]. While something is to be asked, Continue at its foot and Back lead there. */
 @Composable
@@ -85,7 +86,7 @@ fun TrackingSettings(screen: SearchableSettings) {
     }
 }
 
-/** The two answers, first on the page once both are there, and what is to be fetched for the first. */
+/** The two answers and Ask to track, first on the page once both are there, and what is to be fetched for the first. */
 @Composable
 fun trackingPreferences(): Array<Preference> {
     val tracking = rememberTracking()
@@ -94,6 +95,10 @@ fun trackingPreferences(): Array<Preference> {
         Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_track_library)) {
             TrackLibraryRow(tracking.own)
         },
+        Preference.PreferenceItem.SwitchPreference(
+            preference = tracking.asksToTrack,
+            title = stringResource(MR.strings.neiro_tracking_ask_to_track),
+        ),
         Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.neiro_refresh_metadata)) {
             RefreshMetadataRow()
         },
@@ -103,8 +108,8 @@ fun trackingPreferences(): Array<Preference> {
     )
 }
 
-/** The user's [own] trackers, and whether something is to be asked about them. */
-private class Tracking(val own: List<Tracker>, val isAsking: Boolean)
+/** The user's [own] trackers, whether something is to be asked about them, and whether he is asked about each series. */
+private class Tracking(val own: List<Tracker>, val isAsking: Boolean, val asksToTrack: PreferenceData<Boolean>)
 
 @Composable
 private fun rememberTracking(): Tracking {
@@ -114,7 +119,7 @@ private fun rememberTracking(): Tracking {
     val loggedIn by remember { trackers.loggedInTrackersFlow() }.collectAsState(trackers.loggedInTrackers())
     val open by answers.open.collectAsState(null)
     // Of the same moment
-    return remember(loggedIn, open) { Tracking(answers.ownTrackers(), answers.openNow().isAny) }
+    return remember(loggedIn, open) { Tracking(answers.ownTrackers(), answers.openNow().isAny, answers.asksToTrack) }
 }
 
 @Composable

@@ -71,15 +71,19 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Block
 import mihon.icons.materialsymbols.rounded.FormatListNumbered
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.PlaylistRemove
 import mihon.icons.materialsymbols.rounded.Search
+import mihon.icons.materialsymbols.rounded.Sync
 import neiro.home.HomeMenuBox
 import neiro.home.HomeMenuItem
 import neiro.look.SeriesOpening
@@ -93,13 +97,16 @@ import neiro.look.uncovered
 import neiro.network.OnReturn
 import neiro.story.HEADER_COVER
 import neiro.story.Story
+import neiro.story.StoryView
 import neiro.story.Word
 import neiro.tray.WorkLine
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What stands right under the cover: one row, with Track or the trackers a series is on, and the popup that opens over it.
@@ -126,6 +133,8 @@ internal fun UnderCover(story: Story) {
     val margin = appLook.margin
     val context = LocalContext.current.applicationContext
     val popup = page.popup
+    val navigator = LocalNavigator.current
+    val automatically = { navigator.push(TrackAutomaticallyRoute) }
     Layout(
         contents = listOf(
             {
@@ -151,7 +160,7 @@ internal fun UnderCover(story: Story) {
                         tracker = page::tracker,
                         cover = { (margin + HEADER_COVER / 2).toPx() },
                         share = { slot.share(page) },
-                        actions = popupActions(story, popup, context),
+                        actions = popupActions(story, popup, context, automatically),
                         modifier = view.touches.onTray.uncovered(0.dp) { slot.share(page) },
                     )
                 }
@@ -172,11 +181,21 @@ internal fun UnderCover(story: Story) {
     }
 }
 
-private fun popupActions(story: Story, popup: TrackPopup, context: Context) = PopupActions(
+/** [automatically] opens the question whether the library is tracked. */
+private fun popupActions(story: Story, popup: TrackPopup, context: Context, automatically: () -> Unit) = PopupActions(
     onSearch = story.tracking::openList,
     onTrack = { isPrivate ->
-        if (popup is TrackPopup.Same) story.tracking.tracking.track(popup.match, isPrivate, context::sayNotPrivate)
-        story.shutPopup()
+        val tracking = story.tracking.tracking
+        when (popup) {
+            is TrackPopup.Named -> tracking.track(popup, isPrivate)
+            is TrackPopup.Same -> tracking.track(popup.match, isPrivate, popup.trackerIds, context::sayNotPrivate)
+            is TrackPopup.Status, TrackPopup.Score -> Unit
+        }
+        story.foldPopup()
+    },
+    onSkip = {
+        if (popup is TrackPopup.Named) story.tracking.tracking.skip(popup)
+        story.foldPopup()
     },
     onStatus = {
         story.tracking.tracking.setStatus(it, context::sayLeft, context::sayRefused)
@@ -187,6 +206,20 @@ private fun popupActions(story: Story, popup: TrackPopup, context: Context) = Po
         story.shutPopup()
     },
     onClose = story::shutPopup,
+    more = if (story.tracking.question == null) {
+        emptyList()
+    } else {
+        listOfNotNull(
+            HomeMenuItem(MR.strings.neiro_track_library, MaterialSymbols.Rounded.Sync) {
+                story.shutPopup()
+                automatically()
+            }.takeIf { story.tracking.tracking.canBeAutomatic },
+            HomeMenuItem(MR.strings.neiro_tracking_dont_ask, MaterialSymbols.Rounded.Block) {
+                story.shutPopup()
+                story.tracking.tracking.askNoMore()
+            },
+        )
+    },
 )
 
 private fun Context.sayNotPrivate(names: List<String>) = sayLeft(MR.strings.neiro_tracking_not_private, names)
@@ -205,10 +238,16 @@ private fun Story.openPopup(popup: TrackPopup, isUnasked: Boolean = false) {
     view.track?.move(tracking, view::moveHeader)
 }
 
+/** The user is done with the popup, if only by doing something else. */
 private fun Story.shutPopup() {
+    tracking.answered()
+    foldPopup()
+}
+
+private fun Story.foldPopup() {
     if (!tracking.isOpen) return
     tracking.shut()
-    foldPopup()
+    moveShut()
 }
 
 /** A tap beside the popup. Returns whether that is all it does. */
@@ -218,12 +257,12 @@ private fun Story.tappedBeside(): Boolean {
     return tap.isAll
 }
 
-private fun Story.foldPopup() = view.track?.move(tracking, view::moveHeader) ?: tracking.gone()
+private fun Story.moveShut() = view.track?.move(tracking, view::moveHeader) ?: tracking.gone()
 
 private fun Story.closeList() {
     val hasPopup = tracking.isOpen
     tracking.closeList()
-    if (hasPopup) foldPopup()
+    if (hasPopup) moveShut()
 }
 
 /** Track: with an id in one tap, with one match by the popup, else from the list. */
@@ -251,22 +290,29 @@ internal fun TrackingOnPage(story: Story) {
             // What the page has put off to its first frames is over then
             repeat(STILL_FRAMES) { withFrameNanos {} }
             page.start()
-            var touched = view.touches.count
+            launch { countOnceSeen(page, view) }
+            val moment = AskMoment(view.touches)
             page.state.collectLatest { state ->
-                if (state is TrackState.Tracked || state == TrackState.Nothing) {
-                    touched = view.touches.count
-                    if (page.popup is TrackPopup.Same) shown.shutPopup()
+                moment.follow(state)
+                val question = state?.asks
+                val open = page.popup.takeIf { page.isOpen }
+                when {
+                    state == null -> return@collectLatest
+
+                    open is TrackPopup.Named && question is TrackPopup.Named -> page.update(question)
+
+                    // It is tracked by now, or nobody is to be asked any more
+                    open is TrackPopup.Named || (open is TrackPopup.Same && state !is TrackState.Untracked) ->
+                        shown.foldPopup()
                 }
-                val match = (state as? TrackState.Untracked)?.lookup as? Lookup.One ?: return@collectLatest
-                if (!match.opens) return@collectLatest
+                if (question == null || page.hasAsked) return@collectLatest
                 // The dialog it was added from may still be closing
                 val _ = withTimeoutOrNull(CLOSING) { snapshotFlow { window.isWindowFocused }.first { it } }
                 val isAlone = window.isWindowFocused && !shown.state.isAnySelected && page.matches == null
-                val isUntouched = view.touches.isUntouched(touched, view.scrolled())
-                if (!isAlone || !isUntouched) return@collectLatest
+                if (!moment.isNow(isAlone, view.scrolled())) return@collectLatest
                 launch {
                     view.touches.moves {
-                        shown.openPopup(TrackPopup.Same(match.match, match.trackerIds), isUnasked = true)
+                        shown.openPopup(question, isUnasked = true)
                         val _ = snapshotFlow { view.across.isMoving }.first { !it }
                     }
                 }
@@ -290,7 +336,7 @@ internal fun TrackingOnPage(story: Story) {
             tracker = page::tracker,
             trackersOf = page::trackersOf,
             onPick = { match, isPrivate ->
-                page.tracking.track(match, isPrivate, context::sayNotPrivate)
+                page.tracking.track(match, isPrivate, onLeft = context::sayNotPrivate)
                 story.closeList()
             },
             onNone = {
@@ -302,6 +348,18 @@ internal fun TrackingOnPage(story: Story) {
     }
     if (page.isStopping) StopTracking(page)
 }
+
+/** The trackers of a popup that came by itself count as asked about once that was in sight for a second. */
+private suspend fun countOnceSeen(page: PageTracking, view: StoryView) =
+    snapshotFlow { page.question?.trackerIds }.collectLatest { trackers ->
+        if (trackers == null) return@collectLatest
+        var seen = Duration.ZERO
+        while (seen < SEEN) {
+            delay(LOOK_AGAIN)
+            seen = if (view.track?.isSeen == true) seen + LOOK_AGAIN else Duration.ZERO
+        }
+        page.tracking.asked(trackers)
+    }
 
 /** The row before a series is tracked: what knows it, the [trackers] its source names or MangaBaka, and [words]. */
 private data class TrackLine(
@@ -693,7 +751,7 @@ private const val STILL_FRAMES = 3
 private val ROW_TOP = 12.dp
 private val ROW = 48.dp
 private val LOGO = 28.dp
-private const val DIMMED = 0.4f
+internal const val DIMMED = 0.4f
 
 /** How much of a logo is in sight under the next one at least. */
 private val LEAST_STEP = 10.dp
@@ -703,9 +761,11 @@ private val FACE_GAP = 8.dp
 
 /** MangaBaka's picture beside the trackers, and how far under words the line runs. */
 private val BESIDE = 24.dp
-private val LINE_UNDER = 6.dp
+internal val LINE_UNDER = 6.dp
 
 /** Where the popup starts under the cover, and what is after it. */
 private val POPUP_TOP = 14.dp
 private val POPUP_AFTER = 4.dp
 private val CLOSING = 500.milliseconds
+private val SEEN = 1.seconds
+private val LOOK_AGAIN = 100.milliseconds

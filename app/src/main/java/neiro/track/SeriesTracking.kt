@@ -9,11 +9,14 @@ import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.system.isOnline
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -31,12 +34,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
 import neiro.story.StoryTrack
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -97,8 +102,20 @@ class SeriesTracking internal constructor(
         app.getManga.await(mangaId)?.let { app.matched.among(it, tracks) }.orEmpty()
     }.distinctUntilChanged()
 
-    /** The popup came up while this page is open. */
-    private val isShown = MutableStateFlow(false)
+    /** The trackers he was asked about while this page is open: what he is asked stays until that is answered. */
+    private val askedHere = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** The ids this page knows of the series. */
+    @Volatile
+    private var ids: Map<MangaTracker, String> = emptyMap()
+
+    /** What MangaBaka is asked for those of the trackers in question, once while the page is open: whether it answered. */
+    @Volatile
+    private var idLookup: Deferred<Boolean>? = null
+    private val idsAsked = MutableStateFlow<AutoTracking.Fill?>(null)
+
+    /** What he is to be asked about by the series' ids. Beside the basis: what goes by that isn't begun anew for it. */
+    private val asksByIds = MutableStateFlow<TrackPopup.Named?>(null)
     private var job: Job? = null
 
     /** How often it was to look again. */
@@ -110,7 +127,10 @@ class SeriesTracking internal constructor(
         app.auto.open(mangaId)
         job = scope.launch(dispatcher) {
             val adding = MutableStateFlow<Adding?>(null)
-            launch { app.auto.fill(mangaId).toAdding().collect { adding.value = it } }
+            launch {
+                combine(app.auto.fill(mangaId), idsAsked) { fill, asked -> fill ?: asked }.toAdding()
+                    .collect { adding.value = it }
+            }
             launch {
                 // One the source names only now follows too
                 app.getManga.subscribe(mangaId).map { it.trackers }.distinctUntilChanged()
@@ -149,15 +169,14 @@ class SeriesTracking internal constructor(
         /** The user has to look for it himself. */
         data object Plain : Basis
 
-        /** It is looked for as [title], for the [trackers]; the popup [mayOpen] by itself unless he took it off before. */
-        data class Unnamed(val title: String, val trackers: Map<MangaTracker, Long>, val mayOpen: Boolean) : Basis
+        /** It is looked for as [title], for the [trackers]; he may be asked by itself about those on [unasked]. */
+        data class Unnamed(val title: String, val trackers: Map<MangaTracker, Long>, val unasked: Set<Long>) : Basis
     }
 
     private fun basis(): Flow<Basis> {
         val series = app.getManga.subscribe(mangaId).distinctUntilChanged()
         val links = combine(app.getTracks.subscribe(mangaId), app.auto.pending(mangaId)) { _, _ -> }
-        val answers =
-            combine(app.said.trackedOn, app.said.matches, app.trackerManager.loggedInTrackersFlow()) { _, _, _ -> }
+        val answers = combine(app.said.changes, app.trackerManager.loggedInTrackersFlow(), idsAsked) { _, _, _ -> }
         val hidden = combine(
             HiddenSeries.locked,
             series.map { it.source }.distinctUntilChanged().transformLatest { emitAll(app.getIncognito.subscribe(it)) },
@@ -192,6 +211,7 @@ class SeriesTracking internal constructor(
                 pickedScore(manga)?.takeIf { ListChanges.isScoredWith(tracker, link, it) }
                     ?: tracker.get10PointScore(link).roundToInt()
             }
+            asksByIds.value = askByIds(manga, pending)
             return Basis.On(own, furthest, points, isWaiting = linked.isEmpty())
         }
         val trackers = app.finder.unlinked(manga)
@@ -202,14 +222,65 @@ class SeriesTracking internal constructor(
             if (hasFailed) return Basis.Plain
             val bySource = app.finder.sourceIds(manga)
             val named = byIds.filter { TrackFinder.trackerOf(it.id) in bySource }
+            asksByIds.value = askByIds(manga, pending)
             return Basis.Named(byIds.map { it.id }, named.map { it.id })
         }
         val ids = trackers.mapValues { it.value.id }
         val isAsked = app.finder.asksCatalog && app.finder.named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
         if (isAsked) return Basis.NotFound
         if (app.finder.isQuiet(manga) || NO_MATCH in asked(manga)) return Basis.Plain
-        val mayOpen = !app.finder.isLeftOut(manga) && app.finder.open(manga).isNotEmpty()
-        return Basis.Unnamed(manga.title, ids, mayOpen)
+        // What he wants private isn't asked about with a button that makes it public
+        val isAskedAbout = SHOWN_ONCE !in asked(manga) && !app.finder.isPrivate(manga)
+        val unasked = if (isAskedAbout) unasked(manga, isTrackedToo = true) else emptyMap()
+        return Basis.Unnamed(manga.title, ids, unasked.values.mapTo(HashSet()) { it.id })
+    }
+
+    /**
+     * The trackers [manga] isn't on that he may be asked about by itself: not skipped, and not asked about before this
+     * page was opened. [isTrackedToo] as in [TrackingAnswers.askedAbout].
+     */
+    private suspend fun unasked(manga: Manga, isTrackedToo: Boolean): Map<MangaTracker, Tracker> {
+        val about = app.said.askedAbout(isTrackedToo)
+        if (about.isEmpty()) return emptyMap()
+        val asked = asked(manga)
+        return app.finder.open(manga)
+            .filterValues { it.id in about && ("${it.id}" !in asked || it.id in askedHere.value) }
+    }
+
+    /**
+     * What he is to be asked by itself: whether [manga] goes on the trackers its ids lead to. What its source names is
+     * there at once, and MangaBaka is asked for the others.
+     */
+    private suspend fun askByIds(manga: Manga, pending: List<AutoTracking.Pick>): TrackPopup.Named? {
+        val trackers = unasked(manga, isTrackedToo = false).filterValues { it.id !in pending.map { it.trackerId } }
+        if (trackers.isEmpty()) return null
+        val known = app.finder.known(manga, before = ids)
+        ids = known.ids
+        val on = trackers.filterKeys { it in known.ids }
+        val others = trackers.filterKeys { it !in known.ids && it in MangaBakaCatalog.TRACKERS }
+        if (!known.isAll && others.isNotEmpty()) lookUpIds(manga, others.keys)
+        val looking = if (!known.isAll && idsAsked.value?.isAsking == true) others else emptyMap()
+        return TrackPopup.Named(on.values.map { it.id }, looking.values.map { it.id }).takeIf { on.isNotEmpty() }
+    }
+
+    /** Has MangaBaka say the ids of [manga] on [sites]. It goes on when the page is left, which has them the next time. */
+    private fun lookUpIds(manga: Manga, sites: Set<MangaTracker>) {
+        if (idLookup != null || !app.context.isOnline()) return
+        idsAsked.value = AutoTracking.Fill(isAsking = true)
+        idLookup = app.appScope.async {
+            try {
+                val found = withTimeoutOrNull(PATIENCE) { app.finder.ids(manga, sites, byLinked = true) }
+                if (found != null) app.finder.saveAnswers()
+                found != null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "MangaBaka: no answer about an id" }
+                false
+            } finally {
+                idsAsked.value = AutoTracking.Fill(isAsking = false)
+            }
+        }
     }
 
     private suspend fun FlowCollector<TrackState>.show(basis: Basis, adding: Flow<Adding?>) {
@@ -219,9 +290,9 @@ class SeriesTracking internal constructor(
             Basis.Plain -> emit(TrackState.Untracked())
 
             is Basis.Named -> emitAll(
-                adding.map {
-                    val lookup = if (it?.isSearching == true) Lookup.Searching else Lookup.None
-                    TrackState.Untracked(basis.byIds, basis.named, lookup)
+                combine(adding, asksByIds) { adding, asks ->
+                    val lookup = if (adding?.isSearching == true) Lookup.Searching else Lookup.None
+                    TrackState.Untracked(basis.byIds, basis.named, lookup, asks)
                 },
             )
 
@@ -232,7 +303,8 @@ class SeriesTracking internal constructor(
                     adding,
                     app.auto.canUndo(mangaId),
                     if (basis.isWaiting) isWorking() else flowOf(false),
-                ) { adding, canUndo, isWorking ->
+                    asksByIds,
+                ) { adding, canUndo, isWorking, asks ->
                     val status = ListStatus.of(basis.furthest.status)
                     TrackState.Tracked(
                         basis.tracks,
@@ -243,16 +315,12 @@ class SeriesTracking internal constructor(
                         canUndo,
                         basis.isWaiting,
                         isWorking,
+                        asks,
                     )
                 },
             )
 
-            is Basis.Unnamed -> emitAll(
-                combine(lookup(basis), isShown) { lookup, isShown ->
-                    val now = if (lookup is Lookup.One && isShown) lookup.copy(opens = false) else lookup
-                    TrackState.Untracked(lookup = now)
-                },
-            )
+            is Basis.Unnamed -> emitAll(lookup(basis).map { TrackState.Untracked(lookup = it, asks = asks(it, basis)) })
         }
     }
 
@@ -271,12 +339,12 @@ class SeriesTracking internal constructor(
         val manga = app.getManga.await(mangaId) ?: return@transformLatest
         lookUp(manga, basis)
         // The list may get an answer after there was none
-        emitAll(app.titles.answers(manga).map { resultOf(manga, basis, it) })
+        emitAll(app.titles.answers(manga).map { resultOf(basis, it) })
     }
 
     private suspend fun FlowCollector<Lookup>.lookUp(manga: Manga, basis: Basis.Unnamed) {
         val known = app.titles.known(manga)
-        if (known != null) return emit(resultOf(manga, basis, known))
+        if (known != null) return emit(resultOf(basis, known))
         emit(Lookup.None)
         // It goes on, and if it names the series this starts over
         val source = app.titles.askSource(mangaId)
@@ -291,23 +359,24 @@ class SeriesTracking internal constructor(
             delay(SHOWN - since.elapsedNow())
         }
         val answer = asked.await()
-        val found = answer.matches?.let { resultOf(manga, basis, it) }
+        val found = answer.matches?.let { resultOf(basis, it) }
         emit(found ?: if (answer.isLost) Lookup.Offline else Lookup.None)
     }
 
-    private fun resultOf(manga: Manga, basis: Basis.Unnamed, found: List<Match>): Lookup {
+    /** Whether the one comic with its name is the series. With another of its name it may not be this one. */
+    private fun asks(found: Lookup, basis: Basis.Unnamed): TrackPopup.Same? {
+        if (found !is Lookup.One || !found.isOnly) return null
+        val on = found.trackerIds.filter { it in basis.unasked }
+        return if (on.isEmpty()) null else TrackPopup.Same(found.match, on)
+    }
+
+    private fun resultOf(basis: Basis.Unnamed, found: List<Match>): Lookup {
         // The list has only those that can be tracked
         val on = found.associateWith { match -> basis.trackers.filterKeys { it in match.ids }.values.toList() }
             .filterValues { it.isNotEmpty() }
         return when (on.size) {
             0 -> Lookup.NoMatch
-
-            // With another of its name it may not be this one
-            1 -> {
-                val opens = basis.mayOpen && found.size == 1 && asked(manga).isEmpty()
-                Lookup.One(on.keys.single(), on.values.single(), opens)
-            }
-
+            1 -> Lookup.One(on.keys.single(), on.values.single(), isOnly = found.size == 1)
             else -> Lookup.Several(on.size)
         }
     }
@@ -338,11 +407,60 @@ class SeriesTracking internal constructor(
 
     // What the user does
 
-    /** The popup came up by itself, or he opened it: it doesn't by itself again. */
-    fun popupShown() {
-        isShown.value = true
-        act { setAsked(it) }
+    /** He was asked about [trackers]: he isn't by itself again. */
+    fun asked(trackers: Collection<Long>) {
+        askedHere.update { it + trackers }
+        act { setAsked(it, trackers.map(Long::toString)) }
     }
+
+    /** Track in the popup: it goes on the trackers that has, once MangaBaka has said it those it is still asked for. */
+    fun track(question: TrackPopup.Named, isPrivate: Boolean = false) {
+        asked(question.trackerIds)
+        act { manga ->
+            if (isPrivate) app.finder.keepPrivate(manga)
+            pick(manga, question.trackerIds, isPrivate)
+            val lookup = idLookup
+            if (question.looking.isEmpty() || lookup == null) return@act
+            // Without an answer he is asked about them another time
+            if (!lookup.await()) return@act
+            asked(question.looking)
+            val now = app.getManga.await(mangaId) ?: return@act
+            val on = app.finder.links(now).map { it.trackerId } + app.auto.pendingNow(mangaId).map { it.trackerId }
+            // He took it back
+            if (question.trackerIds.none { it in on }) return@act
+            ids = app.finder.known(now, before = ids).ids
+            pick(now, question.looking, isPrivate)
+        }
+    }
+
+    /** Has [manga] linked by its [ids] on those of [trackers] where it may be; privately too where it is so elsewhere. */
+    private suspend fun pick(manga: Manga, trackers: List<Long>, isPrivate: Boolean) {
+        val bySource = app.finder.sourceIds(manga)
+        val isKeptPrivate = isPrivate || app.finder.isPrivate(manga)
+        val picks = app.finder.open(manga).filterValues { it.id in trackers }.mapNotNull { (site, tracker) ->
+            val id = ids[site] ?: return@mapNotNull null
+            AutoTracking.Pick(
+                trackerId = tracker.id,
+                id = id,
+                isPrivate = isKeptPrivate,
+                isMatched = site !in bySource,
+                isInLibrary = true,
+            )
+        }
+        if (picks.isNotEmpty()) app.auto.track(mangaId, picks)
+    }
+
+    /** Skip: it is never put on any of the [question]'s trackers by itself. */
+    fun skip(question: TrackPopup.Named) {
+        asked(question.all)
+        act { app.finder.leaveOut(it, question.all.toSet()) }
+    }
+
+    /** Whether the library isn't tracked on some tracker of his. */
+    val canBeAutomatic: Boolean get() = app.said.notTracked().isAny
+
+    /** The popup's Don't ask: none comes by itself any more. */
+    fun askNoMore() = app.said.asksToTrack.set(false)
 
     /**
      * Track, where that is all it takes ([TrackState.Untracked.isOneTap]); with [isPrivate] only where entries can be
@@ -351,13 +469,18 @@ class SeriesTracking internal constructor(
     fun track(isPrivate: Boolean = false) = act { app.auto.trackByIds(it, isPrivate = isPrivate) }
 
     /**
-     * Tracks it as [match], on all trackers that has it on. One that is tracked already is put on this entry instead,
-     * and comes off the trackers that only the wrong match, or the source, had it on. The user's lists keep the entries
-     * they had. A tracker it was on keeps it as private or public as it was; if it was private on any, a new one gets it
-     * private too or not at all. Where that leaves none it stays as it is, and [onLeft] gets the names of those that have
-     * no private entries.
+     * Tracks it as [match], on all trackers that has it on, or [only] on those of them. One that is tracked already is
+     * put on this entry instead, and comes off the trackers that only the wrong match, or the source, had it on. The
+     * user's lists keep the entries they had. A tracker it was on keeps it as private or public as it was; if it was
+     * private on any, a new one gets it private too or not at all. Where that leaves none it stays as it is, and [onLeft]
+     * gets the names of those that have no private entries.
      */
-    fun track(match: Match, isPrivate: Boolean = false, onLeft: (List<String>) -> Unit = {}) = act { manga ->
+    fun track(
+        match: Match,
+        isPrivate: Boolean = false,
+        only: List<Long>? = null,
+        onLeft: (List<String>) -> Unit = {},
+    ) = act { manga ->
         val links = app.finder.links(manga)
         val was = links.map { it.trackerId to it.private } +
             app.auto.pendingNow(mangaId).map { it.trackerId to it.isPrivate }
@@ -365,7 +488,9 @@ class SeriesTracking internal constructor(
         val public = was.map { it.first } - private
         val isPrivateElsewhere = isPrivate || private.isNotEmpty()
         val isPrivateOn = { tracker: Tracker -> if (tracker.id in public) isPrivate else isPrivateElsewhere }
-        val matching = app.finder.own().filterKeys { it in match.ids }
+        val matching = app.finder.own().filter { (site, tracker) ->
+            site in match.ids && (only == null || tracker.id in only)
+        }
         val trackers = matching.filterValues { !isPrivateOn(it) || it.supportsPrivateTracking }
         // Taking the old ones off would be all that is left to do
         if (trackers.isEmpty() && matching.isNotEmpty()) return@act onLeft(matching.values.map { it.name })
@@ -386,7 +511,7 @@ class SeriesTracking internal constructor(
         // Its source would have it there again
         app.finder.leaveOut(manga, bySource)
         app.finder.keepPrivate(manga, isPrivateElsewhere)
-        setAsked(manga)
+        setAsked(manga, to.map(Long::toString))
         app.auto.track(mangaId, picks)
         // One tracker's own entry leads to the others'
         if (!match.isFromCatalog && app.finder.asksCatalog) {
@@ -400,7 +525,7 @@ class SeriesTracking internal constructor(
         val isChange = app.finder.links(manga).any { it.trackerId == trackerId }
         app.finder.letIn(manga, setOf(trackerId))
         if (isPrivate) app.finder.keepPrivate(manga)
-        setAsked(manga)
+        setAsked(manga, listOf("$trackerId"))
         val pick = AutoTracking.Pick(
             trackerId = trackerId,
             id = id,
@@ -412,7 +537,7 @@ class SeriesTracking internal constructor(
     }
 
     /** None of these: it is neither asked about nor looked for by itself again. */
-    fun noneOfThese() = act { setAsked(it, NO_MATCH) }
+    fun noneOfThese() = act { setAsked(it, listOf(NO_MATCH)) }
 
     fun undo() = act { app.auto.undo(it) }
 
@@ -468,20 +593,26 @@ class SeriesTracking internal constructor(
         val _ = app.appScope.launch { app.getManga.await(mangaId)?.let { block(it) } }
     }
 
-    /** What the user was asked about [manga]: anything means that the popup, or the tray before it, was there. */
+    /** What the user was asked about [manga]: the trackers' ids, and [SHOWN_ONCE] and [NO_MATCH]. */
     private fun asked(manga: Manga): Set<String> = app.settings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
         ?.let(SeriesSettingsImport::decodeSet)
         .orEmpty()
 
-    private fun setAsked(manga: Manga, what: String = SHOWN_ONCE) = app.settings.set(
+    private fun setAsked(manga: Manga, what: List<String>) = app.settings.set(
         SeriesKey.of(manga),
         SeriesSettings.TRACKING_ASKED,
         SeriesSettingsImport.encodeSet(asked(manga) + what),
     )
 
     private companion object {
+        /** The popup for a match by its name was there, in 0.21.3.48 and 49, which didn't count for each tracker. */
         const val SHOWN_ONCE = "shown"
+
+        /** None of the matches by its name is the series. */
         const val NO_MATCH = "none"
+
+        /** How long MangaBaka is waited for: it may want ten seconds to itself first. */
+        val PATIENCE = 20.seconds
 
         /** What takes no longer isn't said to be searched, and what is said stands for at least as long as [SHOWN]. */
         val QUICK = 500.milliseconds

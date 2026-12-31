@@ -255,6 +255,22 @@ class TrackFinder(
         // The links of an entry there needn't have the id sources give
         named(manga).takeUnless { SameSeries.differ(it, linked - MangaTracker.Comick) }.orEmpty()
 
+    /** What is known of a series' [ids] without asking anyone; [isAll] when the catalog has no more to say. */
+    class Known(val ids: Map<MangaTracker, String>, val isAll: Boolean)
+
+    /**
+     * The ids of [manga] that its source names and those the catalog said, by the entries the user linked too. What was
+     * known [before] still counts, unless he linked another entry since.
+     */
+    suspend fun known(manga: Manga, before: Map<MangaTracker, String> = emptyMap()): Known {
+        val linked = linked(manga)
+        val named = named(manga, linked)
+        val said = if (asksCatalog) answerOf(manga, named + linked) else null
+        val isAsked = asksCatalog && (named + linked).keys.any { it in MangaBakaCatalog.ASKED_BY }
+        val old = before.takeUnless { SameSeries.differ(it, linked - MangaTracker.Comick) }.orEmpty()
+        return Known(old + said.orEmpty() + named, isAll = said != null || !isAsked)
+    }
+
     /** What the catalog has for the ids [asked], unless that speaks against those [known] of [manga]. */
     private suspend fun catalogIds(
         manga: Manga,
@@ -300,9 +316,6 @@ class TrackFinder(
     /** The trackers the series [key] is kept off, by their ids. */
     private fun leftOut(key: SeriesKey): Set<String> =
         seriesSettings.get(key, SeriesSettings.TRACKERS_UNLINKED)?.let(SeriesSettingsImport::decodeSet).orEmpty()
-
-    /** Whether the user took [manga] off any tracker, or wants it private. */
-    fun isLeftOut(manga: Manga): Boolean = leftOut(SeriesKey.of(manga)).isNotEmpty()
 
     /** Keeps [manga] off the trackers with [ids]. */
     fun leaveOut(manga: Manga, ids: Set<Long>) = setLeftOut(manga, ids.mapTo(HashSet()) { "$it" })

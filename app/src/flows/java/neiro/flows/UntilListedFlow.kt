@@ -19,6 +19,7 @@ class UntilListedFlow : Flow() {
     override fun fill(home: Home) {
         home.isSetUp()
         home.isLoggedIn(tracksLibrary = false, asksMangaBaka = false)
+        home.neverAsksToTrack()
         home.library(comics)
     }
 

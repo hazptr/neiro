@@ -18,6 +18,7 @@ import neiro.settings.NeiroSettingsScreen
 import neiro.settings.SettingsPage
 import neiro.setup.RestoreFromRoute
 import neiro.setup.RestoreFromScreen
+import neiro.track.TrackAutomaticallyRoute
 import neiro.track.TrackingQuestionsRoute
 import neiro.track.TrackingQuestionsScreen
 import neiro.updates.LibraryUpdatesRoute
@@ -65,6 +66,9 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
     }
     entry<TrackingQuestionsRoute>(metadata = TwoPaneSettingsScene.fullScreen()) {
         TrackingQuestionsScreen()
+    }
+    entry<TrackAutomaticallyRoute>(metadata = TwoPaneSettingsScene.fullScreen()) {
+        TrackingQuestionsScreen(isAgain = true)
     }
     entry<UpdateHistoryRoute> {
         UpdateHistoryScreen()

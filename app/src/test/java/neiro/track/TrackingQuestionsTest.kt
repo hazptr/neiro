@@ -111,6 +111,32 @@ class TrackingQuestionsTest {
     }
 
     @Test
+    fun `Ask first has him asked about each series, whatever the switch said`() {
+        said.setMangaBaka(false)
+        said.asksToTrack.set(false)
+        model().back().shouldBeTrue()
+        said.asksToTrack.get().shouldBeFalse()
+
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        model().answer(false).shouldBeTrue()
+        said.asksToTrack.get().shouldBeTrue()
+        said.askedAbout(isTrackedToo = false) shouldBe setOf(1L, 2L)
+    }
+
+    @Test
+    fun `Track automatically asks again for the trackers it isn't tracked on`() {
+        said.setMangaBaka(false)
+        said.setLibrary(listOf(2), false)
+        fun again() = TrackingQuestionsModel(world.auto, said, said.notTracked()).also { models += it }
+        again().library().names shouldBe listOf("AniList")
+        again().back().shouldBeTrue()
+        said.trackedOn() shouldBe emptySet()
+        again().answer(true).shouldBeTrue()
+        said.trackedOn() shouldBe setOf(2L)
+        again().question.value shouldBe null
+    }
+
+    @Test
     fun `closed with the app the rest is asked another time`() {
         model().answer(false).shouldBeFalse()
         // At once with the library, and its number still comes

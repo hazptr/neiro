@@ -569,6 +569,10 @@
     <string name="neiro_tracking_match_ask">Look up series on MangaBaka?</string>
     <string name="neiro_tracking_match_about">Sends your titles to a manga database to fill in your trackers</string>
     <string name="neiro_tracking_yes">Yes</string>
+    <string name="neiro_tracking_ask_first">Ask first</string>
+    <string name="neiro_tracking_ask_to_track">Ask to track</string>
+    <string name="neiro_tracking_skip">Skip</string>
+    <string name="neiro_tracking_dont_ask">Don\'t ask</string>
     <string name="neiro_tracking_library_ask">Automatically track series on %1$s?</string>
     <string name="neiro_tracking_linked">Only series with tracker links</string>
     <string name="neiro_tracking_set_up">Set up</string>

@@ -76,6 +76,8 @@ class SeriesTrackingTest {
 
     private fun lookup() = (page.state.value as TrackState.Untracked).lookup
 
+    private fun asks() = page.state.value?.asks
+
     private fun adding() = (page.state.value as TrackState.Tracked).adding
 
     private suspend fun TestScope.work(): TrackState? {
@@ -98,21 +100,22 @@ class SeriesTrackingTest {
 
     @Test
     fun `one match opens the popup by itself, once, and tracks it on a tap`() = test {
+        world.said.setLibrary(listOf(2), false)
         world.byName =
             { listOf(world.entry(aniList = 5, mal = 6), world.entry(aniList = 7, called = "Harbour lights")) }
         open()
         val one = lookup().shouldBeInstanceOf<Lookup.One>()
-        one.opens.shouldBeTrue()
         one.trackerIds shouldBe listOf(2L)
-        page.popupShown()
+        asks() shouldBe TrackPopup.Same(one.match, listOf(2))
+        page.asked(listOf(2))
         after(1)
-        lookup() shouldBe one.copy(opens = false)
         page.close()
 
         // Known the next time, and it isn't opened again
         newPage()
         open()
-        lookup() shouldBe one.copy(opens = false)
+        lookup() shouldBe one
+        asks() shouldBe null
         world.asked shouldHaveSize 1
 
         page.track(one.match)
@@ -168,7 +171,7 @@ class SeriesTrackingTest {
         after(1)
         newPage()
         open()
-        lookup().shouldBeInstanceOf<Lookup.One>().opens.shouldBeTrue()
+        lookup().shouldBeInstanceOf<Lookup.One>()
         world.asked shouldHaveSize 1
     }
 
@@ -235,6 +238,7 @@ class SeriesTrackingTest {
 
     @Test
     fun `only matches the list has are counted, and one of several isn't asked about by itself`() = test {
+        world.said.setLibrary(listOf(2), false)
         val elsewhere = world.entry(mal = 6, id = 7)
         world.byName = { listOf(elsewhere, world.entry(aniList = 5), world.entry(aniList = 7, id = 8)) }
         open()
@@ -249,22 +253,24 @@ class SeriesTrackingTest {
         open()
         val one = lookup().shouldBeInstanceOf<Lookup.One>()
         one.trackerIds shouldBe listOf(2L)
-        one.opens.shouldBeFalse()
+        asks() shouldBe null
     }
 
     @Test
     fun `taken off again its match stands in the row, and the popup stays shut`() = test {
+        world.said.setLibrary(listOf(2), false)
         world.byName = { listOf(world.entry(aniList = 5)) }
         world.links.value = listOf(world.link(1, 2, 5))
         open().shouldBeInstanceOf<TrackState.Tracked>()
         page.stop(isOffLists = false) {}
         after(1)
-        lookup().shouldBeInstanceOf<Lookup.One>().opens.shouldBeFalse()
+        lookup().shouldBeInstanceOf<Lookup.One>()
+        asks() shouldBe null
         page.close()
         newPage()
         open()
         val one = lookup().shouldBeInstanceOf<Lookup.One>()
-        one.opens.shouldBeFalse()
+        asks() shouldBe null
         world.asked shouldHaveSize 1
         world.isWorkWaiting.shouldBeFalse()
 
@@ -281,12 +287,13 @@ class SeriesTrackingTest {
     }
 
     @Test
-    fun `taken off one of his trackers only, the popup stays shut too`() = test {
+    fun `taken off one of his trackers only, the popup asks about the others`() = test {
+        world.said.setLibrary(listOf(1, 2), false)
         world.loggedIn.value = listOf(world.aniList, world.mal)
         world.finder.leaveOut(world.series.value.getValue(1), setOf(1))
-        world.byName = { listOf(world.entry(aniList = 5)) }
+        world.byName = { listOf(world.entry(aniList = 5, mal = 6)) }
         open()
-        lookup().shouldBeInstanceOf<Lookup.One>().opens.shouldBeFalse()
+        asks().shouldBeInstanceOf<TrackPopup.Same>().trackerIds shouldBe listOf(2L)
     }
 
     @Test
@@ -913,16 +920,16 @@ class SeriesTrackingTest {
 
     @Test
     fun `a popup stays until it is folded, and one under the list isn't unasked any more`() = test {
+        world.said.setLibrary(listOf(2), false)
         world.byName = { listOf(world.entry(aniList = 5)) }
         val on = PageTracking(page, mockk(), backgroundScope)
         // Never started, there is nothing to end
         on.close()
         on.start()
-        val match = (after(1) as TrackState.Untracked).lookup.shouldBeInstanceOf<Lookup.One>()
-        match.opens.shouldBeTrue()
-        on.open(TrackPopup.Same(match.match, match.trackerIds), isUnasked = true)
+        val question = after(1)!!.asks.shouldBeInstanceOf<TrackPopup.Same>()
+        on.open(question, isUnasked = true)
         after(1)
-        (lookup() as Lookup.One).opens.shouldBeFalse()
+        on.question shouldBe question
         on.isUnasked.shouldBeTrue()
         on.openList()
         on.matches!!.only shouldBe null
