@@ -297,6 +297,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `DownloadCache`: the init loads the index first (one line). `MangaDirectory` gains `neiroKey` (last field), set by `folderKey(...)`
     wherever one is made. Every `getValidChapterDirNames(...)` is `provider.filesOf(...)`, and the two counts of a series
     `provider.neiroIndex.count(...)`. `getDownloadedChapterIds` also takes the series' url.
+    `RootDirectory` gains `names` (last field) for `rootNames`, by which `ChapterFiles.isListed` tells a downloads folder the user
+    emptied from one that only reads as empty; `invalidateCache` can leave the index on disk (`deleteDiskCache`).
+  - `SettingsAdvancedScreen`: "Reindex downloads" calls `ChapterFiles.reindex()`, which also takes an empty folder for one.
   - `Downloader`: `chapterFiles`; `queueChapters` asks `chapterFiles.stored(...)` what is downloaded, `downloadChapter` takes the folder's
     name from `chapterFiles.expect(download)`.
   - `DownloadManager`: `renameChapter` is `seriesFiles.rename(...)` in the series' folder lock, `renameManga` passes the manga to

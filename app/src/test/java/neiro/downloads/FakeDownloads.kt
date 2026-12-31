@@ -369,6 +369,7 @@ class FakeDownloads {
             }
         }
         every { folders() } returns emptyMap()
+        every { rootNames } returns emptySet()
         every { rootListed } answers { this@FakeDownloads.rootListed }
         // A fixed index changes as Mihon's does; one following the folders needs nothing
         coEvery { removeChapter(any(), any()) } answers {

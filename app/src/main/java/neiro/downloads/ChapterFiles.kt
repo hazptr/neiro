@@ -114,6 +114,13 @@ class ChapterFiles(
     /** Whether every folder was looked at once. */
     private val isLookedAt = preferenceStore.getBoolean(Preference.appStateKey("neiro_downloads_looked_at"), false)
 
+    /** Whether the user said that the downloads folder, which lists as empty, is ([reindex]). */
+    private val isEmptied = preferenceStore.getBoolean(Preference.appStateKey("neiro_downloads_emptied"), false)
+
+    /** Whether the user asked for the rebuild that comes next. */
+    @Volatile
+    private var isAsked = false
+
     /** Held while [lookAtAll] runs. */
     private val looking = Mutex()
 
@@ -191,14 +198,42 @@ class ChapterFiles(
     }
 
     /**
-     * Whether the download cache says which files [manga] has: not while the downloads folder couldn't be listed, or is
-     * empty though files of it are known, as Android gives a picked folder it can't read.
+     * Whether the download cache says which files [manga] has: not while the downloads folder couldn't be listed. Where
+     * files of it are known but its folder isn't there, only a listing that surely is one says that they are gone.
+     *
+     * Android also gives a picked folder it can't read as empty. One the user emptied still has the `.nomedia` the app put
+     * there; without anything in it, it is only taken for empty once the user has said so ([reindex]). The source's folder
+     * may be there too, and the source not have been known when it was listed.
      */
     suspend fun isListed(manga: Manga): Boolean {
+        if (!cache.rootListed) return false
+        if (cache.chapterDirNames(manga.title, manga.source) != null || !hasKnown(manga)) return true
+        val names = cache.rootNames
+        if (names.isEmpty()) return isEmptied.get()
+        val source = provider.getSourceDirName(sourceManager.getOrStub(manga.source))
+        return manga.source in cache.folders() || names.none { it.equals(source, ignoreCase = true) }
+    }
+
+    /** Whether files of [manga] are known in its folder, there now or not. */
+    suspend fun hasKnown(manga: Manga): Boolean {
         index.load()
-        val hasFiles = SeriesKey.of(manga) in index.folder(keyOf(manga)).series
-        val isEmpty = cache.chapterDirNames(manga.title, manga.source) == null && cache.folders().isEmpty()
-        return cache.rootListed && !(hasFiles && isEmpty)
+        return SeriesKey.of(manga) in index.folder(keyOf(manga)).series
+    }
+
+    /** The user's "Reindex downloads": also takes a folder that lists as empty for one, until something is in it again. */
+    fun reindex() {
+        isAsked = true
+        cache.invalidateCache()
+    }
+
+    /** The download cache was built again. */
+    internal fun onRebuilt() {
+        if (cache.rootNames.isNotEmpty()) {
+            isEmptied.set(false)
+        } else if (isAsked && cache.rootListed) {
+            isEmptied.set(true)
+        }
+        isAsked = false
     }
 
     /** The files of a chapter of [manga] among [names], what its folder has, after a look at them. */

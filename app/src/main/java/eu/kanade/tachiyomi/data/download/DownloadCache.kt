@@ -202,6 +202,10 @@ class DownloadCache(
     val rootListed: Boolean
         get() = rootDownloadsDir.listed
 
+    /** What was in the downloads folder when it was last listed, hidden files too (Neiro). */
+    val rootNames: Set<String>
+        get() = rootDownloadsDir.names
+
     /** Waits until the index has been read from disk, if there is one (Neiro). */
     suspend fun awaitRead() = initJob.join()
 
@@ -433,6 +437,7 @@ class DownloadCache(
                 val before = rootDownloadsDir
                 val rootFiles = updatedRootDir.dir?.listed()
                 updatedRootDir.listed = rootFiles != null
+                updatedRootDir.names = rootFiles.orEmpty().mapNotNullTo(HashSet()) { it.name }
 
                 updatedRootDir.sourceDirs = rootFiles.orEmpty()
                     .filter { it.isDirectory && !it.name.isNullOrBlank() }
@@ -549,6 +554,9 @@ private class RootDirectory(
     // Neiro: see DownloadCache.rootListed
     @Volatile
     var listed: Boolean = false,
+    // Neiro: see DownloadCache.rootNames
+    @Volatile
+    var names: Set<String> = emptySet(),
 ) {
     /** [known], what the index [before] had of a folder that can't be listed. Without it this one isn't complete (Neiro). */
     fun <T> kept(known: T?, before: RootDirectory): T? {

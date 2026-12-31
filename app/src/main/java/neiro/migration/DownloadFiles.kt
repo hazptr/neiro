@@ -196,8 +196,8 @@ class DownloadFiles(
 
     /** Whether [manga], of which the index has no downloads, surely has none: one that isn't complete can't say. */
     internal suspend fun hasNone(manga: Manga, source: Source): Boolean {
-        if (downloadCache.rootListed) return true
-        val folder = provider.findMangaDir(manga.title, source) ?: return true
+        if (chapterFiles.isListed(manga)) return true
+        val folder = provider.findMangaDir(manga.title, source) ?: return !chapterFiles.hasKnown(manga)
         val names = folder.listed()?.mapNotNull { it.name }?.filterTo(HashSet(), ::isListed) ?: return false
         return chapterFiles.look(manga, names).count(names, SeriesKey.of(manga)) == 0
     }

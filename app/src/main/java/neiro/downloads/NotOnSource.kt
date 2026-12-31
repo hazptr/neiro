@@ -440,6 +440,7 @@ object NotOnSource {
         }
         graph.keptChapters.all().keys.forEach { title ->
             guarded(Unit) {
+        graph.chapterFiles.onRebuilt()
                 // Records go with their title (the table's triggers), so one without it is a restore still running
                 val manga = graph.mangaRepository.getMangaByUrlAndSourceId(title.url, title.source) ?: return@guarded
                 val idle = ifIdle(manga) {

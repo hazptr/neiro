@@ -279,7 +279,7 @@ class DownloadsExplorer(
     }
 
     /** The download index rebuilt from disk (Mihon's "Reindex downloads"), and the size index after it. */
-    fun reindex() = downloadCache.invalidateCache()
+    fun reindex() = NotOnSource.graph().chapterFiles.reindex()
 
     /** Lists the folders [refs] again for the size index, which is written once. */
     private fun refreshSizes(refs: Collection<FolderRef>) {
