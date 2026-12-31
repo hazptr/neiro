@@ -199,11 +199,14 @@ class ChapterFiles(
         return index.folder(key)
     }
 
-    /** As [of], [names] being the files of the folder [key] and the chapters those of the library's series there now. */
-    suspend fun look(key: String, names: Set<String>) {
+    /**
+     * As [of], [names] being the files of the folder [key] and the chapters those of the series there now, as [lookAtAll]
+     * has them; [isLibrary]: only of the library's.
+     */
+    suspend fun look(key: String, names: Set<String>, isLibrary: Boolean) {
         index.load()
         val open = names.filter(index.folder(key)::isOpen)
-        val owners = ownersOf(setOf(key), isLibrary = true).getValue(key)
+        val owners = ownersOf(setOf(key), isLibrary = isLibrary).getValue(key)
         if (open.isNotEmpty()) look(open, folder(key, 0, 0, owners))
     }
 

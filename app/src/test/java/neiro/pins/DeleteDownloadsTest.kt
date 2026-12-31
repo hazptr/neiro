@@ -618,6 +618,7 @@ class DeleteDownloadsTest {
                 listings { now.explorer.delete(listOf(ExplorerSelection(it, it.chapters.take(count)))) }
         }
         many shouldBe one
+        (listings { now.deleteAllFromSeries(OLD) } < 20) shouldBe true
     }
 
     // Later

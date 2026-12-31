@@ -9,6 +9,7 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import neiro.details.sourceTitle
+import neiro.downloads.DownloadIndex
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
@@ -72,17 +73,28 @@ class RetitledBySourceTest {
         now.downloads.queueState.value.single().manga.sourceTitle shouldBe "Tideway"
     }
 
+    private val tideway = "/Northwind (EN)/Tideway"
+
     /** [OLD] gets the title of another series, whose folder nothing has looked at yet, by [update]. */
-    private fun ontoAnothers(update: suspend PinnedApp.() -> Unit) = pinned {
+    private fun ontoAnothers(isOtherInLibrary: Boolean = true, update: suspend PinnedApp.() -> Unit) = pinned {
         prepare()
-        series(NEW, OLD_SOURCE, title = "Tideway")
+        series(NEW, OLD_SOURCE, title = "Tideway", isInLibrary = isOtherInLibrary)
         chapter(21, NEW, 1)
-        downloaded("/Northwind (EN)/Tideway", "Chapter 1")
+        downloaded(tideway, "Chapter 1")
         update()
         now.downloaded(NEW) shouldBe setOf(21L)
         now.downloaded(OLD) shouldBe setOf(11L, 12L)
-        storage.names("/Northwind (EN)/Tideway").toSet() shouldBe
-            setOf("Chapter 1", "Chapter 1_${hashOf("/c11")}", "Chapter 2")
+        storage.names(tideway).toSet() shouldBe setOf("Chapter 1", "Chapter 1_${hashOf("/c11")}", "Chapter 2")
+        now.deleteFromSeries(OLD, 11)
+        storage.names(tideway).toSet() shouldBe setOf("Chapter 1", "Chapter 2")
+    }
+
+    /** The app's downloads, with [before] coming between the saved title and the files. */
+    private fun PinnedApp.renamingAfter(before: suspend () -> Unit) = mockk<DownloadManager> {
+        coEvery { renameManga(any(), any()) } coAnswers {
+            before()
+            now.downloads.renameManga(firstArg(), secondArg())
+        }
     }
 
     @Test
@@ -91,14 +103,33 @@ class RetitledBySourceTest {
         ontoAnothers { now.sourceMigrates(listOf(OLD), OLD_SOURCE, "/new", title = "Tideway") }
         // A look in the background comes between the title and the files
         ontoAnothers {
-            val downloads = mockk<DownloadManager> {
-                coEvery { renameManga(any(), any()) } coAnswers {
-                    now.index.rebuild()
-                    val _ = now.chapterFiles.lookAtAll()
-                    now.downloads.renameManga(firstArg(), secondArg())
-                }
+            val downloads = renamingAfter {
+                now.index.rebuild()
+                val _ = now.chapterFiles.lookAtAll()
             }
             update("Tideway", 11, 12, 13, downloads = downloads)
         }
+    }
+
+    @Test
+    fun `another one that isn't in the library keeps its files too`() {
+        ontoAnothers(isOtherInLibrary = false) { update("Tideway", 11, 12, 13) }
+        ontoAnothers(isOtherInLibrary = false) {
+            data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", OLD)
+            update("Tideway", 11, 12, 13)
+        }
+    }
+
+    @Test
+    fun `another one keeps its files when its folder can't be listed before the title is saved`() = ontoAnothers {
+        // The download cache knows the file, and the look at it is still to come
+        now.index.rebuild()
+        val _ = now.chapterFiles.lookAtAll()
+        now.provider.neiroIndex.change(
+            DownloadIndex.folderKey("Northwind (EN)", "Tideway"),
+            remove = listOf("Chapter 1"),
+        )
+        storage.failList[tideway] = 0
+        update("Tideway", 11, 12, 13, downloads = renamingAfter { storage.failList.clear() })
     }
 }

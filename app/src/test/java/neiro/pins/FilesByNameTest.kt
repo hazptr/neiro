@@ -309,6 +309,22 @@ class FilesByNameTest {
     }
 
     @Test
+    fun `a renamed series keeps its files when another of its old title was only looked at, as it was itself`() =
+        pinned {
+            oneSeries()
+            data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", OLD)
+            series(NEW, OLD_SOURCE, isInLibrary = false)
+            chapter(11, OLD, 1)
+            chapter(21, NEW, 1)
+            // Without the file, so that the look that comes with it has none to look at
+            now.index.awaitIndex()
+            downloaded(OLD_FOLDER, "Chapter 1")
+            renameSeries(OLD, "Lantern Bay")
+            now.index.rebuild()
+            now.downloaded(OLD) shouldBe setOf(11L)
+        }
+
+    @Test
     fun `a series renamed out of a folder it shares takes only its own files`() = pinned {
         oneSeries()
         series(NEW, OLD_SOURCE)

@@ -252,13 +252,20 @@ class DownloadFiles(
     /**
      * Before [manga] is saved with the new [title]: looks whose the files in its folder and in the one it comes to are.
      * After that the rows say that its chapters are in the new one, and a file there of a name both have is unclear.
+     *
+     * Those in the new one may be of a series that left the library: without an owner they would go to [manga] by their
+     * name, and with its chapters when they are deleted. In its own only the library's count, as another of its old title
+     * that was looked at while browsing would make its files unclear.
      */
     internal suspend fun beforeRenaming(manga: Manga, title: String) {
         val source = sourceManager.getOrStub(manga.source)
         val refs = listOf(ref(source, manga.sourceTitle), ref(source, title))
         if (refs[0].series.equals(refs[1].series, ignoreCase = true)) return
-        refs.mapNotNull(::place).forEach { (ref, uri) ->
-            chapterFiles.look(DownloadIndex.folderKey(ref.source, ref.series), listedNames(uri).orEmpty())
+        refs.zip(listOf(manga.sourceTitle, title)).forEach { (ref, called) ->
+            // What can't be listed now may be again when the files are moved
+            val names = place(ref)?.let { listedNames(it.uri) } ?: downloadCache.chapterDirNames(called, manga.source)
+            val key = DownloadIndex.folderKey(ref.source, ref.series)
+            chapterFiles.look(key, names.orEmpty(), isLibrary = ref == refs[0])
         }
     }
 
