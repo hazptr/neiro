@@ -46,7 +46,8 @@ internal class LatePictures(
         val shown = from?.let { size(draft, it) }
         if (draft.cover != null && (shown?.area ?: 0) == 0L) return null
         return theirs.firstNotNullOfOrNull { (their, origin) ->
-            size(draft, their)?.takeIf { from == null || it.isLargerThan(shown) }?.let { OwnCover(it.file, origin) }
+            size(draft, their)?.takeIf { from == null || it.isLargerThan(shown) }
+                ?.let { OwnCover(it.file, origin, their.address) }
         }
     }
 

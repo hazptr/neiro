@@ -197,6 +197,7 @@ class SittingRecorderTest {
                 readingLog = log,
                 automaticMode = mockk(relaxed = true) { every { of(any()) } returns null },
                 autoTracking = mockk(relaxed = true),
+                seriesPictures = mockk(),
             )
             model = reader.viewModelScope.coroutineContext.job
             val open = withTimeout(10_000) { reader.state.first { it.viewerChapters != null || it.initError != null } }

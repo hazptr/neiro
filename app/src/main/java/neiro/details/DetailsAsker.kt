@@ -18,6 +18,7 @@ import neiro.trackers.Fact
 import neiro.trackers.Place
 import neiro.trackers.TrackerDetails
 import neiro.trackers.TrackerDetails.Answer
+import neiro.trackers.isOwnServer
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
@@ -93,9 +94,8 @@ class DetailsAsker(
     }
 
     private fun told(who: Long, its: Details, sourceId: Long): Reply.Told {
-        val isOwnServer = who == trackers.komga.id || who == trackers.suwayomi.id
         val cover = its.cover?.let { address ->
-            if (isOwnServer) {
+            if (trackers.isOwnServer(Origin.tracker(who))) {
                 PictureFrom.Source(address, sourceId)
             } else {
                 address.toHttpUrlOrNull()?.let(PictureFrom::Web)

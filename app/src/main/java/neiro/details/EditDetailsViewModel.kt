@@ -126,7 +126,7 @@ class EditDetailsViewModel(
     override fun left() = change { it.left() }
     override fun undo() = change { it.undone() }
     override fun reset() = change { it.reset() }
-    override fun resetCover() = change { session -> session.left().stepped(session.id) { it.copy(cover = null) } }
+    override fun resetCover() = change { session -> session.left().stepped(session.id) { it.withoutCover() } }
 
     /** On to the next series. */
     override fun next() {
@@ -142,7 +142,7 @@ class EditDetailsViewModel(
     }
 
     override fun setCover(from: PictureFrom) = bring {
-        late.pick(PictureKind.COVER, { OwnCover(pictures.cover(from)) }, SeriesDraft::with)
+        late.pick(PictureKind.COVER, { OwnCover(pictures.cover(from), link = from.address) }, SeriesDraft::with)
     }
 
     override fun setBanner(from: PictureFrom) = bring {
@@ -154,6 +154,7 @@ class EditDetailsViewModel(
     override fun choose(kind: PictureKind, choice: PictureChoice) {
         if (choice.isShown) {
             change { it.keeping(kind) }
+            if (choice.isSource && kind == PictureKind.COVER) resetCover()
         } else if (kind == PictureKind.BANNER) {
             val address = (choice.from as? PictureFrom.Web)?.link?.toString()
             done { OneField.Banner.set(it, address ?: OneField.Banner.given(it.given), choice.origin) }
@@ -161,7 +162,7 @@ class EditDetailsViewModel(
             resetCover()
         } else {
             val file = state.value.session?.draft?.load?.pictures?.get(choice.from)?.file ?: return
-            val cover = OwnCover(file, choice.origin)
+            val cover = OwnCover(file, choice.origin, choice.from.address)
             change { session -> session.left().stepped(session.id) { it.with(cover) } }
         }
     }
@@ -214,8 +215,11 @@ class EditDetailsViewModel(
     }
 
     private fun store(id: Long, old: SeriesDraft, now: SeriesDraft) {
-        if (now.series.edits != old.series.edits) writer.write(id, old.series.edits, now.series.edits)
-        if (now.cover != old.cover) pictures.setCover(id, now.cover?.file)
+        val before = old.series.edits
+        val after = now.series.edits
+        // The link of a cover is stored with it
+        if (before.copy(cover = after.cover) != after) writer.write(id, before.copy(cover = after.cover), after)
+        if (now.cover != old.cover || before.cover != after.cover) pictures.setCover(id, now.cover, after.cover)
     }
 
     private suspend fun draftOf(id: Long): SeriesDraft? {
@@ -223,9 +227,11 @@ class EditDetailsViewModel(
         writer.settle()
         val manga = getManga.await(id) ?: return null
         late.settle(id)
-        val cover = pictures.coverOf(id)?.let(::OwnCover)
+        val series = store.observe(id).first()
+        val link = series.edits.cover
+        val cover = pictures.coverOf(id)?.let { OwnCover(it, link?.from, link?.value) }
         return SeriesDraft(
-            store.observe(id).first(),
+            if (cover == null) series else series.copy(edits = series.edits.copy(cover = null)),
             manga.asMangaCover(),
             cover,
             hadCover = cover != null,

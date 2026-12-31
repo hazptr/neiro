@@ -41,7 +41,10 @@ object LibraryCovers {
     private val arrivals = Arrivals()
 
     /** From Mihon's `BackupRestorer`: a restore with library entries ended. */
-    fun onRestored(context: Context) = start(context, ExistingWorkPolicy.REPLACE, null)
+    fun onRestored(context: Context) {
+        LinkedCoversWorker.start(context)
+        start(context, ExistingWorkPolicy.REPLACE, null)
+    }
 
     /**
      * From Mihon's `AndroidSourceManager`: [sources] are loaded now, first those of the app's start. Covers that failed
@@ -49,13 +52,16 @@ object LibraryCovers {
      */
     fun onSources(sources: Set<Long>) {
         val new = arrivals.of(sources)
-        if (new.isNotEmpty()) start(Injekt.get<Application>(), ExistingWorkPolicy.APPEND_OR_REPLACE, new)
+        if (new.isEmpty()) return
+        val context = Injekt.get<Application>()
+        LinkedCoversWorker.start(context)
+        start(context, ExistingWorkPolicy.APPEND_OR_REPLACE, new)
     }
 
     private fun start(context: Context, policy: ExistingWorkPolicy, sources: Set<Long>?) {
         val few = sources?.takeIf { it.size <= MAX_SOURCES }
         val request = OneTimeWorkRequestBuilder<LibraryCoversWorker>()
-            .setConstraints(constraints(context.appGraph.libraryPreferences.autoUpdateDeviceRestrictions.get()))
+            .setConstraints(constraints(context))
             .setInitialDelay((if (sources == null) 0.seconds else SETTLE).toJavaDuration())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
             .setInputData(workDataOf(SOURCES to few?.toLongArray()))
@@ -64,7 +70,8 @@ object LibraryCovers {
     }
 
     /** The connection the automatic library update waits for, as `LibraryUpdateWorker.setupTask` asks for it. */
-    private fun constraints(restrictions: Set<String>): Constraints {
+    internal fun constraints(context: Context): Constraints {
+        val restrictions = context.appGraph.libraryPreferences.autoUpdateDeviceRestrictions.get()
         val isUnmetered = DEVICE_NETWORK_NOT_METERED in restrictions
         val isWifi = DEVICE_ONLY_ON_WIFI in restrictions
         val network = NetworkRequest.Builder().apply {

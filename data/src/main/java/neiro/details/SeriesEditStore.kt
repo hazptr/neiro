@@ -71,16 +71,16 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
 
     /**
      * Gives [to] the edits of [from], the same series at another source. Those [to] has are of an earlier stay and go,
-     * unless it [wasInLibrary]: then they fill in, or stay with [keepsOwn].
+     * unless it [wasInLibrary]: then they fill in, or stay with [keepsOwn]. The link of a cover goes with that cover: it is
+     * the one of [from] if that [takesCover] along.
      */
-    suspend fun copy(from: Long, to: Long, wasInLibrary: Boolean, keepsOwn: Boolean) {
+    suspend fun copy(from: Long, to: Long, wasInLibrary: Boolean, keepsOwn: Boolean, takesCover: Boolean) {
         val edits = stored(from)
-        store(to) { own ->
-            when {
-                !wasInLibrary -> edits
-                keepsOwn -> JsonObject(edits + own)
-                else -> JsonObject(own + edits)
-            }
+        store(to) { stored ->
+            val own = if (wasInLibrary) stored else NOTHING
+            val all = if (keepsOwn) edits + own else own + edits
+            val cover = (if (takesCover) edits else own)[COVER]
+            JsonObject(if (cover == null) all - COVER else all + (COVER to cover))
         }
     }
 
@@ -98,12 +98,37 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
     suspend fun bannerFiles(): Set<String> =
         db.query("SELECT DISTINCT $BANNER FROM $TABLE WHERE ($BANNER) LIKE 'file:%'") { getString(0)!! }.toSet()
 
-    /** Adds the [encoded] edits of a backup to the series [url] of [source]; what the user edited here stays. */
-    suspend fun restore(source: Long, url: String, encoded: String) {
+    /** Where the cover of [mangaId] is from, null when that isn't known or it has none of the user's. */
+    suspend fun cover(mangaId: Long): Edit<String>? = SeriesEdits.of(stored(mangaId)).cover
+
+    /** Where the covers of the library's series are from, by series. */
+    suspend fun covers(): Map<Long, Edit<String>> = db.query(
+        "SELECT e.manga_id, $LINK $OF_LIBRARY AND $LINK IS NOT NULL",
+    ) { getLong(0)!! to getString(1)!! }.mapNotNull { (id, text) ->
+        decoded(id, """{"$COVER":$text}""").cover?.let { link -> id to link }
+    }.toMap()
+
+    /**
+     * Runs [block] if the cover of [mangaId] is still to be the one from [link]. No migration or restore can change that
+     * meanwhile.
+     */
+    suspend fun ifCover(mangaId: Long, link: Edit<String>, block: suspend () -> Unit) = db.transaction {
+        if (cover(mangaId) == link) block()
+    }
+
+    /**
+     * Adds the [encoded] edits of a backup to the series [url] of [source]; what the user edited here stays, and so does
+     * the cover of one that [hasCover].
+     */
+    suspend fun restore(source: Long, url: String, encoded: String, hasCover: (mangaId: Long) -> Boolean) {
         val id = db.queryOne("SELECT id FROM manga WHERE source_id = ? AND remote_url = ?", source, url) {
             getLong(0)!!
         }
-        if (id != null) store(id) { JsonObject(read(id, encoded) + it) }
+        if (id == null) return
+        store(id) { own ->
+            val edits = read(id, encoded)
+            JsonObject((if (hasCover(id)) edits - COVER else edits) + own)
+        }
     }
 
     /** [manga] with the user's edits. */
@@ -196,6 +221,9 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
     private companion object {
         const val TABLE = "neiro_series_edit"
         const val BANNER = "CASE WHEN json_valid(edits) THEN json_extract(edits, '$.banner.value') END"
+        const val COVER = "cover"
+        const val LINK = "CASE WHEN json_valid(e.edits) THEN CASE json_type(e.edits, '$.$COVER') WHEN 'object' THEN " +
+            "json_extract(e.edits, '$.$COVER') END END"
         const val OF_LIBRARY =
             "FROM $TABLE e JOIN manga m ON m.id = e.manga_id WHERE m.user_favorite_at IS NOT NULL"
 

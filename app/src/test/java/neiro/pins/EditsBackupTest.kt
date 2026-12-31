@@ -10,6 +10,7 @@ import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.details.Edit
 import neiro.details.ListEdit
+import neiro.details.SeriesEditBackup
 import neiro.details.SeriesEdits
 import neiro.details.sourceTitle
 import org.junit.jupiter.api.Test
@@ -34,7 +35,7 @@ class EditsBackupTest {
             now.history,
             now.tracks,
             TimeZoneContext.System,
-            data.edits,
+            SeriesEditBackup(data.edits, now.covers),
         )
         val made = creator(now.mangas.getFavorites(), BackupOptions()).toList().single()
         return ProtoBuf.decodeFromByteArray(
@@ -48,7 +49,7 @@ class EditsBackupTest {
         GetCategories(CategoryRepositoryImpl(data.database)),
         FetchInterval(GetChaptersByMangaId(now.chapters)),
         now.sourceManager,
-        data.edits,
+        SeriesEditBackup(data.edits, now.covers),
         TimeZoneContext.System,
     ).restore(listOf(backup), emptyList())
 

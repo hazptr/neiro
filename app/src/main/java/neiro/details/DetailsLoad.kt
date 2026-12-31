@@ -70,6 +70,9 @@ data class PictureChoice(val from: PictureFrom, val origin: Origin?, val isSourc
 /** Which of a series' pictures. */
 enum class PictureKind { COVER, BANNER }
 
+/** Whether [cover], of the tracker that has [theirs] now, is that one, as it is taken for without a link. */
+private fun isFrom(cover: OwnCover?, theirs: PictureFrom?) = cover?.link == null || cover.link == theirs?.address
+
 /** Those of [kind] to choose from: today's source first, then the user's, then each tracker's. */
 internal fun SeriesDraft.choices(kind: PictureKind): List<PictureChoice> {
     val told = load?.told.orEmpty()
@@ -81,7 +84,7 @@ internal fun SeriesDraft.choices(kind: PictureKind): List<PictureChoice> {
     val theirs = told.mapNotNull { one ->
         val from = if (isCover) one.cover else PictureFrom.at(OneField.Banner.given(one.details))
         // Another one may have come from it before
-        val isShown = one.origin == origin && (isCover || from == own)
+        val isShown = one.origin == origin && if (isCover) isFrom(cover, one.cover) else from == own
         from?.let { PictureChoice(it, one.origin, isSource = false, isShown) }
     }
     val isEdited = if (isCover) cover != null else edit != null

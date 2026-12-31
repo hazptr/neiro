@@ -66,6 +66,8 @@ data class SeriesEdits(
     val views: Edit<Long?>? = null,
     val likes: Edit<Long?>? = null,
     val followers: Edit<Long?>? = null,
+    /** The web address of the cover the user gave, which is the app's own custom cover and none of the [SeriesDetails]. */
+    val cover: Edit<String>? = null,
 ) {
     val isEmpty: Boolean get() = this == NONE
 
@@ -123,6 +125,7 @@ data class SeriesEdits(
         views = views.unlessSame(given.stats.views),
         likes = likes.unlessSame(given.stats.likes),
         followers = followers.unlessSame(given.stats.followers),
+        cover = cover.trimmed()?.takeIf { isLinkToKeep(it.value) },
     )
 
     /**

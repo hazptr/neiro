@@ -30,7 +30,7 @@ class MangaBackupCreator(
     private val historyRepository: HistoryRepository,
     private val trackRepository: TrackRepository,
     private val timeZoneContext: TimeZoneContext,
-    private val seriesEdits: neiro.details.SeriesEditStore,
+    private val seriesEdits: neiro.details.SeriesEditBackup,
 ) {
 
     /**
@@ -94,7 +94,7 @@ class MangaBackupCreator(
         }
             .also { if (options.chapters) neiro.downloads.KeptChapterBackup.fill(mangas, it) }
             .also { if (options.chapters) neiro.uploads.UploadPickBackup.fill(mangas, it) }
-            .also { neiro.details.SeriesEditBackup.fill(seriesEdits, mangas, it) }
+            .also { seriesEdits.fill(mangas, it) }
     }
 
     private companion object {

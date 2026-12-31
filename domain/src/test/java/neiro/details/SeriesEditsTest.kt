@@ -171,4 +171,14 @@ class SeriesEditsTest {
         // Any other change to it stays
         shown.copy(notes = "Read this").asGiven() shouldBe inside.copy(notes = "Read this")
     }
+
+    @Test
+    fun `the link of a cover is an edit that shows in none of the details, kept only where it may be`() {
+        val linked = SeriesEdits(cover = Edit("https://a.example/cover.jpg", tracker))
+        linked.isEmpty shouldBe false
+        linked.on(given) shouldBe given
+        linked.against(given) shouldBe linked
+        SeriesEdits.decoded(linked.encoded()) shouldBe linked
+        SeriesEdits(cover = Edit("https://a.example/cover.jpg?token=1")).against(given) shouldBe SeriesEdits.NONE
+    }
 }

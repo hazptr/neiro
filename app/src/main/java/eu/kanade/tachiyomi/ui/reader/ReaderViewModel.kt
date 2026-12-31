@@ -135,6 +135,7 @@ class ReaderViewModel(
     readingLog: neiro.readinglog.ReadingLog,
     private val automaticMode: neiro.reader.AutomaticMode,
     private val autoTracking: neiro.track.AutoTracking,
+    private val seriesPictures: neiro.details.SeriesPictures,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -1143,7 +1144,8 @@ class ReaderViewModel(
         viewModelScope.launch {
             val result = appScope.async {
                 try {
-                    manga.editCover(coverManager, stream(), updateManga, coverCache)
+                    val cover = stream()
+                    seriesPictures.replace(manga) { manga.editCover(coverManager, cover, updateManga, coverCache) }
                     if (manga.isLocal() || manga.favorite) {
                         SetAsCoverResult.Success
                     } else {

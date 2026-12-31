@@ -83,14 +83,23 @@ class TakesAlong(
         if (old != null) {
             if (takesSettings) lockedFilter.copy(old, new)
             takeTracking(old, new, keepsOwn)
-            seriesEdits.copy(old.id, new.id, wasInLibrary = new.favorite, keepsOwn)
         }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
+        val takesCover = end.cover && takesCover(end.current, new, keepsOwn)
+        if (old != null) seriesEdits.copy(old.id, new.id, wasInLibrary = new.favorite, keepsOwn, takesCover)
         // Last: a file, which no transaction takes back
-        val takesCover = end.cover && (!keepsOwn || !coverCache.hasCustomCover(end.target))
         if (takesCover) takeCover(end.current, new)
         return true
     }
+
+    /** Whether [new] gets the cover of [old], or the link of one that is still to load, which replaces none. */
+    private suspend fun takesCover(old: Long, new: Manga, keepsOwn: Boolean): Boolean {
+        val isThere = coverCache.hasCustomCover(new.id)
+        if (coverCache.hasCustomCover(old)) return !keepsOwn || (!isThere && !new.hasLink())
+        return !isThere && seriesEdits.cover(old) != null && !(keepsOwn && new.hasLink())
+    }
+
+    private suspend fun Manga.hasLink() = favorite && seriesEdits.cover(id) != null
 
     /** One that can't be read or stored holds nothing up, least of all downloads that have moved; it is said. */
     private fun takeCover(old: Long, new: Manga) {

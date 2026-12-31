@@ -106,7 +106,7 @@ class LoadDetailsFlow : Flow() {
         see("Herman Melville")
         edit()
         see("Load details")
-        see("Cover, Edited")
+        see("Cover, from MyAnimeList")
         tap("Done")
         back()
 

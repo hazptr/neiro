@@ -48,7 +48,8 @@ class SeriesPicturesTest {
         try {
             val context = mockk<Context> { every { cacheDir } returns folder }
             val network = mockk<NetworkHelper> { every { this@mockk.client } returns client }
-            val pictures = SeriesPictures(context, mockk(), mockk(), mockk(), network, mockk(), mockk(), TestScope())
+            val pictures =
+                SeriesPictures(context, mockk(), mockk(), mockk(), network, mockk(), mockk(), mockk(), TestScope())
             runBlocking { pictures.banner(PictureFrom.Web(link.toHttpUrl())) } shouldBe link
             code = 404
             val _ = shouldThrow<Exception> { runBlocking { pictures.banner(PictureFrom.Web(link.toHttpUrl())) } }
@@ -65,7 +66,7 @@ class SeriesPicturesTest {
             every { contentResolver.openInputStream(file) } returns Huge()
         }
         val pictures =
-            SeriesPictures(context, mockk(), mockk(), mockk(), mockk(), mockk(), mockk(), TestScope())
+            SeriesPictures(context, mockk(), mockk(), mockk(), mockk(), mockk(), mockk(), mockk(), TestScope())
         val _ = shouldThrow<IOException> { runBlocking { pictures.cover(PictureFrom.Phone(file)) } }
     }
 }

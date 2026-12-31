@@ -5,11 +5,14 @@ import neiro.track.MatchList
 import tachiyomi.domain.manga.model.MangaCover
 import java.io.File
 
-/** A cover the user gave a series, and whose it was; that is only known until the editor is closed. */
+/** A cover the user gave a series, whose it was and the [link] it is from, null for that of a file. */
 @Immutable
-internal data class OwnCover(val file: File, val from: Origin? = null)
+internal data class OwnCover(val file: File, val from: Origin? = null, val link: String? = null)
 
-/** A series in the editor; [cover] is the user's own, null for the [source]'s. It [hadCover] when it has or had one. */
+/**
+ * A series in the editor; [cover] is the user's own, null for the [source]'s. It [hadCover] when it has or had one. The
+ * edits only have the link of a cover ([SeriesEdits.cover]) that hasn't loaded since a restore.
+ */
 @Immutable
 internal data class SeriesDraft(
     val series: EditedSeries,
@@ -30,6 +33,9 @@ internal data class SeriesDraft(
     fun own(kind: PictureKind): Any? = if (kind == PictureKind.COVER) cover else series.edits.banner
 
     fun with(cover: OwnCover): SeriesDraft = copy(cover = cover, hadCover = true)
+
+    /** With the source's cover, whatever is still to come. */
+    fun withoutCover(): SeriesDraft = copy(cover = null, series = series.copy(edits = series.edits.copy(cover = null)))
 }
 
 /**

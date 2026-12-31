@@ -1,21 +1,28 @@
 package neiro.covers
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkerParameters
 import coil3.fetch.SourceFetchResult
 import coil3.imageLoader
 import coil3.request.Options
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
+import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
+import neiro.details.LinkedCovers
+import neiro.details.LinkedCoversGraph
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
+import java.util.concurrent.TimeUnit
 
 /**
  * Stores the library's covers that aren't yet, through Mihon's fetcher and undecoded ([CoverLoading]). Android ends it
@@ -46,4 +53,36 @@ class LibraryCoversWorker(private val context: Context, params: WorkerParameters
 @ContributesTo(AppScope::class)
 interface LibraryCoversGraph {
     val getManga: GetManga
+}
+
+/** Runs [LinkedCovers] on the connections [LibraryCovers] may use, and again later while a site can't be reached. */
+class LinkedCoversWorker(private val context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val isDone = context.metroGraph<LinkedCoversGraph>().linkedCovers.load()
+        // Not forever; the app's next start asks again
+        if (isDone || runAttemptCount >= MOST_ATTEMPTS) Result.success() else Result.retry()
+    }
+
+    companion object {
+        private const val NAME = "LinkedCovers"
+        private const val MOST_ATTEMPTS = 12
+
+        /** In place of one that runs or waits to try again: it goes through all there is. */
+        fun start(context: Context) = start(context, ExistingWorkPolicy.REPLACE)
+
+        /** At the app's start: what still waits keeps its time. */
+        suspend fun goOn(context: Context) {
+            val covers = context.metroGraph<LinkedCoversGraph>().linkedCovers
+            if (covers.isAnyMissing()) start(context, ExistingWorkPolicy.KEEP)
+        }
+
+        private fun start(context: Context, policy: ExistingWorkPolicy) {
+            val request = OneTimeWorkRequestBuilder<LinkedCoversWorker>()
+                .setConstraints(LibraryCovers.constraints(context))
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+                .build()
+            context.workManager.enqueueUniqueWork(NAME, policy, request)
+        }
+    }
 }

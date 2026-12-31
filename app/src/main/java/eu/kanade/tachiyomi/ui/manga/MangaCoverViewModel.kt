@@ -54,6 +54,7 @@ class MangaCoverViewModel(
     private val updateManga: UpdateManga,
     private val coverManager: LocalCoverManager,
     private val network: NetworkHelper,
+    private val seriesPictures: neiro.details.SeriesPictures,
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) : ViewModel() {
 
@@ -145,7 +146,7 @@ class MangaCoverViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             context.contentResolver.openInputStream(data)?.use {
                 try {
-                    manga.editCover(coverManager, it, updateManga, coverCache)
+                    seriesPictures.replace(manga) { manga.editCover(coverManager, it, updateManga, coverCache) }
                     notifyCoverUpdated(context)
                 } catch (e: Exception) {
                     notifyFailedCoverUpdate(context, e)
@@ -159,7 +160,8 @@ class MangaCoverViewModel(
         val manga = state.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                manga.editCover(coverManager, network.client.coverAt(link).inputStream(), updateManga, coverCache)
+                val cover = network.client.coverAt(link).inputStream()
+                seriesPictures.replace(manga, link) { manga.editCover(coverManager, cover, updateManga, coverCache) }
                 notifyCoverUpdated(context)
             } catch (e: Exception) {
                 notifyFailedCoverUpdate(context, e)
@@ -170,7 +172,7 @@ class MangaCoverViewModel(
     fun deleteCustomCover(context: Context) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                coverCache.deleteCustomCover(mangaId)
+                seriesPictures.replace(mangaId) { coverCache.deleteCustomCover(mangaId) }
                 updateManga.awaitUpdateCoverLastModified(mangaId)
                 notifyCoverUpdated(context)
             } catch (e: Exception) {

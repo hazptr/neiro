@@ -14,6 +14,7 @@ import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.data.cache.ChapterCache
 import neiro.browse.BrowseGraph
+import neiro.covers.LinkedCoversWorker
 import neiro.details.SeriesPicturesGraph
 import neiro.downloads.NotOnSourceGraph
 import neiro.home.HomePreferences
@@ -105,6 +106,7 @@ object NeiroStartup {
         scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<NotOnSourceGraph>().keptChapters.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<SeriesPicturesGraph>().seriesPictures.sweepBanners() }
+        scope.launch(Dispatchers.IO) { LinkedCoversWorker.goOn(app) }
         scope.launch(Dispatchers.IO) { app.metroGraph<ReadMarksGraph>().readMarks.finishLeft() }
         scope.launch(Dispatchers.IO) { app.metroGraph<BrowseGraph>().browseLanguages.keepAll() }
         val viewLocks = app.metroGraph<ViewLocksGraph>().viewLocks

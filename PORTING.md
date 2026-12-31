@@ -222,7 +222,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Covers after a restore:** `neiro.covers.LibraryCoversWorker` (its work is `CoverLoading`) stores the library's missing covers through Mihon's
   `MangaCoverFetcher`, on the connections the automatic library update may use. Two hooks, one line each:
   `LibraryCovers.onRestored` last in `BackupRestorer.restore`'s `libraryEntries` block, and `LibraryCovers.onSources` after
-  `sourcesMapFlow` is set in `AndroidSourceManager`, for covers that need a source installed later. What it sends is in the
+  `sourcesMapFlow` is set in `AndroidSourceManager`, for covers that need a source installed later. Both also start `LinkedCoversWorker`, for the covers
+  the user gave (Edited details, below); `NeiroStartup` does too when any is missing. What it sends is in the
   privacy policy.
 - **Covers fade in** only when they were downloaded just now: `App`'s image loader has
   `transitionFactory(neiro.covers.DownloadedFade(...))` in place of `crossfade(...)`, and `MangaCoverFetcher.fileLoader` a
@@ -291,16 +292,19 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `DownloadPendingDeleter.toEntry`, `ReaderViewModel` (three), `TransitionDownloadState`, `ChapterFilter`, `ChapterFilterDownloaded` and `SyncChaptersWithSource`. After a merge `scripts/check-boundaries` names those that are missing.
     A copy of a series under another title of its source's is `manga.asGiven().copy(title = ...)`: with its edits on, `sourceTitle` stays the old one.
   - Backups: `BackupManga.neiroEdits` (proto 9700) through `neiro.details.SeriesEditBackup`, one line each at the end of
-    `MangaBackupCreator.backupMangas` and `MangaRestorer.restore`; both get the store in their constructors.
+    `MangaBackupCreator.backupMangas` and `MangaRestorer.restore`; both get it in their constructors.
   - The editor: `EditDetailsSheet` on `EditDetailsViewModel`; `EditSession` has the steps, `EditWriter` stores what is typed once it pauses, is left or the
     app is, and only the fields that changed, so two editors of one series keep each other's. Hooks: `rememberDetailsEditor()` in `ui/manga/MangaScreen.kt` and `LibraryTab`, `onEditDetailsClicked` in `presentation/manga/MangaScreen.kt`
     and `LibraryBottomActionMenu`.
   - Load details: `DetailsAsker` says whom to ask and asks, `EditLoading` runs that for the series shown and drops it with the series or the sheet,
     `takes` (`TakeDetails.kt`) is what a filling or Take all puts into the edits. Its search is `MatchResults`, the lower part of `MatchContent`.
-    A picture from Komga or Suwayomi is only ever kept as a file: its address may hold that of a home server, or a key.
+    A banner from Komga or Suwayomi is only ever kept as a file: its address may hold that of a home server, or a key.
   - Every picture that has to load goes through `LatePictures`, a tracker's or the user's own. `EditSession.wanting` decides whether it still counts once
     it is there; after Done it is stored if the series has the same cover as then.
-  - Pictures (`SeriesPictures`): a cover is Mihon's custom cover. A banner from a file lies in `banners/custom` of the app's external files and is the edit's
+  - Pictures (`SeriesPictures`): a cover is Mihon's custom cover, and the edits have the link it is from (`SeriesEdits.cover`),
+    unless that is a file or an address with a login, key or signature in it (`isLinkToKeep`). A link and no custom cover is one
+    still to load: `LinkedCovers` does after a restore. So whatever changes the custom cover goes through
+    `seriesPictures.replace`: three times in `MangaCoverViewModel`, once in `ReaderViewModel.setAsCover`. A banner from a file lies in `banners/custom` of the app's external files and is the edit's
     value as a `file:` address, which a backup leaves out; `NeiroStartup` deletes those no edit names. One given by its link is
     that address, looked at once to see that it loads. It loads as it did there: one line in `MangaCoverFetcher.ChapterThumbnailFactory`
     (`Banner.callFactory`) gives a picture of no source its own host as the Referer.

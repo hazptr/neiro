@@ -3,6 +3,7 @@ package neiro.details
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
@@ -181,5 +182,28 @@ class LoadedDetailsTest {
         own.choices(PictureKind.COVER).map { it.origin to it.isShown } shouldContainExactly
             listOf(null to false, null to true, anilist.origin to false)
         loaded.draft!!.choices(PictureKind.BANNER).shouldBeEmpty()
+    }
+
+    @Test
+    fun `a cover by its link is its tracker's after a restart too, unless that has another by now`() {
+        val from = PictureFrom.Web("https://a.test/1.png".toHttpUrl())
+        val loaded = session(SeriesDetails(title = "Lanterns")).told(anilist.copy(cover = from))
+        fun shown(link: String) = loaded.stepped(1) { it.with(OwnCover(File("kept"), anilist.origin, link)) }.draft!!
+            .choices(PictureKind.COVER).filter { it.isShown }.map { it.from }
+        shown("https://a.test/1.png") shouldContainExactly listOf(from)
+        shown("https://a.test/0.png") shouldContainExactly listOf(PictureFrom.Kept(File("kept")))
+    }
+
+    @Test
+    fun `a cover still to come is given up with Reset, and waited for again with Undo`() {
+        val waiting = SeriesEdits(cover = Edit("https://a.test/1.png"))
+        val restored = session(SeriesDetails(title = "Lanterns")).stepped(1) {
+            it.copy(series = it.series.copy(edits = waiting))
+        }
+        restored.isEdited shouldBe true
+        for (reset in listOf(restored.reset(), restored.stepped(1) { it.withoutCover() })) {
+            reset.isEdited shouldBe false
+            reset.undone().now.edits shouldBe waiting
+        }
     }
 }

@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.serialization.SerializationException
 import logcat.LogPriority
+import neiro.details.Origin
 import neiro.network.NetworkErrors
 import neiro.track.MangaBakaCatalog
 import neiro.track.Refusal
@@ -137,3 +138,7 @@ class TrackerDetails(
         }
     }
 }
+
+/** Whether what is [from] a tracker is on the user's own server, which wants the login its source has. */
+internal fun TrackerManager.isOwnServer(from: Origin): Boolean =
+    listOf(komga, kavita, suwayomi).any { Origin.tracker(it.id) == from }
