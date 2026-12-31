@@ -117,6 +117,7 @@ class Restore(
     private val files: RestoreFiles,
     private val folder: OtherFolder,
     private val db: NeiroDb,
+    private val homePreferences: HomePreferences,
     preferenceStore: PreferenceStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -366,7 +367,7 @@ class Restore(
         failed.set(errors)
         log.set(path)
         // An older Neiro's tabs
-        HomePreferences.instance.carryOldTabs()
+        homePreferences.carryOldTabs()
         context.metroGraph<DiscoverGraph>().discoverFill.onRestored()
         if (saved.get() != RestoreStage.NONE) saved.set(RestoreStage.RESTORED)
         begun.value = false

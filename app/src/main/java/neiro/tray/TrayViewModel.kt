@@ -39,6 +39,7 @@ class TrayViewModel(
     private val downloads: SeriesDownloads,
     private val db: NeiroDb,
     private val sourceManager: SourceManager,
+    private val gestures: GesturePreferences,
     @AppCoroutineScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -98,7 +99,7 @@ class TrayViewModel(
 
     /** Does what a double tap on a cover is set to; [openPage] opens the page of the series [mangaId]. */
     fun twice(context: Context, mangaId: Long, openPage: () -> Unit) {
-        GesturePreferences.instance.doubleTapCover.get()
+        gestures.doubleTapCover.get()
             .pick(select = null, page = openPage, read = { read(context, mangaId, openPage) })
             ?.invoke()
     }

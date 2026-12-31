@@ -3,7 +3,6 @@ package neiro.library
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +13,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import neiro.category.CategoryParents
 import neiro.home.HomePreferences
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.core.common.preference.InMemoryPreferenceStore.InMemoryPreference
@@ -49,6 +47,7 @@ class KeptViewTest {
                 every { current } returns lockState
             },
             libraryPreferences = LibraryPreferences(InMemoryPreferenceStore()),
+            homePreferences = homePreferences,
             preferenceStore = store,
         )
 
@@ -64,12 +63,6 @@ class KeptViewTest {
         views.selected.value.let { lockState.isClosed(it) shouldBe false }
         val _ = views.index(0, built)
         views
-    }
-
-    @BeforeEach
-    fun mock() {
-        mockkObject(HomePreferences)
-        every { HomePreferences.instance } returns homePreferences
     }
 
     @Test

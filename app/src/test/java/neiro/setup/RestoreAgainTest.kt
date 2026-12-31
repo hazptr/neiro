@@ -54,7 +54,7 @@ class RestoreAgainTest {
     }
 
     private fun restart() {
-        restore = Restore(context, mockk(), files, mockk(relaxed = true), mockk(relaxed = true), store)
+        restore = Restore(context, mockk(), files, mockk(relaxed = true), mockk(relaxed = true), mockk(), store)
     }
 
     @AfterEach

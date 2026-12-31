@@ -42,6 +42,7 @@ class LibraryViews(
     private val db: NeiroDb,
     private val viewLocks: ViewLocks,
     private val libraryPreferences: LibraryPreferences,
+    private val homePreferences: HomePreferences,
     preferenceStore: PreferenceStore,
 ) {
     /** All's sort while categories sort on their own; unset, All follows the library's default sort. */
@@ -105,22 +106,21 @@ class LibraryViews(
 
     /** The views without a tile, now and after each change. */
     val withoutTile: Flow<Set<Long>> = combine(
-        HomePreferences.instance.libraryAllTile.changes(),
-        HomePreferences.instance.libraryDefaultTile.changes(),
+        homePreferences.libraryAllTile.changes(),
+        homePreferences.libraryDefaultTile.changes(),
         ::withoutTile,
     )
 
     /** The views without a tile now. */
     val withoutTileNow: Set<Long>
         get() = withoutTile(
-            HomePreferences.instance.libraryAllTile.get(),
-            HomePreferences.instance.libraryDefaultTile.get(),
+            homePreferences.libraryAllTile.get(),
+            homePreferences.libraryDefaultTile.get(),
         )
 
     /** Gives All ([ALL_ID]) or the default category (0) its tile or takes it; the view shown goes with its tile. */
     fun setTile(id: Long, shown: Boolean) {
-        val preferences = HomePreferences.instance
-        (if (id == ALL_ID) preferences.libraryAllTile else preferences.libraryDefaultTile).set(shown)
+        (if (id == ALL_ID) homePreferences.libraryAllTile else homePreferences.libraryDefaultTile).set(shown)
         if (!shown && selectedId.value == id) select(HOME_ID)
     }
 
