@@ -18,6 +18,7 @@ import kotlinx.serialization.json.doubleOrNull
 import neiro.network.Refused
 import okhttp3.Headers
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -25,9 +26,10 @@ import kotlin.time.Duration.Companion.seconds
 /** Asks a site for JSON, by default with [headers]. */
 internal class SiteHttp(private val client: OkHttpClient, private val headers: Headers = headersOf()) {
 
-    /** Null when there is nothing at [url]. */
+    /** Null when there is nothing at [url], or it is no address. */
     suspend fun get(url: String): JsonObject? = withContext(Dispatchers.IO) {
-        client.newCall(GET(url, headers)).await().use { answer ->
+        val address = url.toHttpUrlOrNull() ?: return@withContext null
+        client.newCall(GET(address, headers)).await().use { answer ->
             when (answer.code) {
                 // Kavita's for a series it doesn't have
                 204, 404 -> null

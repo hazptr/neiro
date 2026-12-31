@@ -1,7 +1,7 @@
 package neiro.trackers
 
 import neiro.track.MangaBakaCatalog
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.MangaStatus
@@ -106,7 +106,7 @@ internal class MangaUpdatesDetails(private val http: SiteHttp) : DetailsSite {
 /** Ukrainian where it has it. */
 internal class HikkaDetails(private val http: SiteHttp) : DetailsSite {
     override suspend fun details(at: Place): Details? {
-        val slug = at.url.toHttpUrl().pathSegments.last { it.isNotEmpty() }
+        val slug = at.url.toHttpUrlOrNull()?.pathSegments?.lastOrNull { it.isNotEmpty() } ?: return null
         val manga = http.get("https://api.hikka.io/manga/$slug") ?: return null
         val title = manga.text("title_ua") ?: manga.text("title_en") ?: manga.text("title_original")
         val origin = Origin.of(manga.text("media_type"))

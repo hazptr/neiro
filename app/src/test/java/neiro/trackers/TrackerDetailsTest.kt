@@ -151,6 +151,17 @@ class TrackerDetailsTest {
     }
 
     @Test
+    fun `a link or server without an address has nothing`() = runBlocking<Unit> {
+        loggedIn += listOf(6L, 8L, 9L)
+        for (url in listOf("", "somewhere", "https://hikka.io/")) ask(10, url) shouldBe Answer.None
+        for (url in listOf("", "somewhere")) ask(8, url) shouldBe Answer.None
+        every { source!!.baseUrl } returns ""
+        ask(6, "/api/v1/series/A") shouldBe Answer.None
+        ask(9) shouldBe Answer.None
+        sites.asked shouldBe emptyList()
+    }
+
+    @Test
     fun `leaving stops it`() {
         coEvery { ofAnimePlanet.page(any()) } throws CancellationException()
         assertThrows<CancellationException> { runBlocking { ask(1001) shouldBe null } }

@@ -10,9 +10,9 @@ internal object SiteText {
         if (text == null) return null
         val spoilerFree = SPOILERS.fold(text.replace("\r\n", "\n")) { left, spoiler -> left.replace(spoiler, "") }
         val untagged = Parser.unescapeEntities(
-            spoilerFree.replace(BREAK, "\n").replace(HTML, "").replace(BB_CODE, ""),
+            spoilerFree.withoutHtml().replace(BB_CODE, ""),
             false,
-        )
+        ).withoutHtml() // Some of it was escaped
         return withoutLinkLists(untagged.lines())
             .joinToString("\n") { it.withoutMarkdown() }
             .replace(CREDIT, "")
@@ -37,6 +37,8 @@ internal object SiteText {
             line != null && !(HEADING.matches(line.trim()) && at + 1 < kept.size && kept[at + 1] == null)
         }.filterNotNull()
     }
+
+    private fun String.withoutHtml(): String = replace(BREAK, "\n").replace(HTML, "")
 
     private fun String.withoutMarkdown(): String = replace(RULE, "")
         .replace(LINK, "$1")
