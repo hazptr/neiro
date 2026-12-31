@@ -1,7 +1,7 @@
 # Neiro
 
 An Android manga reader in Kotlin and Compose, built on Mihon. Read [PORTING.md](PORTING.md) before changing code: it
-says where code goes and what to run.
+says where code goes. [TESTING.md](TESTING.md) says what to run.
 
 ## Layout
 

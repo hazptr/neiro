@@ -518,10 +518,16 @@ dependencies {
 apply(from = "../neiro/testing/tests.gradle.kts")
 val neiroSqliteLibraryPath = extra["neiroSqliteLibraryPath"] as File
 
-// Pictures of the app's screens (src/pictures) and flows through the running app (src/flows), on this machine. Only
-// with -Pneiro.pictures or -Pneiro.flows, so no other build or test pays for them. The task builds them and writes what
-// starts them, a Java argument file: nothing waits for Gradle while they run
-listOf("pictures", "flows").filter { providers.gradleProperty("neiro.$it").isPresent }.forEach { kind ->
+// Flows through the running app (src/flows) and pictures of its screens (src/pictures), on this machine: see TESTING.md.
+// Only compiled when their task is asked for by its whole name, so no other build or test pays for them; -Pneiro.flows
+// and -Pneiro.pictures do it too, for the editor
+val neiroAsked = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+mapOf(
+    "flows" to "Runs flows through the running app",
+    "pictures" to "Draws the app's screens",
+).forEach { (kind, about) ->
+    val name = "neiro${kind.replaceFirstChar { it.uppercase() }}"
+    if (name !in neiroAsked && !providers.gradleProperty("neiro.$kind").isPresent) return@forEach
     android {
         testOptions.unitTests.isIncludeAndroidResources = true
         sourceSets.getByName("test").kotlin.directories.add("src/$kind/java")
@@ -536,27 +542,33 @@ listOf("pictures", "flows").filter { providers.gradleProperty("neiro.$it").isPre
         testImplementation(neiro.junit4)
         if (kind == "flows") testImplementation(neiro.bundles.server)
     }
-    val name = "neiro${kind.replaceFirstChar { it.uppercase() }}"
     val androidJarDir = layout.buildDirectory.dir("neiro/robolectric")
-    val androidJarSync = tasks.register<Sync>("${name}Android") {
-        from(androidJar)
-        into(androidJarDir)
+    if ("neiroRobolectric" !in tasks.names) {
+        tasks.register<Sync>("neiroRobolectric") {
+            from(androidJar)
+            into(androidJarDir)
+        }
     }
-    tasks.register(name) {
-        val classes = files(provider { tasks.named<Test>("testDebugUnitTest").get().classpath })
-        val properties = mapOf(
-            "java.library.path" to neiroSqliteLibraryPath.path,
-            "robolectric.offline" to "true",
-            "robolectric.dependency.dir" to androidJarDir.get().asFile.path,
+    tasks.register<JavaExec>(name) {
+        group = "verification"
+        description = about
+        dependsOn("neiroRobolectric", "neiroSqliteNatives")
+        classpath = files(provider { tasks.named<Test>("testDebugUnitTest").get().classpath })
+        mainClass = "neiro.$kind.Run"
+        maxHeapSize = "2g"
+        // For the processes it starts: the classpath is too long for a command line on Windows
+        val file = layout.buildDirectory.file("neiro/$kind.args").get().asFile
+        val options = listOf(
+            "-Xmx1500m",
+            "--enable-native-access=ALL-UNNAMED",
+            "-Djava.library.path=${neiroSqliteLibraryPath.path}",
+            "-Drobolectric.offline=true",
+            "-Drobolectric.dependency.dir=${androidJarDir.get().asFile.path}",
+            "-cp",
         )
-        val file = layout.buildDirectory.file("neiro/$kind.args")
-        dependsOn(androidJarSync, "neiroSqliteNatives")
-        inputs.files(classes)
-        inputs.property("properties", properties)
-        outputs.file(file)
-        doLast {
-            val lines = properties.map { (key, value) -> "-D$key=$value" } + "-cp" + classes.asPath
-            file.get().asFile.writeText(lines.joinToString("\n", postfix = "\n") { "\"$it\"" })
+        doFirst {
+            val lines = options + classpath.asPath
+            file.writeText(lines.joinToString("\n") { "\"${it.replace("\\", "\\\\")}\"" })
         }
     }
 }

@@ -10,6 +10,8 @@ Neiro tracks every Mihon release, so changes to Mihon's own files are kept to sm
 under `app/src/main/java/neiro/`, and Mihon's files only get the call that reaches them. [PORTING.md](../PORTING.md)
 explains the layout and lists every place Neiro touches Mihon's code; add yours there.
 
+[TESTING.md](../TESTING.md) says what to run before a pull request. Most of it needs no phone.
+
 ## Prerequisites
 
 - Basic [Android development](https://developer.android.com/)
@@ -18,7 +20,7 @@ explains the layout and lists every place Neiro touches Mihon's code; add yours 
 ### Tools
 
 - [Android Studio](https://developer.android.com/studio)
-- An emulator or a phone with developer options enabled to test changes.
+- An emulator or a phone with developer options enabled for what can't be tested on a PC.
 
 # Translations
 

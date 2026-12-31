@@ -117,8 +117,7 @@ data class Shot(val look: Look, val isDark: Boolean, val size: Size, val font: F
 
 /**
  * Draws the app's own composables, in the app itself as Robolectric runs it, to pictures: each of [screens] as every
- * [Shot]. `neiro-pictures` starts it, see the neiro skill. In the pictures' folder `findings-*.tsv` list what [findings]
- * say of them.
+ * [Shot]. [Run] starts it. In the pictures' folder `findings-*.tsv` list what [findings] say of them.
  *
  * One test for all: the app holds its objects for the process, so there is one app.
  */
@@ -193,7 +192,10 @@ class Pictures {
         }
         val picture = settled(activity)
         val found = findings(activity.window.decorView, shot.size.isPage)
-        writers.execute { file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        writers.execute {
+            file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            picture.recycle()
+        }
         controller.pause().stop().destroy()
         main.idle()
         return found
@@ -211,6 +213,7 @@ class Pictures {
             PixelCopy.request(activity.window, now, { check(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper()))
             main.idle()
             if (last?.sameAs(now) == true) return now
+            last?.recycle()
             last = now
         }
         println("Still moving: ${view.width}x${view.height}")
