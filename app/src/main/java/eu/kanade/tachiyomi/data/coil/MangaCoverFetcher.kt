@@ -352,7 +352,7 @@ class MangaCoverFetcher(
                 options = options,
                 diskCacheKeyLazy = lazy { imageLoader.components.key(data, options)!! },
                 getSource = { sourceManager.get(data.sourceId) as? HttpSource },
-                callFactoryLazy = callFactoryLazy,
+                callFactoryLazy = neiro.preview.Banner.callFactory(data, callFactoryLazy),
                 imageLoader = imageLoader,
             )
         }

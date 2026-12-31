@@ -46,8 +46,8 @@ interface SeriesPicturesGraph {
 
 /**
  * The covers and banners the user gives series in the editor. A cover becomes Mihon's custom one, for a local series
- * too; those it replaces are kept as long as the editor may take that back. A banner is a file of its own beside those
- * covers, named by the edit that has it, so rows of one series at two sources can share it.
+ * too; those it replaces are kept as long as the editor may take that back. A banner from a file
+ * is one of its own beside those covers, named by the edit that has it, so rows of one series at two sources can share it.
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -105,8 +105,15 @@ class SeriesPictures(
     /** What the user picked, as a cover. Throws [IOException] when it is no picture. */
     internal suspend fun cover(from: PictureFrom): File = kept(from, replaced)
 
-    /** What the user picked, as a banner: what its edit says. */
-    internal suspend fun banner(from: PictureFrom): String = kept(from, banners).toUri().toString()
+    /**
+     * What the user picked, as a banner: what its edit says. That is the address of one given by its link, which a backup
+     * can have. Throws [IOException] when it is no picture.
+     */
+    internal suspend fun banner(from: PictureFrom): String {
+        if (from !is PictureFrom.Web) return kept(from, banners).toUri().toString()
+        val _ = cover(from)
+        return from.link.toString()
+    }
 
     /** The picture [from] somewhere, to be looked at until the editor is closed; null when it doesn't load. */
     internal suspend fun picture(from: PictureFrom): Picture? = try {

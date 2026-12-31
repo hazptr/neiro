@@ -24,6 +24,11 @@ internal fun BufferedSource.readPicture(): ByteArray {
     return readByteArray()
 }
 
+/** For pictures of no source, asked for as [coverAt] does: what loads there loads again. */
+internal fun Call.Factory.asCoverAt() = Call.Factory {
+    newCall(it.newBuilder().headers(it.headers.newBuilder().addAll(refererOf(it.url)).build()).build())
+}
+
 /** Many sites give their pictures only to pages of their own. */
 private fun refererOf(link: HttpUrl) = Headers.headersOf("Referer", "${link.scheme}://${link.host}/")
 

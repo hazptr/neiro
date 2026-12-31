@@ -2,10 +2,13 @@ package neiro.covers
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
@@ -36,6 +39,15 @@ class CoverLinkTest {
     fun `the whole picture comes through`() {
         coverAt(body = byteArrayOf(1, 2, 3)).toList() shouldBe listOf<Byte>(1, 2, 3)
         referer shouldBe "https://pictures.example/"
+    }
+
+    @Test
+    fun `it is asked for the same way when it is shown again`() {
+        var asked: Request? = null
+        val client = Call.Factory { request -> mockk<Call>().also { asked = request } }
+        val _ = client.asCoverAt().newCall(Request.Builder().url(link).header("Cache-Control", "no-store").build())
+        asked!!.header("Referer") shouldBe "https://pictures.example/"
+        asked.header("Cache-Control") shouldBe "no-store"
     }
 
     @Test

@@ -301,7 +301,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - Every picture that has to load goes through `LatePictures`, a tracker's or the user's own. `EditSession.wanting` decides whether it still counts once
     it is there; after Done it is stored if the series has the same cover as then.
   - Pictures (`SeriesPictures`): a cover is Mihon's custom cover. A banner from a file lies in `banners/custom` of the app's external files and is the edit's
-    value as a `file:` address, which a backup leaves out; `NeiroStartup` deletes those no edit names.
+    value as a `file:` address, which a backup leaves out; `NeiroStartup` deletes those no edit names. One given by its link is
+    that address, looked at once to see that it loads. It loads as it did there: one line in `MangaCoverFetcher.ChapterThumbnailFactory`
+    (`Banner.callFactory`) gives a picture of no source its own host as the Referer.
 - **Series settings:** a series' own Neiro settings are rows of `neiro_series_setting`
   (`NeiroTables.SeriesSetting`), keyed by Mihon's
   `(source_id, remote_url)`, so they go with the series (Clear database included), follow a source migrator's move, and
