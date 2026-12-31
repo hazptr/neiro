@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +53,7 @@ import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import mihon.core.navigation.LocalNavigator
@@ -64,6 +67,7 @@ import mihon.icons.materialsymbols.rounded.DriveFileMove
 import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Link
 import mihon.icons.materialsymbols.rounded.SelectAll
+import neiro.browse.worked
 import neiro.downloads.collisionKey
 import neiro.library.HiddenSeries
 import neiro.look.AlertDialog
@@ -107,9 +111,11 @@ private fun rememberExplorerSeries(explorer: DownloadsExplorer): State<Explored?
     }
 }
 
-/** The [series] folders, with the unclear files of [all] of them and [bySeries]. */
+/** The [series] folders, by their keys too, the status [chips] they have, and the unclear files of [all] and [bySeries]. */
 private class Explored(
     val series: List<ExplorerSeries>,
+    val byKey: Map<String, ExplorerSeries>,
+    val chips: Set<ExplorerStatus>,
     private val all: UnclearFiles?,
     private val bySeries: Map<Long?, UnclearFiles>,
 ) {
@@ -121,10 +127,32 @@ private class Explored(
             val files = ExplorerModel.unclear(series)
             Explored(
                 series = series,
+                byKey = series.associateBy { it.key },
+                chips = ExplorerModel.chips(series),
                 all = files.takeIf { it.isNotEmpty() }?.let(::UnclearFiles),
                 bySeries = files.groupBy { it.first.manga?.id }.mapValues { UnclearFiles(it.value) },
             )
         }
+    }
+}
+
+/** The [rows] a list shows, and what each is by the key it is picked by. */
+private class Shown<T>(val rows: List<T>, val byKey: Map<String, T>) {
+    /** Those of the keys [picked]. */
+    fun of(picked: Set<String>): List<T> = picked.mapNotNull(byKey::get)
+
+    fun keysBut(busy: Set<String>): Set<String> = byKey.keys.filterTo(HashSet()) { it !in busy }
+}
+
+/** What is [picked], again after each change of it, without what has no row in [byKey] any more or is [busy]. */
+@Composable
+private fun KeepPicked(picked: Set<String>, byKey: Map<String, *>?, busy: Set<String>, onKeep: (Set<String>) -> Unit) {
+    val now by rememberUpdatedState(picked)
+    LaunchedEffect(picked, byKey, busy) {
+        // Not loaded yet: what a recreated screen had is kept
+        if (byKey == null) return@LaunchedEffect
+        val kept = withContext(Dispatchers.Default) { picked.filterTo(HashSet()) { it in byKey && it !in busy } }
+        if (kept.size < picked.size && now === picked) onKeep(kept)
     }
 }
 
@@ -167,35 +195,38 @@ private fun size(bytes: Long, known: Boolean): String {
 fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
     val navigator = LocalNavigator.current
     val explorer = remember { explorerGraph().downloadsExplorer }
+    val scope = rememberCoroutineScope()
     val all by rememberExplorerSeries(explorer)
     var sort by rememberSaveable { mutableStateOf(ExplorerSort.SIZE) }
     var statuses by rememberSaveable { mutableStateOf(emptySet<ExplorerStatus>()) }
     var only by rememberSaveable { mutableStateOf(route.mangaId) }
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val deleting by explorer.deleting.collectAsState()
-    val busy = deleting.mapTo(HashSet()) { it.ref }
-    val list = all?.series
     val unclear = metroViewModel<UnclearViewModel>()
-    val shown = list?.let { series ->
-        ExplorerModel.sorted(
-            ExplorerModel.filtered(series, ExplorerModel.activeStatuses(statuses, series))
-                .filter { only == null || it.manga?.id == only },
-            sort,
-        )
+    val shown = worked(all, sort, statuses, only) {
+        all?.let { loaded ->
+            val rows = ExplorerModel.filtered(loaded.series, statuses intersect loaded.chips)
+                .filter { only == null || it.manga?.id == only }
+            Shown(ExplorerModel.sorted(rows, sort), rows.associateBy { it.key })
+        }
     }
-    val selections = shown.orEmpty().filter {
-        it.key in selected && it.ref !in busy
-    }.map { ExplorerSelection(it) }
+    val busy = worked(all, deleting) {
+        val refs = deleting.mapTo(HashSet()) { it.ref }
+        all?.series.orEmpty().filter { it.ref in refs }.mapTo(HashSet()) { it.key }
+    }.orEmpty()
+    val selections = worked(shown, selected, busy) {
+        shown?.of(selected).orEmpty().filter { it.key !in busy }.map { ExplorerSelection(it) }
+    }.orEmpty()
     // The filter chip keeps the series' name once its downloads have gone
     var onlyTitle by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(list, deleting) {
+    LaunchedEffect(all) {
         // Not loaded yet: what a recreated screen had is kept
-        if (list == null) return@LaunchedEffect
-        val present = list.filter { it.ref !in busy }.mapTo(HashSet()) { it.key }
-        selected = selected.filterTo(HashSet()) { it in present }
-        statuses = ExplorerModel.activeStatuses(statuses, list)
-        list.firstOrNull { only != null && it.manga?.id == only }?.let { onlyTitle = it.title }
+        val loaded = all ?: return@LaunchedEffect
+        statuses = statuses intersect loaded.chips
+        withContext(Dispatchers.Default) { loaded.series.firstOrNull { only != null && it.manga?.id == only } }
+            ?.let { onlyTitle = it.title }
     }
+    KeepPicked(selected, all?.byKey, busy) { selected = it }
     val verbs = rememberVerbs(explorer) { selected = emptySet() }
 
     UnclearSheet(unclear)
@@ -231,8 +262,11 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                                     stringResource(MR.strings.action_select_all),
                                     MaterialSymbols.Rounded.SelectAll,
                                 ) {
-                                    selected = shown.orEmpty().filter { it.ref !in busy }
-                                        .mapTo(HashSet()) { it.key }
+                                    scope.launch {
+                                        selected = withContext(Dispatchers.Default) {
+                                            shown?.keysBut(busy).orEmpty()
+                                        }
+                                    }
                                 },
                             ),
                         )
@@ -257,14 +291,14 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                 Chips(
                     sort = sort,
                     onSort = { sort = it },
-                    present = ExplorerModel.chips(list.orEmpty()),
+                    present = all?.chips.orEmpty(),
                     statuses = statuses,
                     onStatuses = { statuses = it },
                     only = only?.let { onlyTitle },
                     onClearOnly = { only = null },
                 )
             }
-            if (shown.isEmpty()) {
+            if (shown.rows.isEmpty()) {
                 item(key = "empty") {
                     EmptyScreen(
                         stringRes = MR.strings.neiro_explorer_empty,
@@ -272,10 +306,10 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
                     )
                 }
             }
-            items(shown, key = { it.key }) { series ->
+            items(shown.rows, key = { it.key }) { series ->
                 val key = series.key
                 val isSelected = key in selected
-                val isBusy = series.ref in busy
+                val isBusy = key in busy
                 ExplorerRow(
                     title = series.title,
                     supporting = listOf(
@@ -314,24 +348,33 @@ fun DownloadsExplorerScreen(route: DownloadsExplorerRoute) {
 fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
     val navigator = LocalNavigator.current
     val explorer = remember { explorerGraph().downloadsExplorer }
+    val scope = rememberCoroutineScope()
     val all by rememberExplorerSeries(explorer)
     var sort by rememberSaveable { mutableStateOf(ExplorerSort.NAME) }
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val deleting by explorer.deleting.collectAsState()
     val unclear = metroViewModel<UnclearViewModel>()
-    val series = all?.series?.firstOrNull {
-        it.ref.source.equals(route.source, ignoreCase = true) &&
-            it.ref.series.equals(route.series, ignoreCase = true) && it.manga?.id == route.mangaId
+    val shown = worked(all, sort) {
+        all?.let { loaded ->
+            val series = loaded.series.firstOrNull {
+                it.ref.source.equals(route.source, ignoreCase = true) &&
+                    it.ref.series.equals(route.series, ignoreCase = true) && it.manga?.id == route.mangaId
+            }
+            val chapters = series?.let { ExplorerModel.sortedChapters(it.chapters, sort) }.orEmpty()
+            series to Shown(chapters, chapters.associateBy { collisionKey(it.file) })
+        }
     }
-    val chapters = series?.let { ExplorerModel.sortedChapters(it.chapters, sort) }
-    val busy = series?.let { s -> deleting.filter { it.ref == s.ref }.mapTo(HashSet()) { it.key } }.orEmpty()
-    val chosen = chapters.orEmpty().filter { collisionKey(it.file) in selected && collisionKey(it.file) !in busy }
+    val series = shown?.first
+    val chapters = shown?.second
+    val busy = worked(series, deleting) {
+        deleting.filter { it.ref == series?.ref }.mapTo(HashSet()) { it.key }
+    }.orEmpty()
+    val selections = worked(shown, selected, busy) {
+        val chosen = chapters?.of(selected).orEmpty().filter { collisionKey(it.file) !in busy }
+        if (series == null || chosen.isEmpty()) emptyList() else listOf(ExplorerSelection(series, chosen))
+    }.orEmpty()
     val verbs = rememberVerbs(explorer) { selected = emptySet() }
-    LaunchedEffect(all, deleting) {
-        if (all == null) return@LaunchedEffect
-        val present = series?.chapters.orEmpty().mapTo(HashSet()) { collisionKey(it.file) }
-        selected = selected.filterTo(HashSet()) { it in present && it !in busy }
-    }
+    KeepPicked(selected, chapters?.byKey, busy) { selected = it }
 
     UnclearSheet(unclear)
     Scaffold(
@@ -363,8 +406,11 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                                     stringResource(MR.strings.action_select_all),
                                     MaterialSymbols.Rounded.SelectAll,
                                 ) {
-                                    selected = chapters.orEmpty().map { collisionKey(it.file) }
-                                        .filterTo(HashSet()) { it !in busy }
+                                    scope.launch {
+                                        selected = withContext(Dispatchers.Default) {
+                                            chapters?.keysBut(busy).orEmpty()
+                                        }
+                                    }
                                 },
                             ),
                         )
@@ -375,23 +421,13 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                 scrollBehavior = scrollBehavior,
             )
         },
-        bottomBar = {
-            verbs.Bar(
-                if (series == null ||
-                    chosen.isEmpty()
-                ) {
-                    emptyList()
-                } else {
-                    listOf(ExplorerSelection(series, chosen))
-                },
-            )
-        },
+        bottomBar = { verbs.Bar(selections) },
     ) { padding ->
-        if (all == null) {
+        if (chapters == null) {
             LoadingScreen(Modifier.padding(padding))
             return@Scaffold
         }
-        if (series == null || chapters.isNullOrEmpty()) {
+        if (series == null || chapters.rows.isEmpty()) {
             EmptyScreen(stringRes = MR.strings.neiro_explorer_empty, modifier = Modifier.padding(padding))
             return@Scaffold
         }
@@ -399,7 +435,7 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
             item(key = "chips") {
                 Chips(sort = sort, onSort = { sort = it })
             }
-            items(chapters, key = { it.file }) { chapter ->
+            items(chapters.rows, key = { it.file }) { chapter ->
                 val key = collisionKey(chapter.file)
                 val isSelected = key in selected
                 val isBusy = key in busy
@@ -620,17 +656,25 @@ private class Verbs(
     }
 }
 
+/** What Delete asks about [selections]. */
+private class DeleteQuestion(val selections: List<ExplorerSelection>) {
+    val bytes: Long = selections.sumOf { it.bytes }
+    val isSizeKnown: Boolean = selections.all { it.sizeKnown }
+    val leaving: Int = selections.sumOf { it.leaving }
+}
+
 @Composable
 private fun rememberVerbs(explorer: DownloadsExplorer, onStarted: () -> Unit): Verbs {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     var picking by remember { mutableStateOf<List<ExplorerSelection>?>(null) }
-    var deleting by remember { mutableStateOf<List<ExplorerSelection>?>(null) }
+    var deleting by remember { mutableStateOf<DeleteQuestion?>(null) }
+    val scope = rememberCoroutineScope()
 
     picking?.let { selections ->
         MoveToDialog(
             explorer = explorer,
-            exclude = selections.mapNotNull { it.series.manga?.id }.toSet(),
+            selections = selections,
             onDismiss = { picking = null },
             onPick = { target ->
                 picking = null
@@ -639,17 +683,16 @@ private fun rememberVerbs(explorer: DownloadsExplorer, onStarted: () -> Unit): V
             },
         )
     }
-    deleting?.let { selections ->
-        val size = Formatter.formatShortFileSize(context, selections.sumOf { it.bytes })
+    deleting?.let { asked ->
         val question = stringResource(
-            if (selections.all { it.sizeKnown }) {
+            if (asked.isSizeKnown) {
                 MR.strings.neiro_explorer_delete_size
             } else {
                 MR.strings.neiro_explorer_delete_at_least
             },
-            size,
+            Formatter.formatShortFileSize(context, asked.bytes),
         )
-        val leaving = selections.sumOf { it.leaving }
+        val leaving = asked.leaving
         AlertDialog(
             onDismissRequest = { deleting = null },
             text = {
@@ -665,7 +708,7 @@ private fun rememberVerbs(explorer: DownloadsExplorer, onStarted: () -> Unit): V
                 TextButton(
                     onClick = {
                         deleting = null
-                        explorer.start { delete(selections) }
+                        explorer.start { delete(asked.selections) }
                         onStarted()
                     },
                 ) { Text(stringResource(MR.strings.action_delete)) }
@@ -689,27 +732,37 @@ private fun rememberVerbs(explorer: DownloadsExplorer, onStarted: () -> Unit): V
                 }
             },
             showPicker = { picking = it },
-            showDelete = { deleting = it },
+            showDelete = {
+                scope.launch { deleting = withContext(Dispatchers.Default) { DeleteQuestion(it) } }
+            },
         )
     }
 }
 
-/** Move to…'s picker: the library's series, searched by title. */
+/** Move to…'s picker: the library's series but that of [selections], searched by title. */
 @Composable
 private fun MoveToDialog(
     explorer: DownloadsExplorer,
-    exclude: Set<Long>,
+    selections: List<ExplorerSelection>,
     onDismiss: () -> Unit,
     onPick: (Manga) -> Unit,
 ) {
-    val library by produceState<List<Pair<Manga, String>>?>(null) { value = explorer.library() }
-    var query by rememberSaveable { mutableStateOf("") }
-    val shown = library.orEmpty()
-        .filter { (manga, _) ->
-            val text = query.trim()
-            manga.id !in exclude && (manga.title.contains(text, ignoreCase = true) || SeriesName.hasOther(manga, text))
+    val library by produceState<List<Pair<Manga, String>>?>(null) {
+        val all = explorer.library()
+        value = withContext(Dispatchers.Default) {
+            val own = selections.mapNotNullTo(HashSet()) { it.series.manga?.id }
+            all.filter { it.first.id !in own }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.title })
         }
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first.title })
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = worked(library, query) {
+        val text = query.trim()
+        library?.filter { (manga, _) ->
+            manga.title.contains(text, ignoreCase = true) ||
+                SeriesName.hasOther(manga, text)
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(MR.strings.neiro_explorer_move_to_title)) },
@@ -726,7 +779,7 @@ private fun MoveToDialog(
                     modifier = Modifier.heightIn(max = 360.dp),
                     contentPadding = PaddingValues(top = 8.dp),
                 ) {
-                    items(shown, key = { it.first.id }) { (manga, sourceName) ->
+                    items(shown.orEmpty(), key = { it.first.id }) { (manga, sourceName) ->
                         ListItem(
                             headlineContent = { Text(manga.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(sourceName, maxLines = 1, overflow = TextOverflow.Ellipsis) },

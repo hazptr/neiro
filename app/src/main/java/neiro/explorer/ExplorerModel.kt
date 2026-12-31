@@ -73,10 +73,10 @@ data class ExplorerSeries(
     val key: String get() = "${ref.source}/${ref.series}/${manga?.id ?: ""}"
 
     /** The known sizes added up. */
-    val bytes: Long get() = chapters.sumOf { it.bytes.coerceAtLeast(0) }
+    val bytes: Long = chapters.sumOf { it.bytes.coerceAtLeast(0) }
 
     /** Every chapter's size is known. */
-    val sizeKnown: Boolean get() = chapters.all { it.bytes >= 0 }
+    val sizeKnown: Boolean = chapters.all { it.bytes >= 0 }
 
     /** The series reads in the app: in the library, with its source installed. */
     val opens: Boolean get() = !status.orphan && manga != null

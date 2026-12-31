@@ -61,7 +61,7 @@ internal fun BrowseHomeState.isNamedBy(query: String): Boolean = startsAName(
 
 /** [work] of [keys], off the main thread: the last keys' until it is done, null before the first. */
 @Composable
-internal fun <T : Any> worked(vararg keys: Any?, work: () -> T): T? {
+internal fun <T : Any> worked(vararg keys: Any?, work: () -> T?): T? {
     val done by produceState<T?>(null, *keys) { value = withContext(Dispatchers.Default) { work() } }
     return done
 }
