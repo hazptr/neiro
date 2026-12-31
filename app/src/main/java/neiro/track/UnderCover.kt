@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -227,13 +228,12 @@ private fun Context.sayNotPrivate(names: List<String>) = sayLeft(MR.strings.neir
 
 private fun Context.sayNotChanged(names: List<String>) = sayLeft(MR.strings.neiro_tracking_not_changed, names)
 
-private fun Context.sayLeft(what: StringResource, names: List<String>) {
-    val _ = toast(stringResource(what, names.joinToString()), Toast.LENGTH_LONG)
-}
+private fun Context.sayLeft(what: StringResource, names: List<String>) = say(stringResource(what, names.joinToString()))
 
-private fun Context.sayRefused(name: String, said: String) {
-    val _ = toast("$name: $said", Toast.LENGTH_LONG)
-}
+private fun Context.sayRefused(name: String, said: String) = say("$name: $said")
+
+/** The change ran on another thread, where Android takes no toast. */
+private fun Context.say(words: String) = ContextCompat.getMainExecutor(this).execute { toast(words, Toast.LENGTH_LONG) }
 
 private fun Story.openPopup(popup: TrackPopup, isUnasked: Boolean = false) {
     if (tracking.popup != null) return
