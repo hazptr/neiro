@@ -3,7 +3,12 @@ package neiro.pins
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.matchers.shouldBe
+import neiro.downloads.ChapterAddress
+import neiro.downloads.DownloadIndex
+import neiro.downloads.FileEntry
 import neiro.downloads.KeptChapterBackup
+import neiro.downloads.Known
+import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty
@@ -156,6 +161,44 @@ class DownloadCostTest {
                 now.deleteFromSeries(1, *(10_101L..10_600).toList().toLongArray())
             }.ms}",
         )
+    }
+
+    /** What stays in use after some rounds of the collector, in KB. */
+    private fun used(): Long {
+        repeat(4) {
+            System.gc()
+            Thread.sleep(50)
+        }
+        return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() } / 1024
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "neiro.proof", matches = ".+")
+    @Timeout(900)
+    fun `what the entries of 200,000 files take`() = listOf(true, false).forEach { areNamedAlike ->
+        pinned {
+            val filler = DownloadIndex(data.db)
+            val series = (10_000..14_999).map { "a-series-of-some-length-$it" }
+            series.forEach { slug ->
+                val name = if (areNamedAlike) "A Title of its Own Here" else "A Title of ${slug.takeLast(5)} Alone"
+                filler.fill(
+                    "northwind (en)/$slug",
+                    (1..40).map {
+                        val chapter = ChapterAddress(OLD_SOURCE, "/manga/$slug", "/chapter/$slug/chapter-$it-1234567")
+                        FileEntry("Harbour Scans_Vol. 3 Chapter $it - $name", chapter, Known.NAME)
+                    },
+                )
+            }
+            val before = used()
+            val index = DownloadIndex(data.db)
+            val what = "MEMORY names alike $areNamedAlike:"
+            println("$what load ${measureTime { index.load() }.ms}, ${used() - before} KB")
+            series.forEach { slug ->
+                val key = SeriesKey(OLD_SOURCE, "/manga/$slug")
+                index.folder("northwind (en)/$slug").count(setOf("x"), key) shouldBe 1
+            }
+            println("$what after the badges ${used() - before} KB, ${filler.hashCode()} ${index.hashCode()}")
+        }
     }
 
     private companion object {

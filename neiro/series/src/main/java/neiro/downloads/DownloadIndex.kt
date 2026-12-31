@@ -71,9 +71,13 @@ class DownloadIndex(private val db: NeiroDb) {
         loading.withLock {
             if (isLoaded) return
             try {
+                // Each row has its own copy of what others have too, most of all its series' address
+                val texts = HashMap<String, String>()
+                fun shared(text: String) = texts.getOrPut(text) { text }
                 db.query("SELECT folder, name, known, source_id, url, chapter_url FROM neiro_download") {
-                    val chapter = getLong(3)?.let { ChapterAddress(it, getString(4)!!, getString(5)!!) }
-                    getString(0)!! to FileEntry(getString(1)!!, chapter, Known.entries[getLong(2)!!.toInt()])
+                    val chapter = getLong(3)?.let { ChapterAddress(it, shared(getString(4)!!), getString(5)!!) }
+                    shared(getString(0)!!) to
+                        FileEntry(shared(getString(1)!!), chapter, Known.entries[getLong(2)!!.toInt()])
                 }.groupBy({ it.first }, { it.second }).forEach { (folder, files) ->
                     folders[folder] = FolderFiles.NONE.with(emptyList(), files, isGuess = false)
                 }
@@ -298,12 +302,10 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
         val files = LinkedHashMap(byKey)
         remove.forEach { files.remove(it.key) }
         put.forEach {
-            val known = files[it.name.key]?.known
-            if (!isGuess || known == null ||
-                known in it.known.fills
-            ) {
-                files[it.name.key] = it.copy(name = it.name.withoutCbz)
-            }
+            val name = it.name.withoutCbz
+            val key = name.lowercase()
+            val known = files[key]?.known
+            if (!isGuess || known == null || known in it.known.fills) files[key] = it.copy(name = name)
         }
         return FolderFiles(files)
     }
