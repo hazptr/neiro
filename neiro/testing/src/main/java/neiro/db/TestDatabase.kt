@@ -19,6 +19,7 @@ import io.mockk.mockk
 import mihon.data.database.DatabaseRepositoryImpl
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroSchema
+import neiro.details.SeriesEditStore
 import tachiyomi.data.Database
 import tachiyomi.data.DatabaseBindings
 import java.io.File
@@ -34,6 +35,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
 
     val database: Database = DatabaseBindings.providesDatabase(driver)
     val db = NeiroDb(driver, database)
+    val edits = SeriesEditStore(db, database)
 
     init {
         // The flag is per process: this database must not see an earlier one's
@@ -142,6 +144,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             "neiro_related_section__ref0",
             "neiro_related_title__ref0",
             "neiro_related_title__ref1",
+            "neiro_series_edit__ref0",
             "neiro_series_setting__ref0_delete",
             "neiro_series_setting__ref0_move",
             "neiro_source_asked__ref0",
@@ -162,6 +165,7 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
             listOf("neiro_read_sitting", "1"),
             listOf("neiro_related_section", "2"),
             listOf("neiro_related_title", "2"),
+            listOf("neiro_series_edit", "1"),
             listOf("neiro_series_setting", "1"),
             listOf("neiro_source_asked", "1"),
             listOf("neiro_source_migrator", "1"),

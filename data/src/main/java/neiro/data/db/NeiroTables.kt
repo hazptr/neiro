@@ -38,6 +38,21 @@ object NeiroTables {
         onNewVersion = NewVersion.Migrate { },
     )
 
+    /** What the user changed of a series' details, all fields in one JSON object (`neiro.details.SeriesEdits`). */
+    val SeriesEdit = NeiroTable(
+        name = "neiro_series_edit",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_series_edit(
+                manga_id INTEGER NOT NULL PRIMARY KEY,
+                edits TEXT NOT NULL
+            )
+        """.trimIndent(),
+        refs = listOf(Ref.Manga("manga_id")),
+        // The user's own words, which nothing can fetch again
+        onNewVersion = NewVersion.Migrate { },
+    )
+
     /**
      * A series' related titles section: the source's own list (keyword '', since a key column can't be NULL) or the
      * first page of a keyword search, with how many titles it had. `fetched_at` is not read;
@@ -318,6 +333,7 @@ object NeiroTables {
     val all: List<NeiroTable> = listOf(
         SourceMigrator,
         SeriesSetting,
+        SeriesEdit,
         RelatedSection,
         RelatedTitle,
         KeptChapter,

@@ -16,4 +16,6 @@ data class UpdatesWithRelations(
     val sourceId: Long,
     val dateFetch: Instant,
     val coverData: MangaCover,
+    // Neiro: what the source calls it, where the user gave it another title (neiro.details)
+    val sourceTitle: String = mangaTitle,
 )

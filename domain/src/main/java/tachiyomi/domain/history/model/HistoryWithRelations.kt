@@ -12,4 +12,6 @@ data class HistoryWithRelations(
     val readAt: Instant?,
     val readDuration: Long,
     val coverData: MangaCover,
+    // Neiro: what the source calls it, where the user gave it another title (neiro.details)
+    val sourceTitle: String = title,
 )

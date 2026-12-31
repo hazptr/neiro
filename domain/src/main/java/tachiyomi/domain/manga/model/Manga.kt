@@ -49,6 +49,8 @@ data class Manga(
     val initialized: Boolean,
     val notes: String,
     val memo: JsonObject,
+    // Neiro: what the source says, where the user's edits show instead (neiro.details)
+    val given: neiro.details.SeriesDetails? = null,
 ) : JavaSerializable {
 
     val favorite: Boolean
