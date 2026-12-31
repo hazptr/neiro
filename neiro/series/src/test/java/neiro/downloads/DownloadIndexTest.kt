@@ -213,24 +213,47 @@ class DownloadIndexTest {
     }
 
     @Test
+    fun `the series an unclear file may be of only get more by a backup, and none named says nothing`() =
+        index { index ->
+            suspend fun filled(was: FileEntry?, vararg named: SeriesKey): FileEntry {
+                index.change(folder, listOfNotNull(was), remove = listOf("One"))
+                index.fill(folder, listOf(FileEntry("One", null, Known.SAID, named.toSet())), of = other)
+                val _ = all(index)
+                return index.folder(folder)["One"]!!
+            }
+            fun unclear(known: Known, vararg mayBe: SeriesKey) = FileEntry("One", null, known, mayBe.toSet())
+            filled(null) shouldBe unclear(Known.SAID)
+            filled(null, series, other) shouldBe unclear(Known.SAID, series, other)
+            filled(FileEntry("One", address(1), Known.NAME)) shouldBe unclear(Known.SAID, series, other)
+            listOf(Known.NAME, Known.SAID).forEach {
+                filled(unclear(it, series)) shouldBe unclear(Known.SAID, series, other)
+            }
+            filled(unclear(Known.LEFT, series)) shouldBe unclear(Known.LEFT, series, other)
+            filled(FileEntry("One", address(1))) shouldBe FileEntry("One", address(1))
+        }
+
+    @Test
     fun `a file whose name fitted no chapter is looked at again when asked to`() = index { index ->
         index.look("mine", "One")
         index.folder(folder).all.map { it.known } shouldBe listOf(Known.NOBODY, Known.NAME)
         val here: suspend (Set<String>) -> Map<String, Set<SeriesKey>> = { mapOf(folder to setOf(series)) }
-        index.lookAgain(setOf(address(1).of), here)
+        index.lookAgain(setOf(series), setOf(series), here)
         index.folder(folder)["mine"] shouldBe null
         all(index) shouldBe mapOf("One" to address(1))
         // Nor is a guess kept for a series that was only looked at
         index.change(folder, said("Two", address(2)))
-        index.lookAgain(emptySet(), here)
+        index.lookAgain(emptySet(), emptySet(), here)
         all(index) shouldBe mapOf("Two" to address(2))
         // Unless that has another folder by now: another here would get it
         listOf(setOf(series), setOf(series, other)).forEach { mayBe ->
             index.change(folder, listOf(FileEntry("One", null, Known.NAME, mayBe)))
-            index.lookAgain(setOf(other)) { mapOf(folder to setOf(other)) }
+            index.lookAgain(emptySet(), setOf(other)) { mapOf(folder to setOf(other)) }
             all(index) shouldBe mapOf("Two" to address(2), "One" to null)
         }
-        index.lookAgain(setOf(other)) { mapOf(folder to setOf(series, other)) }
+        // Nor if one was in the library before
+        index.lookAgain(setOf(series), setOf(series)) { mapOf(folder to setOf(series, other)) }
+        all(index) shouldBe mapOf("Two" to address(2), "One" to null)
+        index.lookAgain(emptySet(), setOf(other)) { mapOf(folder to setOf(series, other)) }
         all(index) shouldBe mapOf("Two" to address(2))
     }
 

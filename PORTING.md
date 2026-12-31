@@ -328,7 +328,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   known (`Known`): by the name, said by the app or the user, left unclear by the user, or fitting nobody. The last goes by Mihon's names, as
   does a file without an entry. One that fits several chapters is unclear: shown for none, and deleted when picked itself, or with all
   of its series when it can only be that one's. Its entry has the series it may be of (`may_be`), wherever their folders are by now;
-  one from an older version or backup gets them at the next look. It can be asked about
+  one from an older version gets all of its folder at the first start, and one from a backup only ever adds some. It can be asked about
   (`DownloadsExplorer`: `choices`, `give`, `leave`, `askAgain`; `ExplorerModel.unclear` lists them, `UnclearSheet` asks about them from Manage downloads).
   What is done with all of a series takes from a folder it shares only what is known to be its (`FolderFiles.isSurely`). Files keep Mihon's
   names and places; a download whose name another chapter has too gets the one with the hash, which Mihon also reads. What

@@ -196,23 +196,27 @@ class ChapterFiles(
         val key = keyOf(manga)
         val open = names.filter(index.folder(key)::isOpen)
         if (open.isNotEmpty()) look(open, folder(manga))
-        findSeries(key, names, manga)
+        findSeries(setOf(key), manga)
         return index.folder(key)
     }
 
     /**
-     * Finds out of which series those of [names] in the folder [key] may be that are unclear without it: an older version
-     * or a backup wrote them. All there that fit count, in the library or not, and with none all there are.
+     * Finds out of which series the files in [folders], all of them after a start, may be that are unclear without it: an
+     * older version or a backup wrote them. Every series of the folder counts, only looked at or not, and one with files
+     * there under another title by now. What the name fits today doesn't, as chapters were renamed and dropped since: with a
+     * series too few a delete would take its file.
      */
-    private suspend fun findSeries(key: String, names: Set<String>, manga: Manga? = null) {
-        val files = index.folder(key)
-        val unclear = names.mapNotNull { files[it] }.filter { it.isUnclear && it.mayBe.isEmpty() }
-        if (unclear.isEmpty()) return
-        val here = folder(key, 0, 0, ownersOf(setOf(key), manga, isBrowsed = true).getValue(key))
-        val found = unclear.map { file ->
-            file.copy(mayBe = match(file.name, here).mapTo(HashSet()) { it.of }.ifEmpty { here.chapters.keys.toSet() })
+    suspend fun findSeries(folders: Set<String>? = null, manga: Manga? = null) {
+        val unknown = (folders ?: index.folders()).associateWith { index.folder(it).unknown }
+            .filterValues { it.isNotEmpty() }
+        if (unknown.isEmpty()) return
+        val owners = ownersOf(unknown.keys, manga, isBrowsed = true)
+        db.transaction {
+            unknown.forEach { (key, files) ->
+                val all = owners.getValue(key).mapTo(HashSet()) { it.key } + index.folder(key).series
+                index.fill(key, files.map { it.copy(mayBe = all) })
+            }
         }
-        index.fill(key, found)
     }
 
     /**
@@ -221,7 +225,7 @@ class ChapterFiles(
      */
     suspend fun look(key: String, names: Set<String>) {
         index.load()
-        findSeries(key, names)
+        findSeries(setOf(key))
         val open = names.filter(index.folder(key)::isOpen)
         if (open.isEmpty()) return
         val (library, all) = listOf(
@@ -296,7 +300,7 @@ class ChapterFiles(
             series.forEach { (name, files) ->
                 val key = DownloadIndex.folderKey(source, name)
                 val known = index.folder(key)
-                files.filter { known[it] == null }.takeIf { it.isNotEmpty() }?.let { folders[key] = it }
+                files.filter(known::isNew).takeIf { it.isNotEmpty() }?.let { folders[key] = it }
             }
         }
         val owners = ownersOf(folders.keys)
@@ -378,7 +382,7 @@ class ChapterFiles(
         return mangas.indices.map { i ->
             val series = SeriesKey.of(mangas[i])
             val files = index.folder(keys[i]).all
-                .filter { series in it.series || (it.isUnclear && it.mayBe.isEmpty()) }
+                .filter { series in it.series || it in index.folder(keys[i]).unknown }
             if (files.isEmpty()) return@map emptyList()
             val isShared = owners[keys[i]].orEmpty().any { it.key != series }
             val chapters = backups[i].chapters.map {
@@ -393,30 +397,38 @@ class ChapterFiles(
                         if (file.chapter == null) it.size < 2 else it.singleOrNull() != file.chapter
                     }
             }.map { file ->
-                val others = (file.series - series).map { BackupSeries(it.source, it.url) }
-                BackupFile(file.name, file.chapter?.chapter, file.known == Known.LEFT, others)
+                val mayBe = file.mayBe.map { BackupSeries(it.source, it.url) }
+                BackupFile(file.name, file.chapter?.chapter, file.known == Known.LEFT, mayBe)
             }
         }
     }
 
-    /** After some series were restored: the looks before didn't know them. */
-    suspend fun lookAgain() = looking.withLock {
-        val library = db.query("SELECT source_id, remote_url FROM manga WHERE user_favorite_at IS NOT NULL") {
-            SeriesKey(getLong(0)!!, getString(1)!!)
-        }
-        index.lookAgain(library.toSet(), ::seriesOf)
+    /** Before some series are restored: those in the library, for [lookAgain]. */
+    suspend fun beforeRestore(): Set<SeriesKey> {
+        // By the series of now, as the ones it brings weren't there
+        findSeries()
+        return library()
     }
 
-    /** Says whose the [files] of [manga]'s folder are by a backup, unless that was said here. */
+    /** After some series were restored, the library having been [before]: the looks before didn't know them. */
+    suspend fun lookAgain(before: Set<SeriesKey>) = looking.withLock {
+        index.lookAgain(before, library(), ::seriesOf)
+    }
+
+    private suspend fun library() =
+        db.query("SELECT source_id, remote_url FROM manga WHERE user_favorite_at IS NOT NULL") {
+            SeriesKey(getLong(0)!!, getString(1)!!)
+        }.toSet()
+
+    /** Says whose the [files] of [manga]'s folder are by a backup, unless that was said here ([DownloadIndex.fill]). */
     suspend fun restore(manga: Manga, files: List<BackupFile>) = index.fill(
         keyOf(manga),
         files.map { file ->
             val chapter = file.chapter?.let { ChapterAddress(manga.source, manga.url, it) }
-            val others = file.others.mapTo(HashSet()) { SeriesKey(it.source, it.url) }
-            // Without others it may be from a version that didn't say so
-            val mayBe = if (chapter == null && others.isNotEmpty()) others + SeriesKey.of(manga) else emptySet()
-            FileEntry(file.name, chapter, if (file.isLeft) Known.LEFT else Known.SAID, mayBe)
+            val mayBe = if (chapter == null) file.series.map { SeriesKey(it.source, it.url) } else emptyList()
+            FileEntry(file.name, chapter, if (file.isLeft) Known.LEFT else Known.SAID, mayBe.toSet())
         },
+        SeriesKey.of(manga),
     )
 
     /**

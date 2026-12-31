@@ -449,8 +449,9 @@ class FilesByNameTest {
                 now.index.rebuild()
                 now.downloaded(OLD) shouldBe emptySet()
                 if (isOtherGone) data.exec("UPDATE manga SET remote_title = 'Lantern Bay' WHERE id = ?", NEW)
+                val restore = KeptChapterBackup.restoring(listOf<BackupManga>(backedUp(now.manga(OLD))))
                 data.exec("UPDATE manga SET user_favorite_at = 1 WHERE id = ?", OLD)
-                KeptChapterBackup.restoring(listOf<BackupManga>(backedUp(now.manga(OLD)))).restore()
+                restore.restore()
                 now.index.rebuild()
                 now.downloaded(OLD) shouldBe if (isOtherGone) emptySet() else setOf(11L)
             }

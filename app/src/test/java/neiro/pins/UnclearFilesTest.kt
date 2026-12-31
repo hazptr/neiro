@@ -29,6 +29,8 @@ class UnclearFilesTest {
         chapter(13, OLD, 3)
         downloaded(OLD_FOLDER, "Chapter 1", "Chapter 3")
         now.index.rebuild()
+        // The look that comes with it is through: one still on its way would write after what a test does to the table
+        val _ = now.chapterFiles.lookAtAll()
     }
 
     private suspend fun PinnedApp.load(hidden: Set<Long> = emptySet()): List<ExplorerSeries> {
@@ -278,6 +280,121 @@ class UnclearFilesTest {
             now.deleteAllFromSeries(OLD)
             storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
         }
+    }
+
+    /** Both in the library, of one title, with a "Chapter 1" each and one file of that name. */
+    private suspend fun PinnedApp.two() {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        series(NEW, OLD_SOURCE)
+        chapter(11, OLD, 1)
+        chapter(21, NEW, 1)
+        downloaded(OLD_FOLDER, "Chapter 1")
+        now.index.rebuild()
+        val _ = now.chapterFiles.lookAtAll()
+    }
+
+    /** As an older version has them in the table, and wrote them in a backup. */
+    private suspend fun PinnedApp.olderRows() {
+        data.exec("UPDATE neiro_download SET may_be = NULL")
+        restart()
+        now.index.rebuild()
+    }
+
+    private suspend fun PinnedApp.backup(id: Long, isOld: Boolean = false): BackupManga {
+        val written = backedUp(now.manga(id))
+        KeptChapterBackup.fill(listOf(now.manga(id)), listOf(written))
+        if (isOld) written.neiroFiles.forEach { it.series = emptyList() }
+        return ProtoBuf.decodeFromByteArray(ProtoBuf.encodeToByteArray(written))
+    }
+
+    @Test
+    fun `one of an older version stays another's too when that one's chapter has a new name since`() =
+        listOf(false, true).forEach { isRenamed ->
+            pinned {
+                two()
+                data.exec("UPDATE chapter SET remote_name = 'Chapter 1 - The Harbour' WHERE id = 11")
+                olderRows()
+                val manga = now.manga(NEW)
+                if (isRenamed) {
+                    now.files.beforeRenaming(manga, "Lantern Bay")
+                    data.exec("UPDATE manga SET remote_title = 'Lantern Bay' WHERE id = ?", NEW)
+                    now.downloads.renameManga(manga, "Lantern Bay")
+                } else {
+                    now.deleteAllFromSeries(NEW)
+                }
+                storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+            }
+        }
+
+    @Test
+    fun `one of an older version stays another's too when that one gets a new title after the first start`() = pinned {
+        two()
+        olderRows()
+        now.chapterFiles.findSeries()
+        data.exec("UPDATE manga SET remote_title = 'Lantern Bay' WHERE id = ?", OLD)
+        now.deleteAllFromSeries(NEW)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+    }
+
+    @Test
+    fun `a restore leaves one between two of which one has left the library`() = pinned {
+        two()
+        data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", NEW)
+        // One that says nothing of the file
+        KeptChapterBackup.restoring(listOf<BackupManga>(backedUp(now.manga(OLD)))).restore()
+        now.index.rebuild()
+        now.deleteAllFromSeries(OLD)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+    }
+
+    @Test
+    fun `one between two outside the library stays so when a restore brings one with two chapters it fits`() = pinned {
+        two()
+        chapter(12, OLD, 1)
+        data.exec("UPDATE manga SET user_favorite_at = NULL")
+        val restore = KeptChapterBackup.restoring(listOf<BackupManga>(backedUp(now.manga(OLD))))
+        data.exec("UPDATE manga SET user_favorite_at = 1 WHERE id = ?", OLD)
+        restore.restore()
+        now.index.rebuild()
+        now.deleteAllFromSeries(OLD)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+    }
+
+    @Test
+    fun `one of a single series is still that after a backup, though another of the title was browsed`() = pinned {
+        prepare()
+        unclear().single().let { (series, file) -> now.explorer.leave(series, file) }
+        val written = backup(OLD)
+        data.exec("DELETE FROM neiro_download")
+        restart()
+        series(NEW, OLD_SOURCE, isInLibrary = false)
+        chapter(21, NEW, 1)
+        KeptChapterBackup.restoring(listOf(written)).restore()
+        now.index.rebuild()
+        now.deleteAllFromSeries(OLD)
+        storage.names("/Northwind (EN)") shouldBe emptyList()
+    }
+
+    @Test
+    fun `an old backup in two parts makes it both's, also with a look in between`() = pinned {
+        two()
+        val parts = listOf(OLD, NEW).map { backup(it, isOld = true) }
+        data.exec("DELETE FROM neiro_download")
+        // The second part's series isn't there yet
+        data.exec("UPDATE manga SET remote_title = 'Lantern Bay' WHERE id = ?", NEW)
+        restart()
+        KeptChapterBackup.restoring(parts.take(1)).restore()
+        now.index.rebuild()
+        val _ = now.chapterFiles.of(now.manga(OLD))
+        data.exec(
+            "UPDATE manga SET remote_title = (SELECT remote_title FROM manga WHERE id = ?) WHERE id = ?",
+            OLD,
+            NEW,
+        )
+        KeptChapterBackup.restoring(parts.drop(1)).restore()
+        now.deleteAllFromSeries(OLD)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
     }
 
     @Test

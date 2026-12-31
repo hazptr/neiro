@@ -118,8 +118,16 @@ class DownloadIndex(private val db: NeiroDb) {
         remove: Collection<String> = emptyList(),
     ) = write(folder, put, remove, isGuess = false)
 
-    /** Puts [files] where nothing better is known yet: for a look at [folder], or a backup. */
-    suspend fun fill(folder: String, files: Collection<FileEntry>) = write(folder, files, emptyList(), isGuess = true)
+    /**
+     * Puts [files] where nothing better is known yet: for a look at [folder], or a backup [of] a series. The series an
+     * unclear one may be of only ever get more by it ([FileEntry.over]).
+     */
+    suspend fun fill(folder: String, files: Collection<FileEntry>, of: SeriesKey? = null) {
+        load()
+        db.transaction {
+            write(folder, files.map { it.over(folder(folder)[it.name], of) }, emptyList(), isGuess = true)
+        }
+    }
 
     private suspend fun write(
         folder: String,
@@ -146,7 +154,7 @@ class DownloadIndex(private val db: NeiroDb) {
                             "chapter_url = excluded.chapter_url, may_be = excluded.may_be" +
                             if (isGuess) {
                                 " WHERE known IN (${it.known.fills.joinToString { known -> "${known.ordinal}" }}) " +
-                                    "OR (known = excluded.known AND chapter_url IS NULL AND may_be IS NULL)"
+                                    "OR (known = excluded.known AND chapter_url IS NULL AND excluded.chapter_url IS NULL)"
                             } else {
                                 ""
                             },
@@ -171,20 +179,35 @@ class DownloadIndex(private val db: NeiroDb) {
         }
     }
 
-    /**
-     * Has the files looked at again whose names didn't tell a chapter of the [library], now that a backup brought more. Not
-     * one that may be of a series that isn't among [here], those of its folder: the others there would get it.
-     */
-    suspend fun lookAgain(library: Set<SeriesKey>, here: suspend (Set<String>) -> Map<String, Set<SeriesKey>>) {
+    /** The folders with entries. */
+    suspend fun folders(): Set<String> {
         load()
-        val owners = here(folders.keys.toSet())
+        return folders.keys.toSet()
+    }
+
+    /**
+     * Has the files looked at again whose names told no chapter, or none of a series in the library [before] a backup brought
+     * more to it, [now]. Not one that may be of a series that isn't among [here], those of its folder: the others there would
+     * get it.
+     */
+    suspend fun lookAgain(
+        before: Set<SeriesKey>,
+        now: Set<SeriesKey>,
+        here: suspend (Set<String>) -> Map<String, Set<SeriesKey>>,
+    ) {
+        val owners = here(folders())
         folders.forEach { (folder, files) ->
             val byName = files.all.filter { it.known == Known.NOBODY || it.known == Known.NAME }
             val again = byName.filter {
                 it.series.isEmpty() ||
-                    (!library.containsAll(it.series) && owners[folder].orEmpty().containsAll(it.series))
+                    (
+                        it.series.none(before::contains) && !now.containsAll(it.series) &&
+                            owners[folder].orEmpty().containsAll(it.series)
+                        )
             }
-            change(folder, remove = again.map { it.name })
+            // Unclear again, one keeps the series it was between: the new look asks the library alone
+            val kept = again.filter { it.isUnclear && it.mayBe.isNotEmpty() }.map { it.copy(known = Known.NOBODY) }
+            change(folder, put = kept, remove = again.map { it.name })
         }
     }
 
@@ -289,6 +312,9 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
 
     private val byChapter by lazy { all.filter { it.chapter != null }.groupBy({ it.chapter!! }, { it.name }) }
 
+    /** The unclear ones of which it is still to be found out whose they may be. */
+    val unknown: List<FileEntry> by lazy { all.filter { it.isUnclear && it.mayBe.isEmpty() } }
+
     private val hasUnclear by lazy { all.any { it.isUnclear } }
 
     /** The last names asked for, by key: the same set comes again for each chapter of a list. */
@@ -300,6 +326,10 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
 
     /** Whether the file [name] goes by its name, as nothing is known of it. */
     fun isOpen(name: String): Boolean = name !in closed && this[name].let { it == null || it.known == Known.NOBODY }
+
+    /** Whether the file [name] is still to be looked at, or again ([DownloadIndex.lookAgain]). */
+    fun isNew(name: String): Boolean =
+        this[name].let { it == null || (it.known == Known.NOBODY && it.mayBe.isNotEmpty()) }
 
     /** The names, as they are written, of those with an entry: most are asked for so. */
     private val closed by lazy { all.filter { it.known != Known.NOBODY }.mapTo(HashSet()) { it.name } }
@@ -364,7 +394,8 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
             val name = it.name.withoutCbz
             val key = name.lowercase()
             val was = files[key]
-            val isFilled = was == null || was.known in it.known.fills || (was.known == it.known && was.series.isEmpty())
+            val isFilled =
+                was == null || was.known in it.known.fills || (was.known == it.known && was.isUnclear && it.isUnclear)
             if (!isGuess || isFilled) files[key] = it.copy(name = name)
         }
         return FolderFiles(files)
@@ -384,6 +415,19 @@ private val Known.fills: Set<Known>
     } else {
         setOf(Known.NOBODY)
     }
+
+/**
+ * This, by a look or a backup [of] a series, over what [was] known: when both are unclear with what outranks the other, and
+ * with the series of both. Without any it stays to be found out: that [of] may have it doesn't say who else may.
+ */
+private fun FileEntry.over(was: FileEntry?, of: SeriesKey?): FileEntry {
+    if (!isUnclear) return this
+    val series = was?.series.orEmpty() + mayBe
+    return copy(
+        known = was?.takeIf { it.isUnclear && it.known !in known.fills }?.known ?: known,
+        mayBe = if (series.isEmpty()) series else series + setOfNotNull(of),
+    )
+}
 
 /** [series] as the table has them. */
 private fun textOf(series: Set<SeriesKey>): String = Json.encodeToString(series.map { "${it.source} ${it.url}" })

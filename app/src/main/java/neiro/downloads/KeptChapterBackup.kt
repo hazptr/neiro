@@ -90,8 +90,8 @@ class BackupFile(
     @ProtoNumber(2) var chapter: String? = null,
     /** The user leaves it unclear. */
     @ProtoNumber(3) var isLeft: Boolean = false,
-    /** The other series an unclear one may be of. */
-    @ProtoNumber(4) var others: List<BackupSeries> = emptyList(),
+    /** All series an unclear one may be of, this one too. None: the version that wrote it didn't say. */
+    @ProtoNumber(4) var series: List<BackupSeries> = emptyList(),
 )
 
 /** A series a [BackupFile] names, by Mihon's key for it. */
@@ -117,7 +117,8 @@ object KeptChapterBackup {
     }
 
     /**
-     * Called before Mihon restores [backups]: notes which of their kept rows' URLs each series has a chapter at now.
+     * Called before Mihon restores [backups]: notes the library, and which of their kept rows' URLs each series has a
+     * chapter at now.
      * [KeptRestore.restore] adds the kept rows after the restore, never onto one of those: a chapter the series has
      * without a record is one its source lists here, and a record would take it out of the list and lose its state.
      */
@@ -128,14 +129,15 @@ object KeptChapterBackup {
             val key = SeriesKey(backup.source, backup.url)
             key to store.chapterUrls(key)
         }
-        return KeptRestore(withRecords, before)
+        return KeptRestore(withRecords, before, NotOnSource.graph().chapterFiles.beforeRestore())
     }
 }
 
-/** The kept rows of a backup being restored, with the chapter URLs their series had before Mihon's restore. */
+/** The kept rows of a backup being restored, with the chapter URLs their series and the [library] had before Mihon's restore. */
 class KeptRestore internal constructor(
     private val backups: List<BackupManga>,
     private val before: Map<SeriesKey, Set<String>>,
+    private val library: Set<SeriesKey>,
 ) {
     /**
      * Adds the kept rows to their series, after Mihon restored them: only for chapters the restore brought (no chapter
@@ -157,6 +159,6 @@ class KeptRestore internal constructor(
             graph.mangaRepository.getMangaByUrlAndSourceId(backup.url, backup.source)
                 ?.let { graph.chapterFiles.restore(it, backup.neiroFiles) }
         }
-        graph.chapterFiles.lookAgain()
+        graph.chapterFiles.lookAgain(library)
     }
 }
