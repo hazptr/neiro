@@ -20,7 +20,9 @@ import eu.kanade.tachiyomi.util.system.isOnline
 import neiro.covers.asCoverAt
 import neiro.look.lookColors
 import neiro.network.OnReturn
+import neiro.network.asStranger
 import okhttp3.Call
+import okhttp3.OkHttpClient
 import tachiyomi.domain.manga.model.Manga
 
 /** The wide picture a source has of a series. */
@@ -33,9 +35,11 @@ internal class Banner(val image: ChapterThumbnailImage) {
 
         fun isThere(image: ChapterThumbnailImage): Boolean = image !in gone
 
-        /** What loads [image]: one the user gave a series as it did when he gave it. */
-        fun callFactory(image: ChapterThumbnailImage, client: Lazy<Call.Factory>): Lazy<Call.Factory> =
-            if (image.sourceId == NO_SOURCE) lazy { client.value.asCoverAt() } else client
+        /** What loads [image]: one that is an edit as it did when it was given ([neiro.details.SeriesPictures.banner]). */
+        fun callFactory(image: ChapterThumbnailImage, client: Lazy<Call.Factory>): Lazy<Call.Factory> {
+            if (image.sourceId != NO_SOURCE) return client
+            return lazy { (client.value as OkHttpClient).asStranger().asCoverAt() }
+        }
 
         /** Whether [source] has one at [url] that isn't known not to load. */
         fun isThere(source: Long, url: String?): Boolean = url != null && isThere(ChapterThumbnailImage(source, url))

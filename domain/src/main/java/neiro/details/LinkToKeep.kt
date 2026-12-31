@@ -9,12 +9,14 @@ import java.net.URLDecoder
 fun isLinkToKeep(address: String): Boolean {
     if (address.length > MOST_LENGTH || !WEB.matches(address)) return false
     if ('@' in address.substringAfter("://").takeWhile { it !in "/?#" }) return false
-    val said = try {
-        URLDecoder.decode(address.substringAfter('?', address.substringAfter('#', "")), Charsets.UTF_8.name())
+    val plain = try {
+        URLDecoder.decode(address, Charsets.UTF_8.name())
     } catch (_: IllegalArgumentException) {
         return false
     }
     // Those of an address in it too
+    if (LOGIN.containsMatchIn(plain)) return false
+    val said = plain.substringAfter('?', plain.substringAfter('#', ""))
     return said.split('?', '&', ';', '#').none { part ->
         val name = part.substringBefore('=').lowercase()
         name in SECRETS || SECRET_WORDS.any { it in name } || OPAQUE.matches(part.substringAfter('='))
@@ -22,6 +24,8 @@ fun isLinkToKeep(address: String): Boolean {
 }
 
 private const val MOST_LENGTH = 2_000
+
+private val LOGIN = Regex("://[^/?#\\s]*@")
 
 private val WEB = Regex("https?://[^/?#\\s]\\S*", RegexOption.IGNORE_CASE)
 

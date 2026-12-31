@@ -225,8 +225,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Covers after a restore:** `neiro.covers.LibraryCoversWorker` (its work is `CoverLoading`) stores the library's missing covers through Mihon's
   `MangaCoverFetcher`, on the connections the automatic library update may use. Two hooks, one line each:
   `LibraryCovers.onRestored` last in `BackupRestorer.restore`'s `libraryEntries` block, and `LibraryCovers.onSources` after
-  `sourcesMapFlow` is set in `AndroidSourceManager`, for covers that need a source installed later. Both also start `LinkedCoversWorker`, for the covers
-  the user gave (Edited details, below); `NeiroStartup` does too when any is missing. What it sends is in the
+  `sourcesMapFlow` is set in `AndroidSourceManager`, for covers that need a source installed later. The first also starts `LinkedCoversWorker`, for the covers
+  the user gave (Edited details, below), the second only when one of those is on his own server and that source has its login;
+  `NeiroStartup` does too when any is missing. What it sends is in the
   privacy policy.
 - **Covers fade in** only when they were downloaded just now: `App`'s image loader has
   `transitionFactory(neiro.covers.DownloadedFade(...))` in place of `crossfade(...)`, and `MangaCoverFetcher.fileLoader` a
@@ -307,10 +308,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
     it is there; after Done it is stored if the series has the same cover as then.
   - Pictures (`SeriesPictures`): a cover is Mihon's custom cover, and the edits have the link it is from (`SeriesEdits.cover`),
     unless that is a file or an address with a login, key or signature in it (`isLinkToKeep`). A link and no custom cover is one
-    still to load: `LinkedCovers` does after a restore. So whatever changes the custom cover goes through
+    still to load: `LinkedCovers` does after a restore, and keeps in `GoneCovers` where there is none any more. So whatever changes the custom cover goes through
     `seriesPictures.replace`: three times in `MangaCoverViewModel`, once in `ReaderViewModel.setAsCover`. A banner from a file lies in `banners/custom` of the app's external files and is the edit's
     value as a `file:` address, which a backup leaves out; `NeiroStartup` deletes those no edit names. One given by its link is
-    that address, looked at once to see that it loads. It loads as it did there: one line in `MangaCoverFetcher.ChapterThumbnailFactory`
+    that address, looked at once to see that it loads. What an edit names may be out of anyone's backup, so covers and banners load by it through
+    `OkHttpClient.asStranger()`: no cookies, no WebView for a check, nothing in the user's own network. A banner loads as it did there: one line in `MangaCoverFetcher.ChapterThumbnailFactory`
     (`Banner.callFactory`) gives a picture of no source its own host as the Referer.
 - **Series settings:** a series' own Neiro settings are rows of `neiro_series_setting`
   (`NeiroTables.SeriesSetting`), keyed by Mihon's

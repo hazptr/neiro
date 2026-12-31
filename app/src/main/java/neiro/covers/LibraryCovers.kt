@@ -36,7 +36,7 @@ object LibraryCovers {
     private const val MAX_SOURCES = 1000
 
     /** The setup reloads the covers on screen once their source is there ([neiro.setup.MissingSources]): those go first. */
-    private val SETTLE = 3.seconds
+    internal val SETTLE = 3.seconds
 
     private val arrivals = Arrivals()
 
@@ -54,7 +54,7 @@ object LibraryCovers {
         val new = arrivals.of(sources)
         if (new.isEmpty()) return
         val context = Injekt.get<Application>()
-        LinkedCoversWorker.start(context)
+        LinkedCoversWorker.onSources(context, new)
         start(context, ExistingWorkPolicy.APPEND_OR_REPLACE, new)
     }
 

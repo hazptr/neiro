@@ -174,7 +174,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         val trusted = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         client = network.client.newBuilder()
             .dns { host ->
-                if (isOnline && host !in gone && host in ALL) return@dns listOf(LOCAL)
+                if (isOnline && host !in gone && host in ALL) return@dns listOf(PUBLIC)
                 asked += Asked(host, "", now, 0)
                 throw UnknownHostException(host)
             }
@@ -521,5 +521,8 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOYsGDDfwAGhALgwaQy5AAAAABJRU5ErkJggg==",
         )
         private val LOCAL = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+
+        /** Where the sites seem to be, as some of the app asks nothing at a local address. [ToServer] doesn't go there. */
+        private val PUBLIC = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
     }
 }

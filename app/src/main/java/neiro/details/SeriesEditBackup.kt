@@ -11,7 +11,11 @@ import tachiyomi.domain.manga.model.Manga
  * as well ([SyEdits]); of a backup of theirs those are what there is.
  */
 @Inject
-class SeriesEditBackup(private val edits: SeriesEditStore, private val coverCache: CoverCache) {
+class SeriesEditBackup(
+    private val edits: SeriesEditStore,
+    private val coverCache: CoverCache,
+    private val gone: GoneCovers,
+) {
 
     /** Sets each of [backups]' edits, [mangas] being the series they were made from, in the same order. */
     suspend fun fill(mangas: List<Manga>, backups: List<BackupManga>) {
@@ -23,10 +27,13 @@ class SeriesEditBackup(private val edits: SeriesEditStore, private val coverCach
 
     /**
      * Adds the edits of [backups] to their series, which are in the database by now; what was edited here stays, a cover
-     * given here too.
+     * given here too. Covers that were gone are looked for once more.
      */
-    suspend fun restore(backups: List<BackupManga>) = backups.forEach { backup ->
-        val encoded = backup.neiroEdits ?: SyEdits.read(backup)?.encoded()
-        if (encoded != null) edits.restore(backup.source, backup.url, encoded, coverCache::hasCustomCover)
+    suspend fun restore(backups: List<BackupManga>) {
+        gone.forgetAll()
+        backups.forEach { backup ->
+            val encoded = backup.neiroEdits ?: SyEdits.read(backup)?.encoded()
+            if (encoded != null) edits.restore(backup.source, backup.url, encoded, coverCache::hasCustomCover)
+        }
     }
 }

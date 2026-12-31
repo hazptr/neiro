@@ -28,6 +28,7 @@ import mihon.core.metro.AppCoroutineScope
 import neiro.covers.LinkedCoversWorker
 import neiro.covers.coverAt
 import neiro.covers.readPicture
+import neiro.network.asStranger
 import neiro.trackers.isOwnServer
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -67,11 +68,15 @@ class SeriesPictures(
     private val sources: SourceManager,
     private val edits: SeriesEditStore,
     private val trackers: TrackerManager,
+    private val gone: GoneCovers,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
     private val replaced get() = File(context.cacheDir, "neiro_edited_covers")
     private val banners: File
         get() = context.getExternalFilesDir(BANNERS) ?: File(context.filesDir, BANNERS)
+
+    /** For addresses the user may not have given himself. */
+    private val strangers by lazy { network.client.asStranger() }
 
     /** First come, first served, so the last cover given stays. */
     private val covers = Mutex()
@@ -104,6 +109,7 @@ class SeriesPictures(
                     logcat(LogPriority.ERROR, e) { "Couldn't store a cover" }
                 }
                 if (cover == null && waiting != null) {
+                    gone.forget(waiting.value)
                     edits.change(mangaId) { it.copy(cover = waiting) }
                     LinkedCoversWorker.start(context)
                 }
@@ -126,17 +132,19 @@ class SeriesPictures(
         // Whenever the app dies, no link is left beside a cover that isn't from there
         edits.change(mangaId) { it.copy(cover = null) }
         store()
-        if (link != null && coverCache.hasCustomCover(mangaId)) edits.change(mangaId) { it.copy(cover = link) }
+        if (link != null && coverCache.hasCustomCover(mangaId)) {
+            gone.forget(link.value)
+            edits.change(mangaId) { it.copy(cover = link) }
+        }
     }
 
     /**
      * Loads the cover that [mangaId] has only the [link] of, as after a restore. One it has got since stays, and none
-     * comes where the link is gone.
+     * comes where the link is gone. The backup may be anyone's.
      */
     internal suspend fun load(mangaId: Long, link: Edit<String>) = withContext(Dispatchers.IO) {
         val address = link.value.toHttpUrlOrNull() ?: throw IOException("No address")
-        val isOwnServer = link.from?.let(trackers::isOwnServer) == true
-        val cover = if (isOwnServer) ofServer(address) else network.client.coverAt(address)
+        val cover = if (isOnServer(link)) ofServer(address) else strangers.coverAt(address, mostBytes = MOST_BYTES)
         val manga = getManga.await(mangaId) ?: return@withContext
         inTurn {
             edits.ifCover(mangaId, link) {
@@ -156,11 +164,21 @@ class SeriesPictures(
 
     /** The cover at [link] of the user's own server, by the source that has its login: that goes to no other site. */
     private suspend fun ofServer(link: HttpUrl): ByteArray {
-        val source = sources.getOnlineSources().find { source ->
-            val own = source.baseUrl.toHttpUrlOrNull()
-            own?.scheme == link.scheme && own.host == link.host && own.port == link.port
-        } ?: throw IOException("No source for it")
-        return source.client.coverAt(link, headers = source.headers)
+        val source = sourcesOf(link).firstOrNull() ?: throw IOException("No source for it")
+        return source.client.coverAt(link, headers = source.headers, mostBytes = MOST_BYTES)
+    }
+
+    private suspend fun sourcesOf(server: HttpUrl) = sources.getOnlineSources().filter { source ->
+        val own = source.baseUrl.toHttpUrlOrNull()
+        own?.scheme == server.scheme && own.host == server.host && own.port == server.port
+    }
+
+    private fun isOnServer(link: Edit<String>) = link.from?.let(trackers::isOwnServer) == true
+
+    /** Whether the cover at [link] is on the user's own server, and one of [these] sources has the login for that. */
+    internal suspend fun isServedBy(these: Set<Long>, link: Edit<String>): Boolean {
+        val address = link.value.takeIf { isOnServer(link) }?.toHttpUrlOrNull() ?: return false
+        return sourcesOf(address).any { it.id in these }
     }
 
     /** Nothing takes a cover back any more. */
@@ -173,13 +191,23 @@ class SeriesPictures(
 
     /**
      * What the user picked, as a banner: what its edit says. That is the address of one given by its link, which a backup
-     * can have, unless it has a key or the like in it. Throws [IOException] when it is no picture.
+     * can have, unless it has a key or the like in it or doesn't load for a stranger, as which a page asks for it. Throws
+     * [IOException] when it is no picture.
      */
     internal suspend fun banner(from: PictureFrom): String {
-        val isKeptAsLink = from is PictureFrom.Web && isLinkToKeep(from.address)
-        if (!isKeptAsLink) return kept(from, banners).toUri().toString()
+        val isKeptAsLink = from is PictureFrom.Web && isLinkToKeep(from.address) &&
+            isThere(from.copy(isStored = true))
+        return if (isKeptAsLink) from.address else kept(from, banners).toUri().toString()
+    }
+
+    private suspend fun isThere(from: PictureFrom): Boolean = try {
         val _ = cover(from)
-        return from.address
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.WARN, e) { "A banner doesn't load by its link" }
+        false
     }
 
     /** The picture [from] somewhere, to be looked at until the editor is closed; null when it doesn't load. */
@@ -201,7 +229,7 @@ class SeriesPictures(
     private suspend fun kept(from: PictureFrom, folder: File): File = withContext(Dispatchers.IO) {
         val bytes = when (from) {
             is PictureFrom.Phone -> read(from.uri)
-            is PictureFrom.Web -> network.client.coverAt(from.link)
+            is PictureFrom.Web -> (if (from.isStored) strangers else network.client).coverAt(from.link)
             is PictureFrom.Source -> ofSource(from)
             is PictureFrom.Kept -> from.file.readBytes()
         }
@@ -235,6 +263,9 @@ class SeriesPictures(
 
     private companion object {
         const val BANNERS = "banners/custom"
+
+        /** Six load at once, each twice in memory, and by themselves. */
+        const val MOST_BYTES = 8L * 1024 * 1024
     }
 }
 
@@ -244,7 +275,9 @@ sealed interface PictureFrom {
     val address: String? get() = null
 
     data class Phone(val uri: Uri) : PictureFrom
-    data class Web(val link: HttpUrl) : PictureFrom {
+
+    /** [isStored]: an edit or a source has it, which a backup may have brought; else the user or a tracker gives it now. */
+    data class Web(val link: HttpUrl, val isStored: Boolean = false) : PictureFrom {
         override val address: String get() = link.toString()
     }
 
@@ -256,7 +289,7 @@ sealed interface PictureFrom {
         /** The banner an edit has at [address], null for none. */
         fun at(address: String): PictureFrom? = when {
             address.startsWith("file:") -> address.toUri().path?.let { Kept(File(it)) }
-            else -> address.toHttpUrlOrNull()?.let(::Web)
+            else -> address.toHttpUrlOrNull()?.let { Web(it, isStored = true) }
         }
     }
 }

@@ -1,5 +1,6 @@
 package neiro.pins
 
+import com.sun.net.httpserver.HttpServer
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -10,20 +11,25 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZoneContext
 import neiro.covers.LinkedCoversWorker
 import neiro.details.Edit
+import neiro.details.GoneCovers
 import neiro.details.LinkedCovers
 import neiro.details.Origin
 import neiro.details.OwnCover
+import neiro.details.PictureFrom
 import neiro.details.SeriesEditBackup
 import neiro.details.SeriesPictures
+import okhttp3.CookieJar
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -41,6 +47,8 @@ import tachiyomi.domain.manga.interactor.FetchInterval
 import tachiyomi.domain.manga.interactor.GetManga
 import java.io.File
 import java.io.InputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,14 +60,22 @@ class LinkedCoversTest {
     private val asked = CopyOnWriteArrayList<Request>()
     private var isOnline = true
     private var code = 200
+    private var codeOf: (Request) -> Int = { code }
+    private var body: (Request) -> ByteArray = { "picture at ${it.url.encodedPath}".toByteArray() }
+
+    /** One in the user's own network. */
+    private val router = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+    private val atRouter = CopyOnWriteArrayList<String>()
+    private val cookies = mockk<CookieJar>(relaxed = true)
 
     /** What happens while a cover loads. */
     private var meanwhile: suspend () -> Unit = {}
     private val running = AtomicInteger()
     private val most = AtomicInteger()
 
-    private val web = OkHttpClient.Builder().addInterceptor { chain ->
+    private val web = OkHttpClient.Builder().cookieJar(cookies).addInterceptor { chain ->
         val request = chain.request()
+        if (request.url.host == "127.0.0.1") return@addInterceptor chain.proceed(request)
         if (!isOnline) throw UnknownHostException(request.url.host)
         asked += request
         most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
@@ -68,8 +84,8 @@ class LinkedCoversTest {
         } finally {
             running.decrementAndGet()
         }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
-            .body("picture at ${request.url.encodedPath}".toByteArray().toResponseBody()).build()
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(codeOf(request)).message("")
+            .body(body(request).toResponseBody()).build()
     }.build()
 
     @BeforeEach
@@ -77,10 +93,20 @@ class LinkedCoversTest {
         mockkObject(ImageUtil, LinkedCoversWorker.Companion)
         every { ImageUtil.findImageType(any<() -> InputStream>()) } returns ImageUtil.ImageType.PNG
         every { LinkedCoversWorker.start(any()) } returns Unit
+        every { LinkedCoversWorker.startSoon(any()) } returns Unit
+        router.createContext("/") {
+            atRouter += it.requestURI.path
+            it.sendResponseHeaders(200, 1)
+            it.responseBody.use { body -> body.write(1) }
+        }
+        router.start()
     }
 
     @AfterEach
-    fun tearDown() = unmockkObject(ImageUtil, LinkedCoversWorker.Companion)
+    fun tearDown() {
+        unmockkObject(ImageUtil, LinkedCoversWorker.Companion)
+        router.stop(0)
+    }
 
     private fun PinnedApp.pictures() = SeriesPictures(
         context,
@@ -99,10 +125,11 @@ class LinkedCoversTest {
             every { kavita.id } returns 8
             every { suwayomi.id } returns 9
         },
+        GoneCovers(now.store),
         now.scope,
     )
 
-    private fun PinnedApp.linked() = LinkedCovers(data.edits, pictures(), now.covers)
+    private fun PinnedApp.linked() = LinkedCovers(data.edits, pictures(), now.covers, GoneCovers(now.store), now.scope)
 
     /** Gives the series [id] a cover [from] somewhere, as the editor does. */
     private suspend fun PinnedApp.give(id: Long, link: String?, text: String = "given", from: Origin? = null) {
@@ -132,10 +159,12 @@ class LinkedCoversTest {
     private suspend fun PinnedApp.link(id: Long) = data.edits.cover(id)?.value
 
     private suspend fun PinnedApp.restore(vararg backups: BackupManga) =
-        SeriesEditBackup(data.edits, now.covers).restore(backups.toList())
+        SeriesEditBackup(data.edits, now.covers, GoneCovers(now.store)).restore(backups.toList())
 
     private suspend fun PinnedApp.backup(id: Long) = BackupManga(now.manga(id).source, now.manga(id).url)
-        .also { SeriesEditBackup(data.edits, now.covers).fill(listOf(now.manga(id)), listOf(it)) }
+        .also {
+            SeriesEditBackup(data.edits, now.covers, GoneCovers(now.store)).fill(listOf(now.manga(id)), listOf(it))
+        }
 
     /** The app on another phone, with the series but neither its edits nor covers. */
     private suspend fun PinnedApp.onAnotherPhone() {
@@ -178,7 +207,7 @@ class LinkedCoversTest {
     }
 
     @Test
-    fun `offline it waits, also over a restart, and a cover that is gone isn't waited for`() = pinned {
+    fun `offline it waits, also over a restart`() = pinned {
         prepare()
         give(OLD, LINK)
         val backup = backup(OLD)
@@ -193,13 +222,125 @@ class LinkedCoversTest {
             code = busy
             withClue(busy) { linked().load() shouldBe false }
         }
-        code = 404
+        // Refused: not waited for, but asked again by the next start
+        code = 403
         linked().load() shouldBe true
         link(OLD) shouldBe LINK
         shown(OLD) shouldBe null
         code = 200
         linked().load() shouldBe true
         shown(OLD) shouldBe "picture at /cover.png"
+    }
+
+    @Test
+    fun `a cover that is gone is only asked for again after a restore, or once he gives it`() {
+        val ways = mapOf<String, suspend PinnedApp.(BackupManga) -> Unit>(
+            "restore" to { restore(it) },
+            "Undo" to {
+                val pictures = pictures()
+                pictures.setCover(OLD, null, waiting = Edit(LINK))
+                val _ = pictures.coverNow(OLD).await()
+            },
+            // Later out of the library and back
+            "given" to {
+                give(OLD, LINK)
+                now.covers.deleteCustomCover(OLD)
+            },
+        )
+        val answers = mapOf<String, () -> Unit>(
+            "404" to { code = 404 },
+            "410" to { code = 410 },
+            "a page" to { every { ImageUtil.findImageType(any<() -> InputStream>()) } returns null },
+            "too large" to { body = { ByteArray(9 * 1024 * 1024) } },
+        )
+        for ((answer, gone) in answers) {
+            for ((way, again) in ways) {
+                pinned {
+                    prepare()
+                    give(OLD, LINK)
+                    val backup = backup(OLD)
+                    onAnotherPhone()
+                    restore(backup)
+                    gone()
+                    withClue("$answer, $way") {
+                        repeat(3) {
+                            linked().load() shouldBe true
+                            restart()
+                            linked().isAnyMissing() shouldBe false
+                        }
+                        asked.size shouldBe 1
+                        link(OLD) shouldBe LINK
+
+                        code = 200
+                        body = { "back".toByteArray() }
+                        every { ImageUtil.findImageType(any<() -> InputStream>()) } returns ImageUtil.ImageType.PNG
+                        again(backup)
+                        linked().load() shouldBe true
+                        shown(OLD) shouldBe "back"
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `covers that are gone or refused don't keep the others of their site away for good`() {
+        // By how many there are of those first, and in how many starts of the app the others have to be there
+        for ((answer, bad, starts) in listOf(Triple(404, 40, 1), Triple(403, 6, 30), Triple(503, 6, 30))) {
+            pinned {
+                prepare()
+                val ids = List(bad + 10) { 11L + it }
+                val there = ids.drop(bad)
+                ids.forEach { id ->
+                    series(id, OLD_SOURCE)
+                    data.edits.change(id) { it.copy(cover = Edit("https://pictures.example/$id")) }
+                }
+                codeOf = { if (it.url.encodedPath.drop(1).toLong() in there) 200 else answer }
+                repeat(starts) { linked().load() shouldBe (answer != 503) }
+                withClue(answer) { there.filter { shown(it) == null }.shouldBeEmpty() }
+            }
+        }
+    }
+
+    @Test
+    fun `a source that arrives has only covers loaded that wait for its login`() = pinned {
+        prepare()
+        val server = ownServer()
+        coEvery { now.sourceManager.getOnlineSources() } returns listOf(server)
+        suspend fun starts(new: Long): Boolean {
+            clearMocks(LinkedCoversWorker, answers = false)
+            linked().onSources(context, setOf(new)).join()
+            verify(exactly = 0) { LinkedCoversWorker.start(any()) }
+            return runCatching { verify { LinkedCoversWorker.startSoon(any()) } }.isSuccess
+        }
+        data.edits.change(OLD) { it.copy(cover = Edit(LINK)) }
+        starts(OLD_SOURCE) shouldBe false
+        data.edits.change(OLD) { it.copy(cover = Edit("$SERVER/thumbnail", Origin.tracker(KOMGA))) }
+        starts(NEW_SOURCE) shouldBe false
+        starts(OLD_SOURCE) shouldBe true
+        now.covers.setCustomCoverToCache(now.manga(OLD), "there".byteInputStream())
+        starts(OLD_SOURCE) shouldBe false
+    }
+
+    @Test
+    fun `an address in his own network that a backup brings isn't asked, and no site gets cookies for one`() = pinned {
+        prepare()
+        atRouter.clear()
+        clearMocks(cookies)
+        val address = "http://127.0.0.1:${router.address.port}/restart"
+        for (from in listOf(null, Origin.tracker(2), Origin.tracker(KOMGA))) {
+            onAnotherPhone()
+            data.edits.change(OLD) { it.copy(cover = Edit(address, from)) }
+            linked().load() shouldBe true
+            shown(OLD) shouldBe null
+        }
+        atRouter.shouldBeEmpty()
+        verify(exactly = 0) { cookies.loadForRequest(any()) }
+
+        // The one he gives himself is
+        val _ = pictures().cover(PictureFrom.Web(address.toHttpUrl()))
+        atRouter shouldBe listOf("/restart")
+        verify(exactly = 1) { cookies.loadForRequest(any()) }
     }
 
     @Test
@@ -328,12 +469,7 @@ class LinkedCoversTest {
     @Test
     fun `a cover of the user's own server is asked for with its login, which goes nowhere else`() = pinned {
         prepare()
-        val server = mockk<HttpSource>(relaxed = true) {
-            every { id } returns OLD_SOURCE
-            every { baseUrl } returns "http://192.168.1.4:25600"
-            every { headers } returns headersOf("X-API-Key", "secret")
-            every { client } returns web
-        }
+        val server = ownServer()
         coEvery { now.sourceManager.getOnlineSources() } returns listOf(server)
         val komga = Origin.tracker(KOMGA)
         val address = "http://192.168.1.4:25600/api/v1/series/1/thumbnail"
@@ -375,10 +511,18 @@ class LinkedCoversTest {
         (most.get() <= 2) shouldBe true
     }
 
+    private fun ownServer() = mockk<HttpSource>(relaxed = true) {
+        every { id } returns OLD_SOURCE
+        every { baseUrl } returns SERVER
+        every { headers } returns headersOf("X-API-Key", "secret")
+        every { client } returns web
+    }
+
     private fun String.withoutCover() = replace(Regex(""","cover":\{.*?\}"""), "")
 
     private companion object {
         const val LINK = "https://pictures.example/cover.png"
         const val KOMGA = 6L
+        const val SERVER = "http://192.168.1.4:25600"
     }
 }

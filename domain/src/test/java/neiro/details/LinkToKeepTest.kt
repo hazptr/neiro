@@ -15,6 +15,7 @@ class LinkToKeepTest {
             "https://pictures.example/a.jpg?w=600&v=3f2504e04f8941d39a0c0305e82c3301",
             "https://pictures.example/image?url=https%3A%2F%2Fother.example%2Fa.jpg&w=640",
             "HTTPS://pictures.example/a@2x.jpg",
+            "https://pictures.example/image?url=https%3A%2F%2Fother.example%2Fa%402x.jpg",
         )
         val refused = listOf(
             "",
@@ -31,6 +32,9 @@ class LinkToKeepTest {
             "https://pictures.example/a.jpg?t%6Fken=1",
             "https://pictures.example/image?url=https%3A%2F%2Fother.example%2Fa.jpg%3Ftoken%3D1",
             "https://pictures.example/a.jpg#access_token=1",
+            "https://pictures.example/image?url=https%3A%2F%2Fme%3Apass%40server.example%2Fa.jpg",
+            "https://pictures.example/image/https%3A%2F%2Fme%3Apass%40server.example%2Fa.jpg",
+            "https://pictures.example/image/https://me:pass@server.example/a.jpg",
             "https://pictures.example/a.jpg?q=" + "a1".repeat(20),
             "https://pictures.example/a.jpg?w=%zz",
             "https://pictures.example/" + "a".repeat(2_000),

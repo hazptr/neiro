@@ -9,18 +9,22 @@ import okio.BufferedSource
 import tachiyomi.core.common.util.system.ImageUtil
 import java.io.IOException
 
-/** The picture at [link], for a series' own cover. Throws when there is none. */
+/** What is there is no picture the app can take. */
+class NoPicture(message: String) : IOException(message)
+
+/** The picture at [link], for a series' own cover. Throws when there is none, [NoPicture] if it is over [mostBytes] too. */
 suspend fun Call.Factory.coverAt(
     link: HttpUrl,
     headers: Headers = refererOf(link),
+    mostBytes: Long = MOST_BYTES,
     isImage: (ByteArray) -> Boolean = { bytes -> ImageUtil.findImageType { bytes.inputStream() } != null },
 ): ByteArray = newCall(GET(link, headers)).awaitSuccess().use { response ->
-    response.body.source().readPicture().also { if (!isImage(it)) throw IOException("Not an image") }
+    response.body.source().readPicture(mostBytes).also { if (!isImage(it)) throw NoPicture("Not an image") }
 }
 
-/** All of it, which has to fit into memory. Throws when it is more than a picture has. */
-internal fun BufferedSource.readPicture(): ByteArray {
-    if (request(MOST_BYTES + 1)) throw IOException("Too large")
+/** All of it, which has to fit into memory. Throws when it is over [mostBytes], more than a picture has. */
+internal fun BufferedSource.readPicture(mostBytes: Long = MOST_BYTES): ByteArray {
+    if (request(mostBytes + 1)) throw NoPicture("Too large")
     return readByteArray()
 }
 

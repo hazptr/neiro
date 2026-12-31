@@ -4,11 +4,13 @@ import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.create.creators.MangaBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.toList
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.details.Edit
+import neiro.details.GoneCovers
 import neiro.details.ListEdit
 import neiro.details.SeriesEditBackup
 import neiro.details.SeriesEdits
@@ -36,7 +38,7 @@ class EditsBackupTest {
             now.history,
             now.tracks,
             TimeZoneContext.System,
-            SeriesEditBackup(data.edits, now.covers),
+            SeriesEditBackup(data.edits, now.covers, GoneCovers(now.store)),
         )
         val made = creator(now.mangas.getFavorites(), BackupOptions()).toList().single()
         return ProtoBuf.decodeFromByteArray(
@@ -50,7 +52,7 @@ class EditsBackupTest {
         GetCategories(CategoryRepositoryImpl(data.database)),
         FetchInterval(GetChaptersByMangaId(now.chapters)),
         now.sourceManager,
-        SeriesEditBackup(data.edits, now.covers),
+        SeriesEditBackup(data.edits, now.covers, GoneCovers(now.store)),
         TimeZoneContext.System,
     ).restore(listOf(backup), emptyList())
 
@@ -82,6 +84,26 @@ class EditsBackupTest {
         given() shouldBe before
         stored() shouldBe edits.encoded()
         now.mangas.getFavorites().single().run { title to sourceTitle } shouldBe ("Lamp Road" to "Ember Peak")
+    }
+
+    @Test
+    fun `a banner of this phone or with a key in its address stays out of a backup, with the rest in it`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        val kept = listOf("https://pictures.example/wide.png", "")
+        val leftOut = listOf(
+            "file:///data/banner",
+            "https://server.example/image?apiKey=1234",
+            "https://me:pass@server.example/wide.png",
+        )
+        data.exec("UPDATE manga SET remote_banner = 'https://source.example/wide.png'")
+        for (banner in kept + leftOut) {
+            val edits = SeriesEdits(author = Edit("Me"), banner = Edit(banner))
+            data.edits.change(OLD) { edits }
+            withClue(banner) {
+                backup().neiroEdits shouldBe (if (banner in kept) edits else edits.copy(banner = null)).encoded()
+            }
+        }
     }
 
     @Test

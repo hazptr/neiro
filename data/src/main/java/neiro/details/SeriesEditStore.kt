@@ -86,13 +86,16 @@ class SeriesEditStore(private val db: NeiroDb, private val database: Database) {
 
     /**
      * The stored edits of [mangaIds], in the library or not, for a backup; without those that have none, and without a
-     * banner that is a file of this phone.
+     * banner that is a file of this phone or has a key or the like in its address.
      */
     suspend fun encoded(mangaIds: List<Long>): Map<Long, String> = db.query(
-        "SELECT manga_id, iif(($BANNER) LIKE 'file:%', json_remove(edits, '$.banner'), edits) FROM $TABLE " +
-            "WHERE manga_id IN (SELECT value FROM json_each(?))",
+        "SELECT manga_id, edits, $BANNER FROM $TABLE WHERE manga_id IN (SELECT value FROM json_each(?))",
         Json.encodeToString(mangaIds),
-    ) { getLong(0)!! to getString(1)!! }.toMap()
+    ) { Triple(getLong(0)!!, getString(1)!!, getString(2)) }.associate { (id, edits, banner) ->
+        // An empty one is none, in the place of the source's
+        val isKept = banner.isNullOrEmpty() || isLinkToKeep(banner)
+        id to if (isKept) edits else JsonObject(read(id, edits) - "banner").toString()
+    }
 
     /** The banners that are files of this phone. */
     suspend fun bannerFiles(): Set<String> =

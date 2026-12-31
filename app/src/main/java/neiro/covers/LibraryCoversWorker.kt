@@ -23,6 +23,8 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
+import kotlin.time.toJavaDuration
 
 /**
  * Stores the library's covers that aren't yet, through Mihon's fetcher and undecoded ([CoverLoading]). Android ends it
@@ -71,15 +73,24 @@ class LinkedCoversWorker(private val context: Context, params: WorkerParameters)
         /** In place of one that runs or waits to try again: it goes through all there is. */
         fun start(context: Context) = start(context, ExistingWorkPolicy.REPLACE)
 
+        /** The sources [new] are there: loads what only they can. */
+        fun onSources(context: Context, new: Set<Long>) {
+            context.metroGraph<LinkedCoversGraph>().linkedCovers.onSources(context, new)
+        }
+
+        /** As [start], once the sources that arrive together are there. */
+        fun startSoon(context: Context) = start(context, ExistingWorkPolicy.REPLACE, after = LibraryCovers.SETTLE)
+
         /** At the app's start: what still waits keeps its time. */
         suspend fun goOn(context: Context) {
             val covers = context.metroGraph<LinkedCoversGraph>().linkedCovers
             if (covers.isAnyMissing()) start(context, ExistingWorkPolicy.KEEP)
         }
 
-        private fun start(context: Context, policy: ExistingWorkPolicy) {
+        private fun start(context: Context, policy: ExistingWorkPolicy, after: Duration = Duration.ZERO) {
             val request = OneTimeWorkRequestBuilder<LinkedCoversWorker>()
                 .setConstraints(LibraryCovers.constraints(context))
+                .setInitialDelay(after.toJavaDuration())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
                 .build()
             context.workManager.enqueueUniqueWork(NAME, policy, request)
