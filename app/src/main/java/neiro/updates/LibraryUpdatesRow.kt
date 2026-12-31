@@ -50,7 +50,7 @@ fun LibraryUpdatesRow() {
     val item = libraryUpdatesPreference()
     TextPreferenceWidget(
         title = item.title,
-        subtitle = item.subtitle?.toString(),
+        subtitle = item.subtitle,
         icon = lookIcon(LookIcon.UPDATES, MaterialSymbols.Rounded.Refresh),
         onPreferenceClick = item.onClick,
     )

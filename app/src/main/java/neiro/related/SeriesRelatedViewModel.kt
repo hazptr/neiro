@@ -90,9 +90,9 @@ class SeriesRelatedViewModel(@Assisted private val mangaId: Long, private val st
             try {
                 // The store announces a new list, which shows through the subscription
                 if (afterRefresh) {
-                    store.refresh(source, manga, keyword = null, afterUpdate = true)
+                    val _ = store.refresh(source, manga, keyword = null, afterUpdate = true)
                 } else {
-                    store.fetchIfMissing(source, manga, keyword = null)
+                    val _ = store.fetchIfMissing(source, manga, keyword = null)
                 }
             } catch (e: Throwable) {
                 // Only the screen closing stops it; a cancellation from inside the extension is a failure
