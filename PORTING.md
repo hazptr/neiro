@@ -102,14 +102,16 @@ After the merge:
   It names the rule, the line and what to do instead. It also sees what a file uses of its own package, plain functions too.
   Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
   A line there is a debt. One added by hand needs its reason after a `#` (`# moved`, for a file that did), and the review names it.
+  New is what the last commit doesn't have, or the one you name (`scripts/check-boundaries main`). One git doesn't know is an error.
   - `draws`: a file that doesn't draw (no Compose) imports none that does. A setting, word or helper both need gets its own file.
   - `looks`: the looks (`look`, `gestures`, `scroll`, `selection`, `ui`) use no feature.
   - `statics`, `fetches`: what a class needs comes through its constructor, the time and what it asks of the app (as a function) too: no `Injekt`,
     `metroGraph`, `SeriesLists.graph` or `.instance`. A page may use them to make its view model (`viewModel { }`), nowhere else.
   - `series`: `:neiro:series` has no Android, app, words or dispatchers at all.
-  - `areas`: an area is a package under `neiro`. One uses no other it didn't use before. Free are the looks, what is in Mihon's lower modules,
-    and `app` and `navigation`, which name all others. Two that would need each other are refused even with a reason.
-  - `circle`: no file joins one of the circles of more than ten files that don't draw and all need each other.
+  - `areas`: an area is a package under `neiro`. No two need each other: a pair that does is one line, in alphabetical order. Using another
+    one way is free. The looks, what is in Mihon's lower modules, and `app` and `navigation`, which name all others, don't count.
+  - `circle`: the size of the largest circle of files that don't draw and all need each other. A run lowers it. When it grew, the script names
+    the files that joined and where the first of them uses others in it. A higher number needs its reason, like any line.
   - `tables`: SQL on a `neiro_` table stands in its store alone.
   - `parts`: a part of tracking uses only those `PARTS` in the script gives it. Its row counts once `neiro.track` has a file of its name.
   - `chapters`, `files`, `folders`: who writes chapters, who touches download files, and that a series' folder is named after its source's title.

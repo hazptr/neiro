@@ -34,15 +34,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Boundaries
-        run: scripts/check-boundaries
-
-      - name: The exceptions are all still there, and new ones have a reason
+      - name: Boundaries, and new exceptions have a reason
         env:
           BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          git diff --exit-code -- scripts/boundaries.txt
-          scripts/check-boundaries "$BEFORE"
+        run: scripts/check-boundaries "$BEFORE"
+
+      - name: The exceptions are all still there
+        run: git diff --exit-code -- scripts/boundaries.txt
 
       - name: Set up JDK
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0

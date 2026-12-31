@@ -1,327 +1,58 @@
-areas browse app
-areas browse downloads
 areas browse extension
-areas browse filters
-areas browse home
-areas browse preview
 areas browse setup
-areas browse story
 areas category library
 areas chapters home
-areas chapters live
-areas chapters place
-areas chapters preview
 areas chapters series
 areas chapters story
-areas chapters thumbnails
 areas chapters uploads
 areas covers details
 areas covers preview
-areas details chapters
-areas details covers
-areas details network
-areas details preview
-areas details story
-areas details track
-areas details trackers
 areas discover home
-areas discover names
-areas discover related
-areas discover series
-areas discover track
-areas discover updates
-areas downloads app
-areas downloads bgm
 areas downloads explorer
 areas downloads home
-areas downloads kanade
-areas downloads library
 areas downloads live
 areas downloads migration
-areas downloads network
 areas downloads oldmusic
 areas downloads place
 areas downloads preview
 areas downloads setup
 areas downloads story
 areas downloads uploads
-areas explorer browse
-areas explorer downloads
-areas explorer live
-areas explorer match
 areas explorer migration
-areas explorer names
-areas explorer network
-areas explorer preview
-areas explorer story
-areas explorer track
-areas extension browse
-areas extension setup
-areas gestures home
-areas gestures kanade
-areas gestures library
-areas history chapters
-areas history home
-areas history library
-areas history preview
-areas history story
-areas history uploads
-areas home chapters
-areas home discover
-areas home downloads
-areas home kanade
 areas home library
 areas home live
-areas home messages
 areas home place
-areas home preview
-areas home series
 areas home settings
 areas home setup
 areas home story
 areas home tray
-areas home undo
 areas home updates
-areas library category
-areas library explorer
-areas library home
-areas library preview
 areas library setup
-areas library story
 areas library track
-areas library tray
 areas library updates
-areas library uploads
-areas live bgm
-areas live downloads
-areas live home
-areas live network
 areas live place
-areas live reader
 areas live story
-areas live uploads
-areas look bgm
-areas look filters
-areas look history
-areas look home
-areas look kanade
-areas look messages
-areas look more
-areas look preview
-areas look reader
-areas look settings
-areas look story
-areas look tray
-areas look uploads
-areas match chapters
-areas match downloads
 areas match migration
-areas match series
 areas match story
-areas match uploads
-areas migration chapters
-areas migration downloads
-areas migration explorer
-areas migration match
-areas migration messages
 areas migration oldmusic
-areas migration series
-areas migration setup
-areas migration track
-areas migration uploads
-areas migrators browse
-areas migrators downloads
-areas migrators explorer
-areas migrators migration
-areas names filters
-areas names preview
-areas oldmusic app
-areas oldmusic bgm
-areas oldmusic downloads
-areas oldmusic explorer
-areas oldmusic migration
 areas oldmusic setup
-areas place downloads
-areas place home
-areas place library
-areas place live
-areas place uploads
-areas preview covers
-areas preview discover
-areas preview downloads
-areas preview network
-areas preview reader
-areas preview related
 areas preview series
 areas preview story
-areas preview track
-areas preview updates
 areas preview uploads
-areas reader chapters
-areas reader home
-areas reader series
-areas reader uploads
-areas related explorer
-areas related library
 areas related story
-areas scroll history
-areas scroll preview
-areas scroll tray
-areas scroll updates
-areas selection updates
-areas series chapters
-areas series preview
 areas series story
 areas series thumbnails
 areas series uploads
-areas settings app
-areas settings browse
-areas settings discover
-areas settings explorer
-areas settings extension
-areas settings home
-areas settings kanade
-areas settings library
-areas settings setup
-areas settings story
-areas settings thumbnails
-areas settings uploads
-areas setup backup
-areas setup browse
-areas setup chapters
-areas setup discover
-areas setup downloads
-areas setup explorer
-areas setup home
-areas setup kanade
-areas setup library
-areas setup oldmusic
 areas setup track
-areas setup updates
-areas story chapters
-areas story covers
-areas story downloads
-areas story home
-areas story live
-areas story match
-areas story place
-areas story preview
-areas story related
-areas story series
 areas story track
-areas story updates
 areas story uploads
-areas thumbnails series
-areas track category
-areas track home
-areas track library
-areas track names
-areas track network
-areas track series
-areas track settings
-areas track setup
-areas track story
-areas track tray
-areas trackers network
-areas trackers track
-areas tray downloads
-areas tray home
-areas tray live
-areas tray network
-areas tray place
-areas tray preview
-areas tray story
-areas ui messages
-areas undo track
-areas undo uploads
-areas updates chapters
-areas updates downloads
-areas updates home
-areas updates library
-areas updates track
-areas updates uploads
-areas uploads app
-areas uploads chapters
-areas uploads downloads
-areas uploads preview
-areas uploads series
-areas uploads story
 chapters neiro/downloads/NotOnSourcePlan.kt tachiyomi.domain.chapter.model.ChapterUpdate
 chapters neiro/explorer/ExplorerOrigins.kt tachiyomi.domain.chapter.model.ChapterUpdate
 chapters neiro/explorer/ToLocal.kt tachiyomi.domain.chapter.model.ChapterUpdate
 chapters neiro/migrators/LibraryMerger.kt tachiyomi.domain.chapter.model.ChapterUpdate
 chapters neiro/undo/ReadMarks.kt tachiyomi.domain.chapter.model.ChapterUpdate
 chapters neiro/uploads/UploadPickBackup.kt tachiyomi.domain.chapter.model.ChapterUpdate
-circle neiro/chapters/LockedFilterPreferences.kt
-circle neiro/downloads/ChapterFiles.kt
-circle neiro/downloads/DownloadLocation.kt
-circle neiro/downloads/DownloadQueue.kt
-circle neiro/downloads/KeptChapterBackup.kt
-circle neiro/downloads/KeptFiles.kt
-circle neiro/downloads/MatchedRows.kt
-circle neiro/downloads/MigratedRows.kt
-circle neiro/downloads/NotOnSource.kt
-circle neiro/downloads/OwnDownloads.kt
-circle neiro/downloads/OwnDownloadsWorker.kt
-circle neiro/downloads/QueueNotes.kt
-circle neiro/downloads/QueueNotifications.kt
-circle neiro/downloads/QueueSights.kt
-circle neiro/downloads/SeriesFiles.kt
-circle neiro/explorer/DeleteTally.kt
-circle neiro/explorer/DownloadsExplorer.kt
-circle neiro/explorer/ExplorerIndex.kt
-circle neiro/explorer/ExplorerOrigins.kt
-circle neiro/explorer/ToLocal.kt
-circle neiro/home/HomeChoice.kt
-circle neiro/home/HomeData.kt
-circle neiro/home/HomePreferences.kt
-circle neiro/home/HomeReader.kt
-circle neiro/library/LibraryLooks.kt
-circle neiro/library/LibraryUpdateProgress.kt
-circle neiro/library/LibraryViewUpdate.kt
-circle neiro/library/LibraryViews.kt
-circle neiro/migration/DownloadFiles.kt
-circle neiro/migration/MigrationEnds.kt
-circle neiro/migration/MigrationMessages.kt
-circle neiro/migration/MoveDownloadsToTarget.kt
-circle neiro/migration/TakesAlong.kt
-circle neiro/preview/ChapterLanguageSettings.kt
-circle neiro/series/SeriesDefaults.kt
-circle neiro/series/SeriesSettings.kt
-circle neiro/series/SeriesSettingsBackup.kt
-circle neiro/series/SeriesSettingsImport.kt
-circle neiro/story/SeriesAhead.kt
-circle neiro/story/SeriesModels.kt
-circle neiro/thumbnails/ChapterThumbnails.kt
-circle neiro/track/AnimePlanet.kt
-circle neiro/track/AnimePlanetApi.kt
-circle neiro/track/AutoTracking.kt
-circle neiro/track/AutoTrackingWorker.kt
-circle neiro/track/LibraryScan.kt
-circle neiro/track/ListChanges.kt
-circle neiro/track/MangaBakaCatalog.kt
-circle neiro/track/MatchList.kt
-circle neiro/track/ReadyChoices.kt
-circle neiro/track/Refusal.kt
-circle neiro/track/SameSeries.kt
-circle neiro/track/ScanSources.kt
-circle neiro/track/ScanStore.kt
-circle neiro/track/SeriesTracking.kt
-circle neiro/track/SeriesTracks.kt
-circle neiro/track/SourceLink.kt
-circle neiro/track/TitleLookup.kt
-circle neiro/track/TrackFinder.kt
-circle neiro/track/TrackPageState.kt
-circle neiro/track/TrackState.kt
-circle neiro/track/TrackingAnswers.kt
-circle neiro/track/Untracked.kt
-circle neiro/updates/NewChapters.kt
-circle neiro/updates/UpdateGrouping.kt
-circle neiro/updates/UpdateRuns.kt
-circle neiro/uploads/ChapterUploadsLegacyPreferences.kt
-circle neiro/uploads/ChapterUploadsPreferences.kt
-circle neiro/uploads/SeriesListFilter.kt
-circle neiro/uploads/UploadPickBackup.kt
+circle 59
 draws neiro/app/NeiroStartup.kt neiro.look.LookDraft
 draws neiro/app/NeiroStartup.kt neiro.setup.Setup
 draws neiro/app/NeiroStartup.kt neiro.undo.ReadMarksGraph

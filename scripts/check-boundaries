@@ -3,8 +3,8 @@
 
   scripts/check-boundaries [commit]
 
-scripts/boundaries.txt has today's exceptions, "<rule> <what>". A run takes the lines out that no longer hold and never
-adds one. A line added by hand since the commit (HEAD if none is named) needs its reason: "<rule> <what>  # <why>".
+scripts/boundaries.txt has today's exceptions. A run takes out those that are gone, lowers the circle's size and adds
+none. One added or raised by hand since the commit (HEAD if none is named, all zeros on a first push) needs "  # <why>".
 """
 import collections
 import pathlib
@@ -24,9 +24,8 @@ RULES = {
     "chapters": "a new writer of chapters: use one of those there are",
     "folders": "the user may have given the series another title, its folder keeps the source's: pass sourceTitle",
     "files": "a new place that touches download files: ask SeriesFiles",
-    "areas": "the first didn't need the second before: take a small function through the constructor, or give a type "
-    "both need a file below them",
-    "circle": "it has joined files that all need each other, more than ten: take the new link out",
+    "areas": "they now need each other: take a small function in the constructor, or put a type both need below them",
+    "circle": "more files than before that all need each other: take the new link out",
     "fetches": "an object fetched from anywhere: a page makes its view model with it, all else is handed it",
     "tables": "SQL on a table stands in its store alone: add a function there",
     "parts": "PARTS in this script says what each part of tracking may use: ask one of those",
@@ -77,13 +76,13 @@ COMMENT_OR_STRING = re.compile(
 
 
 class File:
-    def __init__(self, path):
-        text = path.read_text()
+    def __init__(self, path, text):
         self.path = path.relative_to(ROOT).as_posix()
-        self.module, name = self.path.split("/src/main/")
-        self.name = name.split("/", 1)[1]
+        self.module, _, self.name = re.split(r"/src/main/(\w+)/", self.path)
         self.package = re.search(r"^package (\S+)", text, re.M)[1]
-        self.area = (self.package.split(".") + [""])[1]
+        # None if it has a package of Mihon's
+        self.area = "".join(re.findall(r"^neiro\.(\w+)", self.package))
+        self.part = path.stem
         self.imports = re.findall(r"^import (\S+)", text, re.M)
         self.draws = any(map(COMPOSE.match, self.imports))
         # Without comments, and `code` without the words of strings too, only the code in them
@@ -151,30 +150,41 @@ def broken(file, drawn):
 
 
 def linked(links):
-    """The links between areas and between the parts of tracking that aren't allowed, and who is in a large circle."""
+    """The areas that need each other, and the links between the parts of tracking that aren't allowed."""
+    areas = {}
     for file, others in links.items():
-        part = pathlib.Path(file.name).stem
         for other, name in others.items():
             # Both of these name all the others: where the app starts, and the list of its screens
-            is_area = file.package.startswith("neiro.") and file.area not in ("app", "navigation", other.area)
-            if is_area and other.module not in BELOW and other.area not in LOOKS:
-                yield "areas", f"{file.area} {other.area}", file, name
-            used = pathlib.Path(other.name).stem
-            if file.package == other.package == "neiro.track" and part in PARTS and used in PARTS:
-                if used not in PARTS[part].split():
-                    yield "parts", f"{part} {used}", file, name
-    links = {file: [other for other in others if not other.draws] for file, others in links.items() if not file.draws}
+            is_free = other.module in BELOW or other.area in LOOKS
+            if not is_free and file.area not in ("", "app", "navigation", other.area):
+                areas.setdefault((file.area, other.area), (file, name))
+            if file.package == other.package == "neiro.track" and file.part in PARTS and other.part in PARTS:
+                if other.part not in PARTS[file.part].split():
+                    yield f"parts {file.part} {other.part}", [(file, name)]
+    for one, other in areas:
+        if one < other and (other, one) in areas:
+            yield f"areas {one} {other}", [areas[one, other], areas[other, one]]
+
+
+def largest_circle(links):
+    """The most files that don't draw and all need each other."""
+    links = {file: {other for other in others if not other.draws} for file, others in links.items() if not file.draws}
     reached = {}
     for file in links:
-        reached[file], ahead = set(), [file]
-        while ahead:
-            new = set(links[ahead.pop()]) - reached[file]
-            reached[file] |= new
-            ahead += new
-    for file in links:
-        circle = {other for other in reached[file] if file in reached[other]}
-        if len(circle) > 10:
-            yield "circle", file.name, file, circle
+        reached[file] = links[file]
+        while ahead := set().union(*map(links.get, reached[file])) - reached[file]:
+            reached[file] = reached[file] | ahead
+    return max(({other for other in reached[file] if file in reached[other]} for file in links), key=len, default=set())
+
+
+def joined(circle, links, commit):
+    """The files of [circle] that weren't in the largest at [commit], and where the first of them uses others in it."""
+    paths = re.findall(r"^.*/src/main/\w+/neiro/.*\.kt$", git("ls-tree", "-r", "--name-only", commit), re.M)
+    files = [File(ROOT / path, git("show", f"{commit}:{path}")) for path in paths]
+    before = {file.name for file in largest_circle(links_of(files))}
+    new = sorted((file for file in circle if file.name not in before), key=lambda file: file.name)
+    uses = [(file, name) for file in new[:1] for other, name in links[file].items() if other in circle]
+    return [(None, f"{file.name} joined") for file in new] + uses
 
 
 def shared_tables(files):
@@ -189,68 +199,57 @@ def shared_tables(files):
         sql = {file: names[table] + names[f"{key}.name"] for file, names in named.items()}
         users = sorted((file for file in sql if sql[file]), key=lambda file: (named[file][key], sql[file], file.name))
         for file in users[:-1]:
-            yield table, file, table if named[file][table] else f"{key}.name"
+            yield f"tables {file.name} {table}", [(file, table if named[file][table] else f"{key}.name")]
 
 
-def read(commit, path):
-    """[path] as it was at [commit], empty if it wasn't there."""
-    return subprocess.run(
-        ["git", "show", f"{commit}:{path}"], cwd=ROOT, capture_output=True, text=True,
-    ).stdout
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
 
 
 def lines_of(text):
-    """Each line of the list with its reason, if it has one."""
-    return {line.split("#")[0].strip(): line.partition("#")[2].strip() for line in text.splitlines() if line.strip()}
+    """Each line of the list with its reason, if it has one, and the size it gives the circle."""
+    lines = {line.split("#")[0].strip(): line.partition("#")[2].strip() for line in text.splitlines() if line.strip()}
+    return lines, max(map(int, re.findall(r"^circle (\d+)", text, re.M)), default=0)
 
 
 def main():
+    commit = (sys.argv[1:] or ["HEAD"])[0]
+    if commit != "0" * 40 and not git("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"):
+        sys.exit(f"git doesn't know the commit '{commit}': name the one these changes started from")
     folders = [ROOT / module / "src/main" for module in ("app", *BELOW)] + sorted(ROOT.glob("neiro/*/src/main"))
-    files = [File(path) for folder in folders for path in folder.glob("*/neiro/**/*.kt")]
+    files = [File(path, path.read_text()) for folder in folders for path in folder.glob("*/neiro/**/*.kt")]
     drawn = {name for file in files if file.draws for name in file.declares}
     drawn -= {name for file in files if not file.draws for name in file.declares}
     links = links_of(files)
     # Each line that belongs on the list, and where to look
-    hits = {f"{rule} {file.name} {name}": (file, name) for file in files for rule, name in broken(file, drawn)}
-    for rule, what, file, name in linked(links):
-        hits.setdefault(f"{rule} {what}", (file, name))
-    for table, file, name in shared_tables(files):
-        hits[f"tables {file.name} {table}"] = (file, name)
+    hits = {f"{rule} {file.name} {name}": [(file, name)] for file in files for rule, name in broken(file, drawn)}
+    hits.update([*linked(links), *shared_tables(files)])
     # Mihon's files too: most of the folders are named there
     for path in (ROOT / "app/src/main").glob("**/*.kt"):
         text, name = path.read_text(), path.relative_to(ROOT).as_posix()
         for call in FOLDERS.finditer(text):
-            line = text.count("\n", 0, call.start()) + 1
-            hits[f"folders {name} {call[0].split('(')[0]}"] = (None, f"{name}:{line}")
+            where = f"{name}:{text.count(chr(10), 0, call.start()) + 1}"
+            hits[f"folders {name} {call[0].split('(')[0]}"] = [(None, where)]
 
-    known = lines_of(LIST.read_text())
-    kept = {line: why for line, why in sorted(known.items()) if line in hits}
+    known, most = lines_of(LIST.read_text())
+    circle = largest_circle(links)
+    size = f"circle {min(most, len(circle))}"
+    kept = {line: why for line, why in known.items() if line in hits} | {size: known.get(f"circle {most}", "")}
     if kept != known:
-        LIST.write_text("".join(f"{line}  # {why}\n" if why else f"{line}\n" for line, why in kept.items()))
-    failed = False
-    for line in sorted(set(hits) - set(known)):
-        failed = True
-        rule, (file, name) = line.split()[0], hits[line]
-        where = file.line(name) if file and rule != "circle" else name
-        if rule == "circle":
-            # Rather one that was in it before
-            other = min((it for it in links[file] if it in name), key=lambda it: f"circle {it.name}" not in known)
-            where = f"{file.line(links[file][other])} needs {other.name}"
-        print(f"{line}\n    {where}\n    {RULES[rule]}")
-    commit = (sys.argv[1:] or ["HEAD"])[0]
-    before, rules = lines_of(read(commit, "scripts/boundaries.txt")), read(commit, "scripts/check-boundaries")
-    for line, why in kept.items():
-        rule, *what = line.split()
-        # A new rule brings what it finds on its first day
-        if not before or line in before or f'"{rule}": ' not in rules:
-            continue
-        if not why:
-            failed = True
-            print(f"{line}\n    scripts/boundaries.txt\n    added to the list: change the code, or say why after a #")
-        elif rule == "areas" and f"areas {what[1]} {what[0]}" in hits:
-            failed = True
-            print(f"{line}\n    scripts/boundaries.txt\n    {what[1]} needs {what[0]} already: no reason is good enough")
-    sys.exit(failed)
+        LIST.write_text("".join(f"{line}  # {why}\n" if why else f"{line}\n" for line, why in sorted(kept.items())))
+    if len(circle) > most:
+        hits[f"circle {len(circle)}"] = joined(circle, links, commit)
+    wrong = {line: hits[line] + [(None, RULES[line.split()[0]])] for line in hits if line not in known}
+    before, most = lines_of(git("show", f"{commit}:scripts/boundaries.txt"))
+    # A new rule brings what it finds on its first day
+    rules = git("show", f"{commit}:scripts/check-boundaries")
+    for line in kept:
+        is_new = int(line.split()[1]) > most > 0 if line == size else line not in before
+        if is_new and not kept[line] and f'"{line.split()[0]}": ' in rules:
+            wrong[line] = [(None, "added to scripts/boundaries.txt: change the code, or say why after a #")]
+    for line in sorted(wrong):
+        print(line, *(file.line(name) if file else name for file, name in wrong[line]), sep="\n    ")
+    sys.exit(bool(wrong))
 
 
 main()
