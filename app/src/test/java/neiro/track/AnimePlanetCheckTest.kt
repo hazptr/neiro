@@ -170,8 +170,8 @@ class AnimePlanetCheckTest {
 
         isChecked = false
         tracker.signIn() shouldBe "me"
-        // For the chapter that failed first, the second one, the site's answer, and his login
-        verify(exactly = 4) { DelayedTrackingUpdateWorker.setupTask(context) }
+        // For the chapter that failed first, the second one, and once for his login: a second start stops the first
+        verify(exactly = 3) { DelayedTrackingUpdateWorker.setupTask(context) }
         sendQueue()
         progress shouldBe 5
         queue.getItems().shouldBeEmpty()

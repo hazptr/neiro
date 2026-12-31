@@ -449,7 +449,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `brand_animeplanet` and the `neiro_animeplanet_*` strings.
   A Cloudflare check that the app can't pass throws `CheckNeeded` and leaves the login: only a page of the site with an
   empty `TOKEN` logs out. Mihon's `trackAuthExpired` keeps that there is one; the app then asks again every 15 minutes at most.
-  Chapters wait in Mihon's `DelayedTrackingStore`, and `AnimePlanet.signIn` has them sent, as does the first answer once the check is gone by itself. Hooks: the user's name in
+  Chapters wait in Mihon's `DelayedTrackingStore`, and `AnimePlanet.signIn` has them sent, as does the first answer once the check is gone by itself. `GetTracks.awaitOne` lets a cancellation through, else a worker that is replaced drops them. Hooks: the user's name in
   `TrackingPreferenceWidget` is `neiro.track.checkWords(tracker) ?: ...`, and Mihon's `TrackingLogoutDialog` in
   `SettingsTrackingScreen` begins with `if (neiro.track.checkDialog(...)) return`, which offers the site's page beside logging out.
   `WebViewScreenContent` hands out a loaded page (`onHtml`): `SignInCheck` says when Cloudflare lets that in and not the app.

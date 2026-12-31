@@ -207,7 +207,7 @@ class AnimePlanetApi(
         val call = (if (isOnPage && tracker.isStopped.get()) plainClient else client).newCall(request)
         asked = call
         try {
-            withContext(Dispatchers.IO) { call.await().use(::read) }
+            withContext(Dispatchers.IO) { call.await().use { read(it, isOnPage) } }
         } catch (e: IOException) {
             if (e.message != context.stringResource(MR.strings.information_cloudflare_bypass_failure)) throw e
             throw stopped()
@@ -216,13 +216,13 @@ class AnimePlanetApi(
         }
     }
 
-    private fun read(response: Response): String {
+    private fun read(response: Response, isOnPage: Boolean): String {
         if (response.header("cf-mitigated") == "challenge") throw stopped()
         stoppedAt = null
         if (tracker.isStopped.get()) {
             tracker.isStopped.set(false)
-            // Its worker may have given up on the chapters read meanwhile
-            DelayedTrackingUpdateWorker.setupTask(context)
+            // Its worker may have given up on the chapters read meanwhile. Signing in starts it itself
+            if (!isOnPage) DelayedTrackingUpdateWorker.setupTask(context)
         }
         if (!response.isSuccessful) throw HttpException(response.code)
         return response.body.string()
