@@ -48,7 +48,7 @@ fun HistoryItem(
     onClickFavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val drawn = neiro.look.historyRow(
+    val drawn = neiro.history.historyRow(
         history,
         timeFormatter,
         onClickCover,

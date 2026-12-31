@@ -1,4 +1,4 @@
-package neiro.gestures
+package neiro.settings
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -21,6 +21,10 @@ import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
+import neiro.gestures.CoverAction
+import neiro.gestures.Gesture
+import neiro.gestures.GesturePreferences
+import neiro.gestures.TabGesture
 import neiro.home.HomePreferences
 import neiro.home.HomeTabs
 import neiro.library.hasName

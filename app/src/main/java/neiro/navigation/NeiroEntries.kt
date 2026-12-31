@@ -11,8 +11,8 @@ import neiro.explorer.DownloadsExplorerRoute
 import neiro.explorer.DownloadsExplorerScreen
 import neiro.explorer.ExplorerSeriesRoute
 import neiro.explorer.ExplorerSeriesScreen
-import neiro.gestures.GesturesScreen
 import neiro.settings.AppearanceScreen
+import neiro.settings.GesturesScreen
 import neiro.settings.MarkNewSettingsSeen
 import neiro.settings.NeiroSettingsScreen
 import neiro.settings.SettingsPage

@@ -1,4 +1,4 @@
-package neiro.scroll
+package neiro.library
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,6 +12,9 @@ import neiro.look.appLocale
 import neiro.look.grouped
 import neiro.preview.percent
 import neiro.preview.shownRating
+import neiro.scroll.Letters
+import neiro.scroll.ScrollLabels
+import neiro.scroll.rememberDayText
 import neiro.tray.Tray
 import tachiyomi.domain.library.model.LibrarySort
 import java.util.Locale

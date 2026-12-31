@@ -20,7 +20,6 @@ import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
 import neiro.discover.DiscoverGraph
-import neiro.gestures.GesturesScreen
 import neiro.home.HomeGraph
 import neiro.home.HomePreferences
 import neiro.home.HomeTabs

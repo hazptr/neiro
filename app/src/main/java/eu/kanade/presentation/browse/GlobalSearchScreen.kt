@@ -33,7 +33,7 @@ fun GlobalSearchScreen(
     onClickItem: (Manga) -> Unit,
     onLongClickItem: (Manga) -> Unit,
 ) {
-    val bars = neiro.look.rememberBarScroll(state.sourceFilter, state.onlyShowHasResults)
+    val bars = neiro.home.rememberBarScroll(state.sourceFilter, state.onlyShowHasResults)
     Scaffold(
         modifier = bars.list,
         topBar = bars.header { scrollBehavior ->

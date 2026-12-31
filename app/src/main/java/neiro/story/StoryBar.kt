@@ -46,11 +46,11 @@ import mihon.icons.materialsymbols.rounded.SwapCalls
 import mihon.icons.materialsymbols.rounded.Sync
 import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
+import neiro.home.barsStay
 import neiro.look.ClockVeil
 import neiro.look.LocalPaneWidth
 import neiro.look.PictureEdge
 import neiro.look.appLook
-import neiro.look.barsStay
 import neiro.look.clockHeight
 import neiro.look.lookColors
 import neiro.look.turns

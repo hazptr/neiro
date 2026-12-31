@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun PreferenceGroupHeader(title: String, highlighted: Boolean = false) {
-    if (neiro.look.lookSettingsHeading(title, highlighted)) return
+    if (neiro.settings.lookSettingsHeading(title, highlighted)) return
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier

@@ -8,6 +8,8 @@ import io.mockk.mockk
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
+import neiro.history.historyDays
+import neiro.library.SortWords
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.model.LibrarySort

@@ -101,7 +101,6 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import neiro.discover.DiscoverGraph
-import neiro.gestures.rememberTabHolds
 import neiro.library.AllViewsSheet
 import neiro.library.LibraryAhead
 import neiro.library.LocalViewsAtSide
@@ -119,7 +118,6 @@ import neiro.look.TabFill
 import neiro.look.TabMark
 import neiro.look.Widths
 import neiro.look.appLook
-import neiro.look.barsStay
 import neiro.look.line.EdgedPane
 import neiro.look.lookColors
 import neiro.look.lookMotion

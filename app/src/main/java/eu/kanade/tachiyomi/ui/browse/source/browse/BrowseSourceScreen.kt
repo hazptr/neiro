@@ -99,7 +99,7 @@ fun BrowseSourceScreen(
         setAssistUrl((source as? HttpSource)?.getHomeUrl())
     }
 
-    val bars = neiro.look.rememberBarScroll(state.listing, viewModel.displayMode)
+    val bars = neiro.home.rememberBarScroll(state.listing, viewModel.displayMode)
     Scaffold(
         modifier = bars.list,
         topBar = bars.header {

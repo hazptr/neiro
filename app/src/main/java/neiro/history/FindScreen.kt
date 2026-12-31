@@ -66,7 +66,6 @@ import neiro.look.appLook
 import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
-import neiro.scroll.monthLabels
 import neiro.ui.SearchField
 import neiro.ui.SnackbarHost
 import neiro.ui.keepHorizontalSwipes

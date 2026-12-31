@@ -65,7 +65,6 @@ import neiro.look.lookColors
 import neiro.look.lookMotion
 import neiro.look.windowWidth
 import neiro.scroll.ScrollLabels
-import neiro.scroll.libraryLabels
 import neiro.tray.LibraryTray
 import neiro.tray.Tray
 import neiro.tray.TrayPlacing

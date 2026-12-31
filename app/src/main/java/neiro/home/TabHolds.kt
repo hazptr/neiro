@@ -1,4 +1,4 @@
-package neiro.gestures
+package neiro.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,8 +10,8 @@ import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.metro.metroGraph
-import neiro.home.HomeGraph
-import neiro.home.HomeReader
+import neiro.gestures.GesturePreferences
+import neiro.gestures.TabGesture
 import neiro.look.Hold
 import neiro.look.rememberLookChange
 import tachiyomi.presentation.core.i18n.stringResource

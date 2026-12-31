@@ -51,7 +51,6 @@ import neiro.look.UnderCoverRow
 import neiro.look.appLook
 import neiro.look.grouped
 import neiro.look.unreadDot
-import neiro.scroll.updateLabels
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn

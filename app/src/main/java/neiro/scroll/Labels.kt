@@ -4,22 +4,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.UiPreferences
-import eu.kanade.presentation.history.HistoryUiModel
-import eu.kanade.tachiyomi.util.lang.toLocalDate
 import eu.kanade.tachiyomi.util.lang.toRelativeString
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZoneContext
 import mihon.app.di.appGraph
-import neiro.history.rememberMonth
 import neiro.look.appLocale
-import neiro.updates.UpdateDay
 import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
 // What the lists say on their scrollers. Each looks its rows up once, when a finger first holds the thumb
 
-private fun <T> labels(build: () -> Map<Any, T>, text: (T) -> String?): ScrollLabels {
+/** What [text] says of each row, by the rows [build] looks up. */
+internal fun <T> rowLabels(build: () -> Map<Any, T>, text: (T) -> String?): ScrollLabels {
     val rows by lazy(LazyThreadSafetyMode.NONE, build)
     return ScrollLabels { key -> rows[key]?.let(text) }
 }
@@ -37,55 +34,13 @@ internal fun rememberDayText(): (LocalDate) -> String {
     }
 }
 
-@Composable
-fun historyLabels(history: List<HistoryUiModel>): ScrollLabels {
-    val text = rememberDayText()
-    return remember(history, text) { labels({ historyDays(history) }, text) }
-}
-
-/** The day each row of History is under. */
-internal fun historyDays(history: List<HistoryUiModel>): Map<Any, LocalDate> = buildMap {
-    var day: LocalDate? = null
-    history.forEach { row ->
-        if (row is HistoryUiModel.Header) day = row.date
-        day?.let { put(row.key, it) }
-    }
-}
-
-/** The months of [found], covers by their series. */
-@Composable
-internal fun monthLabels(found: List<HistoryUiModel.Item>): ScrollLabels {
-    val text = rememberMonth()
-    return remember(found, text) {
-        val zone = TimeZoneContext.System.currentTimeZone()
-        labels({ found.associate { it.item.mangaId to it.item.readAt?.toLocalDate(zone) } }) { day -> day?.let(text) }
-    }
-}
-
-@Composable
-internal fun updateLabels(days: List<UpdateDay>): ScrollLabels {
-    val text = rememberDayText()
-    return remember(days, text) { labels({ updateDays(days) }, text) }
-}
-
-/** The day each row of New is under, with the cards open or not. */
-internal fun updateDays(days: List<UpdateDay>): Map<Any, LocalDate> = buildMap {
-    days.forEach { day ->
-        put("day-${day.date}", day.date)
-        day.cards.forEach { card ->
-            put(card.key, day.date)
-            card.items.forEach { put("chapter-${it.update.chapterId}", day.date) }
-        }
-    }
-}
-
 /** A part of a list under its [title]; [rows] are the keys and names of what is in it, by name. */
 internal class ListSection(val key: Any, val title: String, val rows: List<Pair<Any, String>>)
 
 @Composable
 internal fun rememberSectionLabels(vararg keys: Any?, sections: () -> List<ListSection>): ScrollLabels {
     val locale = appLocale()
-    return remember(locale, *keys) { labels({ sectionLabels(sections(), locale) }) { it } }
+    return remember(locale, *keys) { rowLabels({ sectionLabels(sections(), locale) }) { it } }
 }
 
 /** The first letter of each name, "A", with its section where there are several, "A · English". */

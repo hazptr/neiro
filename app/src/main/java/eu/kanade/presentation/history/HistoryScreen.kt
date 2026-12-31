@@ -132,7 +132,7 @@ private fun HistoryScreenContent(
     FastScrollLazyColumn(
         state = listState,
         contentPadding = contentPadding,
-        labels = neiro.scroll.historyLabels(history),
+        labels = neiro.history.historyLabels(history),
     ) {
         items(
             items = history,
