@@ -24,7 +24,9 @@ git rev-parse --verify --quiet "$target" >/dev/null || target="$ref"
 mihon_version() { sed -n 's/^ *versionName = "\([0-9.]*\)"$/\1/p' app/build.gradle.kts | head -1; }
 before="$(mihon_version)"
 
-if ! git merge --no-ff --no-edit -m "Merge Mihon $ref" "$target"; then
+# Files that are Neiro's own under a name Mihon has too stay as they are
+keep_ours=(-c core.attributesFile="$PWD/scripts/keep-ours" -c merge.ours.driver=true)
+if ! git "${keep_ours[@]}" merge --no-ff --no-edit -m "Merge Mihon $ref" "$target"; then
     echo
     echo "Conflicts to resolve:"
     git diff --name-only --diff-filter=U | sed 's/^/  /'

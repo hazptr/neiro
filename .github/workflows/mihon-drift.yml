@@ -33,7 +33,7 @@ jobs:
             echo "Neiro is **$behind** commits behind Mihon's main branch."
             echo
           } >> "$GITHUB_STEP_SUMMARY"
-          if git merge --no-commit --no-ff mihon/main >/dev/null 2>&1; then
+          if git -c core.attributesFile="$PWD/scripts/keep-ours" -c merge.ours.driver=true merge --no-commit --no-ff mihon/main >/dev/null 2>&1; then
             echo "Merges cleanly." >> "$GITHUB_STEP_SUMMARY"
           else
             {

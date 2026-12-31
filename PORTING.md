@@ -48,7 +48,8 @@ After the merge:
 - **Use Neiro's own copies of whole files Mihon also has.** Neiro's README, CONTRIBUTING and CODE_OF_CONDUCT are in `.github/`
   (GitHub shows them ahead of the root ones; `.github/assets/logo.png` is still the root README's), and Neiro's
   release workflow is `neiro-release.yml` (`neiro-announce.yml` then posts the release to Discord); Mihon's own
-  workflows only run in Mihon's repository.
+  workflows only run in Mihon's repository. `AGENTS.md` only works in the root, so Neiro's stands in place of Mihon's: it is in
+  `scripts/keep-ours`, whose files stay ours when `sync-mihon.sh` or the drift workflow merges Mihon.
 - **Backups stay Mihon's.** A Neiro backup has to restore in Mihon and a Mihon one in Neiro, so Mihon's backup
   fields are never removed, renumbered or retyped, and Neiro's own fields take numbers from 9000 up, clear of
   Mihon's future ones, a block of 100 per feature. In use: 9100 BackupManga.neiroPreview (read-only), 9200
@@ -80,6 +81,7 @@ After the merge:
   move trigger is an `UPDATE OR REPLACE`) can't be a `Parent`. Each trigger also counts its table's changes in a `TEMP`
   table (`NeiroDb.generation`), so a store holding a copy reads it again only when a trigger changed it. Raw SQL on
   Mihon's own tables goes through `NeiroDb` too, with `mihonChanged` after writes so Mihon's queries refresh.
+- **No source names.** Code, tests, strings and commits never name a source, a site or a series from one.
 - **Format:** the section at the end of `.editorconfig` holds `neiro` packages to ktlint's rules that Mihon leaves off, all but `comment-wrapping`
   (it takes no `/* name = */` before a Java argument). Gradle keeps the file as it was read first: `./gradlew --stop` after a change to it.
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` has blame skip the commit that formatted all of it; GitHub does so by itself.
