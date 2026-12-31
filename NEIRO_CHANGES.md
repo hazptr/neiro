@@ -15,6 +15,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Anime-Planet no longer logs you out
 - Downloads that got stuck or retried forever
 - Downloaded chapters that showed as missing after a series was renamed
+- HQ reader: random zooming, and the long press menu when switching apps
 
 ## Next 22
 ### Added

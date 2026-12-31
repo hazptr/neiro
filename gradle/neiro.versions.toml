@@ -1,7 +1,7 @@
 # Dependencies Neiro adds on top of Mihon's catalog (libs.versions.toml), kept separate so Mihon's edits merge cleanly
 [versions]
 media3 = "1.11.1"
-webgpuviewer = "61.1" # from gradle/neiro-maven
+webgpuviewer = "61.2" # from gradle/neiro-maven
 robolectric = "4.18.1"
 robolectric-android = "17-robolectric-16653203-i7" # what this robolectric draws with, see its DefaultSdkProvider
 detekt = "2.0.0-alpha.8" # built for one Kotlin version: goes up with it
