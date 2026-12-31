@@ -14,6 +14,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Downloads: a chapter the source renames keeps its download, also when another one has its old name.
 - Downloads: a folder that wrongly reads as empty no longer costs chapters the source dropped, or their read marks.
 - Migrating: when the library couldn't be changed after the downloads moved, the next start finishes it.
+- Material look, light: a series opened from a link, shortcut or notification has a light clock over its dark banner.
 
 ## Next 21
 ### Changed

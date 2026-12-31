@@ -11,6 +11,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -76,7 +77,7 @@ internal object SeriesOpening {
     private var gesture: Gesture? = null
 
     private var header: StoryView? by mutableStateOf(null)
-    private var headerOf = 0L
+    private var headerOf by mutableLongStateOf(0L)
 
     /** The series whose page is in front, from the moment it is asked for. */
     private var inFront by mutableStateOf<Long?>(null)
