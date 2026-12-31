@@ -1,16 +1,20 @@
 package neiro.pins
 
+import eu.kanade.tachiyomi.data.download.model.Download
+import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -46,4 +50,23 @@ class QueueGoesOnTest {
         written.countDown()
         withTimeout(10.seconds) { second.await() }
     }
+
+    @Test
+    fun `a chapter whose source gives up by a timeout of its own fails, and isn't asked for again and again`() =
+        pinned {
+            source(OLD_SOURCE, "Northwind")
+            series(OLD, OLD_SOURCE)
+            chapter(11, OLD, 1)
+            val asked = AtomicInteger()
+            coEvery { sites.getValue(OLD_SOURCE).getPageList(any()) } coAnswers {
+                asked.incrementAndGet()
+                withTimeout(10.milliseconds) { awaitCancellation() }
+            }
+            now.queue(11)
+            now.startDownloads()
+            withTimeout(10.seconds) {
+                now.downloads.queueState.value.single().statusFlow.first { it == Download.State.ERROR }
+            }
+            asked.get() shouldBe 1
+        }
 }

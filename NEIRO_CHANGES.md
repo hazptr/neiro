@@ -15,6 +15,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once it is passed or gone. Open it, or log out, from Settings > Tracking.
 - Tracking: a status or score that couldn't be set says so again.
 - Downloads: a chapter queued just as the last one ends no longer waits forever.
+- Downloads: a chapter whose source gives up on it fails, instead of being tried again without end.
 
 ## Next 22
 ### Added
