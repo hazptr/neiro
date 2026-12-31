@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
@@ -153,6 +154,10 @@ internal class Finger(private val clock: AppClock) {
             clock.pass(FRAME)
         }
     }
+
+    /** Whether the clock and the icons beside it are dark, as the window on top has them. */
+    fun hasDarkClock(): Boolean =
+        windows().first().windowInsetsController!!.systemBarsAppearance and APPEARANCE_LIGHT_STATUS_BARS != 0
 
     /** All the screen says, a line for each thing. */
     fun screen(): String = nodes().map { (_, node) -> node.words }.filter { it.isNotEmpty() }.joinToString("\n")

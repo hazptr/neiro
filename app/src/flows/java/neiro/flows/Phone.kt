@@ -158,6 +158,7 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
     fun tapAndWrite(words: String, text: String, into: String) = finger.tapAndWrite(words, text, into)
     fun writeAndGoOn(text: String, into: String) = finger.writeAndGoOn(text, into)
     fun says(words: String) = finger.says(words)
+    fun hasDarkClock() = finger.hasDarkClock()
     fun height(words: String) = finger.height(words)
     fun drag(by: Float, meanwhile: () -> Unit) = finger.drag(by, meanwhile)
 

@@ -90,6 +90,7 @@ fun AdaptiveSheet(
                         .then(modifier),
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     content = {
                         BackHandler(
                             enabled =
@@ -116,6 +117,7 @@ fun AdaptiveSheet(
             sheetMaxWidth = maxWidth,
             sheetGesturesEnabled = enableImplicitDismiss,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             dragHandle = null,
             properties = ModalBottomSheetProperties(
                 shouldDismissOnBackPress = enableImplicitDismiss,

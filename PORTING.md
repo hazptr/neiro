@@ -719,7 +719,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - Sheets, menus and dialogs: Material's parts take `LookMotion.scheme`, which has no springs for what moves
     (`LookTheme`). `AlertDialog` is imported from `neiro.look` instead of `androidx.compose.material3` in every file that
     uses it, and `DropdownMenuPopup` in `DropdownMenu.kt`; they take the parameters used so far. `AdaptiveSheet` in
-    presentation-core takes a `maxWidth` in place of its two 460.dp; a tablet's has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
+    presentation-core takes a `maxWidth` in place of its two 460.dp, and `onSurface` as the `contentColor` of both its sheets: the
+    phone's has the clock by it, and in Cut the ground's own is a grey (`SheetClockCutFlow`); a tablet's has `LookDialogWindow()`, `lookPaneFade` for its two fades and `lookDialogOpening()` ahead of `modifier`.
     What is uncovered and the line are a `neiro.look.Reveal`, two parts of `LookParts`; `res/anim`'s `neiro_window_*` in
     presentation-core fade a dialog's window. `lookSheetTop` has every sheet's window fade when the sheet is taken away
     before it went down. `SelectItem`'s `ExposedDropdownMenu` is `neiro.look`'s by its import. Both menus' ground goes
