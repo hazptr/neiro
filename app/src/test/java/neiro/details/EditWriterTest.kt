@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import neiro.db.TestDatabase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -44,8 +45,9 @@ class EditWriterTest {
                 mapOf(1L to SeriesEdits(title = Edit("Lamp Road")), 2L to SeriesEdits(author = Edit("Me")))
             reads shouldBe 2
 
-            write(1, SeriesEdits(title = Edit("L")))
-            write(1, SeriesEdits.NONE)
+            val shorter = SeriesEdits(title = Edit("L"))
+            writer.write(1, SeriesEdits(title = Edit("Lamp Road")), shorter)
+            writer.write(1, shorter, SeriesEdits.NONE)
             writer.settle()
             t.edits.edits().keys shouldBe setOf(2L)
         }
@@ -67,6 +69,43 @@ class EditWriterTest {
         writer.write(1, typed, typed.copy(banner = Edit("https://a.test/newest")))
         writer.settle()
         t.edits.edits().getValue(1).banner shouldBe Edit("https://a.test/newest")
+    }
+
+    @Test
+    fun `two editors of one series each keep what the other changes`() = runBlocking<Unit> {
+        series(1)
+        // The picture took what was there before the last letter, and comes after it
+        val before = SeriesEdits(title = Edit("Lamp Roa"))
+        write(1, before)
+        writer.write(1, before, SeriesEdits(title = Edit("Lamp Road")))
+        writer.write(1, before, before.copy(banner = Edit("https://a.test/late")))
+        // And this one is typed by who hasn't seen the picture
+        writer.write(1, SeriesEdits(title = Edit("Lamp Road")), SeriesEdits(title = Edit("Lamp Roads")))
+        writer.settle()
+        val both = SeriesEdits(title = Edit("Lamp Roads"), banner = Edit("https://a.test/late"))
+        t.edits.edits().getValue(1) shouldBe both
+
+        // Stored by now, in the other's fields too
+        writer.write(1, before, before.copy(author = Edit("Me")))
+        writer.settle()
+        t.edits.edits().getValue(1) shouldBe both.copy(author = Edit("Me"))
+    }
+
+    @Test
+    fun `what is typed while it is being stored is stored too, also back to what it was`() = runBlocking<Unit> {
+        series(1)
+        val old = SeriesEdits(title = Edit("Lamp Road"))
+        write(1, old)
+        writer.settle()
+        val new = SeriesEdits(title = Edit("Lamp"))
+        repeat(200) {
+            writer.write(1, old, new)
+            writer.flush()
+            repeat(it % 20) { yield() }
+            writer.write(1, new, old)
+            writer.settle()
+            t.edits.edits().getValue(1) shouldBe old
+        }
     }
 
     @Test

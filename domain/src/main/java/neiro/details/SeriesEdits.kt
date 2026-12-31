@@ -129,10 +129,15 @@ data class SeriesEdits(
      * What to store of these where [stored] is: fields that didn't change stay as they are, with all that this version
      * doesn't know or can't read.
      */
-    fun over(stored: JsonObject): JsonObject {
-        val before = of(stored).fields()
+    fun over(stored: JsonObject): JsonObject = changedFrom(of(stored), stored)
+
+    /** The edits [on] with those fields as they are here that somebody changed since they were [old]. */
+    fun changedFrom(old: SeriesEdits, on: SeriesEdits): SeriesEdits = of(changedFrom(old, on.fields()))
+
+    private fun changedFrom(old: SeriesEdits, on: JsonObject): JsonObject {
+        val before = old.fields()
         val after = fields()
-        val unchanged = stored.filterKeys { after[it] == before[it] }
+        val unchanged = on.filterKeys { after[it] == before[it] }
         return JsonObject(unchanged + after.filter { (key, value) -> value != before[key] })
     }
 

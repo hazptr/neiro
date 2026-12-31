@@ -42,9 +42,16 @@ class EditWriter(private val store: SeriesEditStore, @AppCoroutineScope scope: C
         waiting.debounce(PAUSE).onEach { flush() }.launchIn(scope)
     }
 
-    /** An editor made the edits [old] of [mangaId] what they are [now]. */
-    fun write(mangaId: Long, old: SeriesEdits, now: SeriesEdits) =
-        waiting.update { it + (mangaId to Edited(it[mangaId]?.old ?: old, now)) }
+    /** An editor made the edits [old] of [mangaId] what they are [now]. What another one made of other fields stays. */
+    fun write(mangaId: Long, old: SeriesEdits, now: SeriesEdits) = waiting.update { all ->
+        val before = all[mangaId]
+        val edited = when {
+            before == null -> Edited(old, now)
+            before.now == old -> Edited(before.old, now)
+            else -> Edited(before.old, now.changedFrom(old, on = before.now))
+        }
+        all + (mangaId to edited)
+    }
 
     /** Stores what waits now. */
     fun flush() {
@@ -58,19 +65,24 @@ class EditWriter(private val store: SeriesEditStore, @AppCoroutineScope scope: C
     }
 
     private suspend fun store(mangaId: Long, edited: Edited) {
+        var isStored = false
         try {
-            store.change(mangaId) { stored ->
-                // One that came late, or from another editor, isn't in this one
-                val isBannerKept = edited.now.banner == edited.old.banner
-                if (isBannerKept) edited.now.copy(banner = stored.banner) else edited.now
-            }
+            store.change(mangaId) { stored -> edited.now.changedFrom(edited.old, on = stored) }
+            isStored = true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Couldn't store the edits of series $mangaId" }
         }
-        // Unless more was typed meanwhile
-        waiting.update { if (it[mangaId] == edited) it - mangaId else it }
+        // What was typed meanwhile comes on top of it
+        waiting.update { all ->
+            val now = all[mangaId]
+            when {
+                now == null || now == edited -> all - mangaId
+                isStored -> all + (mangaId to now.copy(old = edited.now))
+                else -> all
+            }
+        }
     }
 
     private companion object {
