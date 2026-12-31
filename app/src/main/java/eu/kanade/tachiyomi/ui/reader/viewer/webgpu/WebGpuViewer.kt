@@ -1252,7 +1252,8 @@ open class WebGpuViewer(
             page.state = PageState.LOADING
         }
 
-        if (page.page.status == Page.State.Queue) {
+        // Also one already loading ahead, or its failure would never be shown
+        if (page.page.status !is Page.State.Error) {
             requestDownload(page)
         }
 

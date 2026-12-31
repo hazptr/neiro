@@ -286,8 +286,9 @@ internal class HttpPageLoader(
      * @param page the page whose source image has to be downloaded.
      */
     private suspend fun internalLoadPage(page: ReaderPage, force: Boolean = false) {
+        val hadAddress = !page.imageUrl.isNullOrEmpty()
         try {
-            if (page.imageUrl.isNullOrEmpty()) {
+            if (!hadAddress) {
                 page.status = Page.State.LoadPage
                 page.imageUrl = source.getImageUrl(page)
             }
@@ -326,6 +327,8 @@ internal class HttpPageLoader(
             chapterAudio.preload(scope, page, source)
         } catch (e: Throwable) {
             page.downloadStream = null
+            // It may have expired by the time he comes to the page
+            if (!hadAddress && page.index !in asked && !isBeingRead()) page.imageUrl = null
             // Also when not a CancellationException, as cancelling the call fails its read with an IOException
             if (e is CancellationException || !currentCoroutineContext().isActive) {
                 // Downloads get cancelled when the reader moves away, so a cancelled page isn't an error. Put it back in
