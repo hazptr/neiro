@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -115,3 +116,18 @@ internal fun LineSideWord(chip: LookChip, isEnd: Boolean) {
         }
     }
 }
+
+/** The user's own in the accent. */
+@Composable
+internal fun LineEditedWord(text: String, isOn: Boolean, isOwn: Boolean) = Text(
+    text = text,
+    color = when {
+        !isOn -> lookColors.mid
+        isOwn -> lookColors.accent
+        else -> lookColors.ink
+    },
+    style = MaterialTheme.typography.labelLarge,
+    textDecoration = if (isOn) null else TextDecoration.LineThrough,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+)

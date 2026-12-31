@@ -314,6 +314,9 @@ internal object MaterialParts : AppLookParts() {
     override fun chip(chip: LookChip) = MaterialChip(chip)
 
     @Composable
+    override fun editedWord(text: String, isOn: Boolean, isOwn: Boolean) = MaterialEditedWord(text, isOn, isOwn)
+
+    @Composable
     override fun sheetGroup(isFirst: Boolean): Modifier = Modifier
         .padding(top = if (isFirst) 0.dp else 12.dp)
         .background(lookColors.ink.copy(alpha = 0.07f), MaterialTheme.shapes.large)

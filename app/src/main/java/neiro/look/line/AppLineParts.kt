@@ -337,6 +337,9 @@ internal object AppLineParts : AppLookParts() {
     override fun chip(chip: LookChip) = LineChip(chip)
 
     @Composable
+    override fun editedWord(text: String, isOn: Boolean, isOwn: Boolean) = LineEditedWord(text, isOn, isOwn)
+
+    @Composable
     override fun chipRow(): Modifier {
         val rule = lookColors.rule
         val line = with(LocalDensity.current) { MaterialTheme.typography.labelLarge.lineHeight.toDp() }

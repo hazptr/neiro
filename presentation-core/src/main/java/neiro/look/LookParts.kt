@@ -24,8 +24,14 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tachiyomi.core.common.preference.TriState
@@ -230,6 +236,14 @@ abstract class LookParts {
     @Composable
     open fun field(focused: Boolean): LookField? = null
 
+    /** One of a form's fields: [label] and what stands in it. */
+    @Composable
+    open fun labelled(label: LookLabel, modifier: Modifier, content: @Composable () -> Unit) =
+        MaterialLabelled(label, modifier, content)
+
+    /** Between two of them. */
+    open val labelledGap: Dp = 9.dp
+
     /** The space at the sides of a page, null for the app's. */
     open val margin: Dp? = null
 
@@ -281,6 +295,19 @@ class ToastStyle(
 
 /** [modifier] goes on the field, which is [margin] from the sides. */
 class LookField(val container: Color, val shape: Shape, val margin: Dp, val modifier: Modifier)
+
+/** Over a [LookParts.labelled] field: [text], which is [spoken] so, in the [color] its state has. It [isLive] while typed in. */
+class LookLabel(val text: AnnotatedString, val spoken: String, val color: Color, val isLive: Boolean) {
+    @Composable
+    internal fun Draw(style: TextStyle, modifier: Modifier = Modifier) = Text(
+        text = text,
+        modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(spoken) },
+        color = color,
+        style = style,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /** The state of a tick box ([isChoice] false) or of one of several choices. */
 enum class LookMark(val isChoice: Boolean, val isOn: Boolean) {
@@ -494,6 +521,45 @@ fun lookToastLeaving(gone: () -> Float): Modifier = LocalLookParts.current.toast
 
 @Composable
 fun lookField(focused: Boolean): LookField? = LocalLookParts.current.field(focused)
+
+/** A form's field: [name] with whose its value is ([mark]) over what stands in it. */
+@Composable
+fun lookLabelled(
+    name: String,
+    modifier: Modifier = Modifier,
+    mark: String? = null,
+    spokenMark: String? = mark,
+    isLive: Boolean = false,
+    isWrong: Boolean = false,
+    content: @Composable () -> Unit,
+) = LocalLookParts.current.labelled(lookLabel(name, mark, spokenMark, isLive, isWrong), modifier, content)
+
+/** The label alone, over what isn't in a field. */
+@Composable
+fun LookLabelText(name: String, modifier: Modifier = Modifier, mark: String? = null, spokenMark: String? = mark) =
+    lookLabel(name, mark, spokenMark, isLive = false, isWrong = false)
+        .Draw(MaterialTheme.typography.bodyMedium, modifier)
+
+@Composable
+private fun lookLabel(name: String, mark: String?, spokenMark: String?, isLive: Boolean, isWrong: Boolean): LookLabel {
+    val colors = lookColors
+    val text = buildAnnotatedString {
+        append(name)
+        if (mark != null) {
+            append(' ')
+            withStyle(SpanStyle(color = if (isWrong) Color.Unspecified else colors.accent)) { append("· $mark") }
+        }
+    }
+    val color = when {
+        isWrong -> MaterialTheme.colorScheme.error
+        isLive -> colors.accent
+        else -> colors.mid
+    }
+    return LookLabel(text, listOfNotNull(name, spokenMark).joinToString(), color, isLive || isWrong)
+}
+
+@Composable
+fun lookLabelledGap(): Dp = LocalLookParts.current.labelledGap
 
 @Composable
 fun lookMargin(or: Dp): Dp = LocalLookParts.current.margin ?: or

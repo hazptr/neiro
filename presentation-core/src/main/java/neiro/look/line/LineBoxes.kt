@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import neiro.look.LookEasing
 import neiro.look.LookField
+import neiro.look.LookLabel
+import neiro.look.OverField
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.lookMotion
@@ -228,6 +230,38 @@ internal fun lineField(focused: Boolean): LookField {
             }
         },
     )
+}
+
+/** What stands on a line, which swells at its start while it is typed in. */
+@Composable
+internal fun LineLabelled(label: LookLabel, modifier: Modifier, content: @Composable () -> Unit) {
+    val rule = lookColors.rule
+    val lift by animateFloatAsState(if (label.isLive) 1f else 0f, lookMotion.slide(), label = "field")
+    OverField({ label.Draw(MaterialTheme.typography.bodyMedium) }, modifier) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    fromStart {
+                        val y = size.height - LineThin.toPx() / 2
+                        restLine(0f, size.width, y, rule)
+                        if (lift == 0f) return@fromStart
+                        val long = minOf(220.dp.toPx(), size.width)
+                        val swelling = Path().apply {
+                            line(0f, long, y, 3.dp.toPx()) {
+                                swell(it, long / 2, 0f, 2.75.dp.toPx() * lift, long * 0.27f)
+                            }
+                        }
+                        drawPath(swelling, label.color)
+                    }
+                }
+                .heightIn(min = 48.dp)
+                .padding(top = 8.dp, bottom = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            content()
+        }
+    }
 }
 
 private val FIELD_MARGIN = 8.dp

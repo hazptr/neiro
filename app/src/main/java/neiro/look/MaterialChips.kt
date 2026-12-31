@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -158,4 +159,29 @@ internal fun MaterialSeriesLink(
             )
         }
     }
+}
+
+/** A chip while it is on, the user's own filled. */
+@Composable
+internal fun MaterialEditedWord(text: String, isOn: Boolean, isOwn: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val shape = FilterChipDefaults.shape
+    val ground = when {
+        !isOn -> Modifier
+        isOwn -> Modifier.background(colors.secondaryContainer, shape)
+        else -> Modifier.border(1.dp, colors.outlineVariant, shape)
+    }
+    Text(
+        text = text,
+        modifier = ground.padding(horizontal = 12.dp, vertical = 6.dp),
+        color = when {
+            !isOn -> colors.onSurfaceVariant
+            isOwn -> colors.onSecondaryContainer
+            else -> colors.onSurface
+        },
+        style = MaterialTheme.typography.labelLarge,
+        textDecoration = if (isOn) null else TextDecoration.LineThrough,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

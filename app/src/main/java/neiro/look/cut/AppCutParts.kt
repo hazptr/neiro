@@ -512,6 +512,9 @@ internal object AppCutParts : AppLookParts() {
     override fun chip(chip: LookChip) = CutChip(chip)
 
     @Composable
+    override fun editedWord(text: String, isOn: Boolean, isOwn: Boolean) = CutEditedWord(text, isOn, isOwn)
+
+    @Composable
     override fun opening() = CutOpening
 
     @Composable

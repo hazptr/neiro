@@ -72,6 +72,7 @@ import mihon.icons.custommaterialsymbols.line.UpdatesSelected
 import neiro.look.LookEasing
 import neiro.look.LookField
 import neiro.look.LookIcon
+import neiro.look.LookLabel
 import neiro.look.LookMark
 import neiro.look.LookMotion
 import neiro.look.LookParts
@@ -414,6 +415,12 @@ internal object LineParts : LookParts() {
 
     @Composable
     override fun field(focused: Boolean): LookField = lineField(focused)
+
+    @Composable
+    override fun labelled(label: LookLabel, modifier: Modifier, content: @Composable () -> Unit) =
+        LineLabelled(label, modifier, content)
+
+    override val labelledGap: Dp = 15.dp
 
     override val margin: Dp = LineMargin
 

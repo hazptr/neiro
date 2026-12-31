@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -163,4 +165,31 @@ internal fun CutLink(label: String, onClick: () -> Unit, modifier: Modifier) {
         )
         Icon(MaterialSymbols.AutoMirroredRounded.KeyboardArrowRight, contentDescription = null, tint = colors.mid)
     }
+}
+
+/** On a panel while it is on, the user's own in the accent. */
+@Composable
+internal fun CutEditedWord(text: String, isOn: Boolean, isOwn: Boolean) {
+    val colors = lookColors
+    Text(
+        text = text,
+        modifier = Modifier
+            .panel(
+                when {
+                    !isOn -> Color.Transparent
+                    isOwn -> colors.accent
+                    else -> colors.ink.copy(alpha = 0.14f)
+                },
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        color = when {
+            !isOn -> colors.mid
+            isOwn -> colors.onAccent
+            else -> colors.ink
+        },
+        style = MaterialTheme.typography.labelLarge.fitted(text),
+        textDecoration = if (isOn) null else TextDecoration.LineThrough,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

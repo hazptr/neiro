@@ -100,10 +100,12 @@ import mihon.icons.materialsymbols.rounded.Close
 import neiro.look.LoadingSign
 import neiro.look.LookField
 import neiro.look.LookIcon
+import neiro.look.LookLabel
 import neiro.look.LookMark
 import neiro.look.LookMotion
 import neiro.look.LookParts
 import neiro.look.MovingLine
+import neiro.look.OverField
 import neiro.look.PickMark
 import neiro.look.Reveal
 import neiro.look.ScrollSpots
@@ -715,6 +717,32 @@ internal object CutParts : LookParts() {
             },
         )
     }
+
+    @Composable
+    override fun labelled(label: LookLabel, modifier: Modifier, content: @Composable () -> Unit) {
+        val line = when {
+            !label.isLive -> Color.Transparent
+            label.color == lookColors.accent -> lookColors.ink
+            else -> label.color
+        }
+        OverField({ label.Draw(MaterialTheme.typography.bodyMedium, Modifier.padding(bottom = 4.dp)) }, modifier) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawRect(line, topLeft = Offset(0f, size.height), size = size.copy(height = 2.dp.toPx()))
+                    }
+                    .background(lookColors.bg, CoverCorners)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                content()
+            }
+        }
+    }
+
+    override val labelledGap: Dp = 15.dp
 
     @Composable
     override fun divider(modifier: Modifier): Boolean {

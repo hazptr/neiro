@@ -225,6 +225,10 @@ internal abstract class Parts {
     @Composable
     abstract fun chip(chip: LookChip)
 
+    /** One of a list's words the user edits, [isOwn] or the source's; one that isn't [isOn] is taken out. */
+    @Composable
+    abstract fun editedWord(text: String, isOn: Boolean, isOwn: Boolean)
+
     /** Goes on a row of [chip]s over a list, each on or off by itself: what they stand on. */
     @Composable
     open fun chipRow(): Modifier = Modifier
