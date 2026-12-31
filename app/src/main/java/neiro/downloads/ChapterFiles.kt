@@ -200,14 +200,18 @@ class ChapterFiles(
     }
 
     /**
-     * As [of], [names] being the files of the folder [key] and the chapters those of the series there now, as [lookAtAll]
-     * has them; [isLibrary]: only of the library's.
+     * As [of], [names] being the files of the folder [key], before a series leaves it or comes to it: also tells those of
+     * the series outside the library where some are in it ([DownloadIndex.whose]).
      */
-    suspend fun look(key: String, names: Set<String>, isLibrary: Boolean) {
+    suspend fun look(key: String, names: Set<String>) {
         index.load()
         val open = names.filter(index.folder(key)::isOpen)
-        val owners = ownersOf(setOf(key), isLibrary = isLibrary).getValue(key)
-        if (open.isNotEmpty()) look(open, folder(key, 0, 0, owners))
+        if (open.isEmpty()) return
+        val (library, all) = listOf(
+            ownersOf(setOf(key), isLibrary = true),
+            ownersOf(setOf(key), isBrowsed = true),
+        ).map { folder(key, 0, 0, it.getValue(key)) }
+        look(open, library, all)
     }
 
     /**
@@ -296,13 +300,19 @@ class ChapterFiles(
         if (!isLookedAt.get()) cache.invalidateCache(deleteDiskCache = false)
     }
 
-    /**
-     * Gives the files [names] of [folder] that nothing is known of to the chapters they are named for, those of rows that
-     * aren't on the source, hidden ones too, by [KeptFiles].
-     */
-    private suspend fun look(names: List<String>, folder: Folder) {
+    /** Gives the files [names] of [folder] that nothing is known of to the chapters they fit, there or else in [all]. */
+    private suspend fun look(names: List<String>, folder: Folder, all: Folder? = null) {
         val files = index.folder(folder.key)
         val names = names.map { it.withoutCbz }.distinctBy { it.lowercase() }
+        val first = fits(names, folder)
+        val then = all?.let { fits(names, it) }.orEmpty()
+        val entries = names.map { DownloadIndex.whose(it, first.getValue(it), then[it].orEmpty()) }
+        index.fill(folder.key, entries.filter { files[it.name] != it })
+    }
+
+    /** The chapters of [folder] each of [names] fits, those of rows not on the source, hidden ones too, by [KeptFiles]. */
+    private suspend fun fits(names: List<String>, folder: Folder): Map<String, Set<ChapterAddress>> {
+        val files = index.folder(folder.key)
         val near = names.flatMapTo(LinkedHashSet(), folder::near).groupBy({ it.first }, { it.second })
         val found = HashMap<String, ChapterAddress>()
         val candidates = folder.chapters.flatMap { (key, chapters) ->
@@ -323,11 +333,7 @@ class ChapterFiles(
             listed.map { candidate(key, it) }
         }
         val matches = DownloadIndex.match(names, candidates)
-        val entries = names.map { name ->
-            val chapters = found[name]?.let(::setOf) ?: matches.getValue(name)
-            FileEntry(name, chapters.singleOrNull(), if (chapters.isEmpty()) Known.NOBODY else Known.NAME)
-        }
-        index.fill(folder.key, entries.filter { files[it.name] != it })
+        return names.associateWith { name -> found[name]?.let(::setOf) ?: matches.getValue(name) }
     }
 
     /** The chapters the file [name] of [manga]'s folder may be, by its name. */
@@ -365,7 +371,7 @@ class ChapterFiles(
             val folder = Folder(keys[i], 0, 0, mapOf(series to chapters))
             val rows = backups[i].neiroKeptChapters.mapTo(HashSet()) { it.url }
             files.filter { file ->
-                isShared || file.known == Known.LEFT || file.chapter?.chapter in rows ||
+                isShared || file.known == Known.LEFT || file.known == Known.SEVERAL || file.chapter?.chapter in rows ||
                     match(file.name, folder).let {
                         if (file.chapter == null) it.size < 2 else it.singleOrNull() != file.chapter
                     }
@@ -448,6 +454,27 @@ class ChapterFiles(
         return (files.series + folder(manga).chapters.keys).any { it != own }
     }
 
+    /** Whether a file of [manga]'s folder, whose entries are [files], comes along to another ([FolderFiles.isComing]). */
+    suspend fun coming(manga: Manga, files: FolderFiles): suspend (String) -> Boolean {
+        val own = SeriesKey.of(manga)
+        val key = keyOf(manga)
+        val others = files.series + seriesOf(setOf(key)).getValue(key) - own
+        return { name -> files.isComing(name, own, others) { near(manga, name.withoutCbz) } }
+    }
+
+    /**
+     * Before [manga] leaves its folder without those of its [files] that aren't [isComing]: one that may be its own or
+     * another's stays unclear there, where only the others are to be seen from now on.
+     */
+    suspend fun leaving(manga: Manga, files: FolderFiles, isComing: suspend (String) -> Boolean) {
+        val own = SeriesKey.of(manga)
+        val unclear = files.all.filter { file ->
+            file.isOfOneSeries && !isComing(file.name) &&
+                near(manga, file.name).let { fits -> fits.isEmpty() || fits.any { it.of == own } }
+        }
+        index.change(keyOf(manga), unclear.map { it.copy(known = Known.SEVERAL) })
+    }
+
     /** The series whose titles name each of [folders], by its key; also those only looked at, for [FolderFiles.isSurely]. */
     suspend fun seriesOf(folders: Set<String>): Map<String, Set<SeriesKey>> =
         ownersOf(folders, isBrowsed = true).mapValues { (_, owners) -> owners.mapTo(HashSet()) { it.key } }
@@ -463,7 +490,8 @@ class ChapterFiles(
 
     /**
      * The series each of the folders [keys] may hold files of, and [manga] in any case; [isLibrary]: only the library's,
-     * [isBrowsed]: the others too where some are.
+     * [isBrowsed]: the others too where some are. One outside the library comes with the others there, as any of them may
+     * have the files.
      */
     private suspend fun ownersOf(
         keys: Set<String>,
@@ -488,7 +516,7 @@ class ChapterFiles(
         // By its title here, as after a rename its row has the new one already
         val own = manga?.let { mapOf(keyOf(it) to listOf(Owner(it.id, SeriesKey.of(it)))) }.orEmpty()
         val library = read("IS NOT NULL")
-        val isEnough = isLibrary || (!isBrowsed && keys.all { it in library || it in own })
+        val isEnough = isLibrary || (!isBrowsed && keys.all { it in library || (manga?.favorite == true && it in own) })
         val others = if (isEnough) emptyMap() else read("IS NULL")
         return keys.associateWith {
             val known = if (isBrowsed) library[it].orEmpty() + others[it].orEmpty() else library[it] ?: others[it]

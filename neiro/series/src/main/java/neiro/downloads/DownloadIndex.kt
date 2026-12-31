@@ -24,7 +24,7 @@ class DownloadCandidate(val chapter: ChapterAddress, val own: Collection<String>
 
 /** How a file's [FileEntry] is known, in the table by its ordinal. */
 enum class Known {
-    /** Its name fitted that chapter alone, or several (it is unclear). */
+    /** Its name fitted that chapter alone, or several of one series (it is unclear). */
     NAME,
 
     /** The app put it there, or the user or a backup said so. */
@@ -35,11 +35,17 @@ enum class Known {
 
     /** Its name fitted no chapter. As one without an entry it goes by its name, but isn't looked at with every rebuild. */
     NOBODY,
+
+    /** Its name fitted chapters of several series (it is unclear). One of them may have another folder by now. */
+    SEVERAL,
 }
 
 /** A file's [name] as it is written, without `.cbz`, and its [chapter], null when that is unclear. */
 data class FileEntry(val name: String, val chapter: ChapterAddress?, val known: Known = Known.SAID) {
     val isUnclear: Boolean get() = chapter == null && known != Known.NOBODY
+
+    /** Whether it is unclear only which chapter it is, not whose series'. */
+    val isOfOneSeries: Boolean get() = chapter == null && known == Known.NAME
 }
 
 /**
@@ -221,6 +227,20 @@ class DownloadIndex(private val db: NeiroDb) {
         }
 
         /**
+         * Whose the file [name] is, by the chapters it fits: of the series its folder is named for those of the [library],
+         * else the [others]'. With several it is unclear, never one's by a guess, as a delete would take it.
+         */
+        fun whose(name: String, library: Set<ChapterAddress>, others: Set<ChapterAddress> = emptySet()): FileEntry {
+            val chapters = library.ifEmpty { others }
+            val known = when {
+                chapters.isEmpty() -> Known.NOBODY
+                chapters.all { it.of == chapters.first().of } -> Known.NAME
+                else -> Known.SEVERAL
+            }
+            return FileEntry(name, chapters.singleOrNull(), known)
+        }
+
+        /**
          * The name for a new file of [candidate], without `.cbz`: [name], or the one only its address gives when another
          * chapter could be meant by it, of [others] or of a file with an entry in [files], but one that was the same
          * chapter's until now ([was]).
@@ -295,7 +315,8 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
     /**
      * Whether the file [name] is surely [key]'s, so that what is done with all of a series may take it; [owners] are the
      * series the folder may have files of. In a folder with another series only what is known counts: what a name fits
-     * changes with every refresh. With null, whether it is surely none of the [owners]'.
+     * changes with every refresh, and one that was unclear between series stays so when one of them gets another folder.
+     * With null, whether it is surely none of the [owners]'.
      */
     fun isSurely(name: String, key: SeriesKey?, owners: Set<SeriesKey>): Boolean {
         val entry = this[name]
@@ -303,7 +324,27 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
         return when {
             of != null -> if (key == null) of !in owners else of == key
             key == null -> entry?.isUnclear != true || owners.isEmpty()
+            entry?.isUnclear == true && !entry.isOfOneSeries -> false
             else -> (owners + series).all { it == key }
+        }
+    }
+
+    /**
+     * Whether the file [name] comes along when [key] gets another folder: all does where no [others] may have files, else
+     * its own; [fits] has the chapters of an unclear one's name.
+     */
+    inline fun isComing(
+        name: String,
+        key: SeriesKey,
+        others: Set<SeriesKey>,
+        fits: () -> Set<ChapterAddress>,
+    ): Boolean {
+        val entry = this[name]
+        val of = entry?.chapter?.of
+        return when {
+            of != null -> of == key
+            others.isEmpty() -> true
+            else -> entry?.isOfOneSeries == true && fits().let { all -> all.isNotEmpty() && all.all { it.of == key } }
         }
     }
 
@@ -334,7 +375,11 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
 
 /** What a look or a backup may put this over. A look's guess stays when another, begun before it, ends after it. */
 private val Known.fills: Set<Known>
-    get() = if (this == Known.SAID || this == Known.LEFT) setOf(Known.NOBODY, Known.NAME) else setOf(Known.NOBODY)
+    get() = if (this == Known.SAID || this == Known.LEFT) {
+        setOf(Known.NOBODY, Known.NAME, Known.SEVERAL)
+    } else {
+        setOf(Known.NOBODY)
+    }
 
 /** Names compare as shared storage does: case ignored, and a folder `X` and an archive `X.cbz` are one chapter. */
 private val String.key: String get() = withoutCbz.lowercase()

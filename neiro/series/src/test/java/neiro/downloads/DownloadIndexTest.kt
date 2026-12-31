@@ -24,8 +24,8 @@ class DownloadIndexTest {
     /** A look at the files [names]. */
     private suspend fun DownloadIndex.look(vararg names: String, of: List<DownloadCandidate> = candidates) = fill(
         folder,
-        DownloadIndex.match(names.filter(folder(folder)::isOpen), of).map { (name, chapters) ->
-            FileEntry(name, chapters.singleOrNull(), if (chapters.isEmpty()) Known.NOBODY else Known.NAME)
+        DownloadIndex.match(names.filter(folder(folder)::isOpen), of).map { (name, fits) ->
+            DownloadIndex.whose(name, fits)
         },
     )
 
@@ -51,6 +51,50 @@ class DownloadIndexTest {
         index.folder(folder).of(address(3)).shouldBeEmpty()
         index.folder(folder).of(address(4)) shouldBe listOf("Same_h4")
         index.folder(folder).of(address(4, "/m/2")).shouldBeEmpty()
+    }
+
+    private val other = SeriesKey(1, "/m/2")
+    private val mine = setOf(address(1))
+    private val mineTwice = setOf(address(1), address(2))
+    private val theirs = setOf(address(1, "/m/2"))
+    private val none = emptySet<ChapterAddress>()
+
+    @Test
+    fun `whose a file is, by whose chapters its name fits`() {
+        fun whose(library: Set<ChapterAddress>, others: Set<ChapterAddress>) =
+            DownloadIndex.whose("One", library, others).let { it.chapter to it.known }
+        // One of the library has it, whoever else would
+        whose(mine, none) shouldBe (address(1) to Known.NAME)
+        whose(mine, theirs) shouldBe (address(1) to Known.NAME)
+        whose(mineTwice, theirs) shouldBe (null to Known.NAME)
+        whose(mine + theirs, none) shouldBe (null to Known.SEVERAL)
+        // None of the library does
+        whose(none, mine) shouldBe (address(1) to Known.NAME)
+        whose(none, mineTwice) shouldBe (null to Known.NAME)
+        whose(none, mine + theirs) shouldBe (null to Known.SEVERAL)
+        whose(none, none) shouldBe (null to Known.NOBODY)
+    }
+
+    @Test
+    fun `what a delete of all of a series takes, and what a new folder of it`() = index { index ->
+        /** Alone in its folder, then with another there: whether each takes the file, whose name fits [fits] now. */
+        suspend fun taken(entry: FileEntry, fits: Set<ChapterAddress> = mine): List<Boolean> {
+            index.change(folder, listOf(entry))
+            val files = index.folder(folder)
+            return listOf(emptySet(), setOf(other)).flatMap { others ->
+                listOf(files.isSurely("One", series, others + series), files.isComing("One", series, others) { fits })
+            }
+        }
+        fun unclear(known: Known) = FileEntry("One", null, known)
+        taken(FileEntry("One", address(1))) shouldBe listOf(true, true, true, true)
+        taken(FileEntry("One", address(1, "/m/2"))) shouldBe listOf(false, false, false, false)
+        taken(unclear(Known.NOBODY)) shouldBe listOf(true, true, false, false)
+        taken(unclear(Known.NAME), mineTwice) shouldBe listOf(true, true, false, true)
+        taken(unclear(Known.NAME), mine + theirs) shouldBe listOf(true, true, false, false)
+        taken(unclear(Known.NAME), none) shouldBe listOf(true, true, false, false)
+        listOf(Known.SEVERAL, Known.LEFT, Known.SAID).forEach {
+            taken(unclear(it)) shouldBe listOf(false, true, false, false)
+        }
     }
 
     @Test

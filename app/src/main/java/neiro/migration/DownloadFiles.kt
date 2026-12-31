@@ -253,9 +253,8 @@ class DownloadFiles(
      * Before [manga] is saved with the new [title]: looks whose the files in its folder and in the one it comes to are.
      * After that the rows say that its chapters are in the new one, and a file there of a name both have is unclear.
      *
-     * Those in the new one may be of a series that left the library: without an owner they would go to [manga] by their
-     * name, and with its chapters when they are deleted. In its own only the library's count, as another of its old title
-     * that was looked at while browsing would make its files unclear.
+     * Either may have files of a series that left the library: without an owner they would go to [manga] by their name, or
+     * with its folder, and be deleted with its chapters.
      */
     internal suspend fun beforeRenaming(manga: Manga, title: String) {
         val source = sourceManager.getOrStub(manga.source)
@@ -265,14 +264,15 @@ class DownloadFiles(
             // What can't be listed now may be again when the files are moved
             val names = place(ref)?.let { listedNames(it.uri) } ?: downloadCache.chapterDirNames(called, manga.source)
             val key = DownloadIndex.folderKey(ref.source, ref.series)
-            chapterFiles.look(key, names.orEmpty(), isLibrary = ref == refs[0])
+            chapterFiles.look(key, names.orEmpty())
         }
     }
 
     /**
      * Mihon's rename of the folder of [manga], by its old title, to the one for [title], run as [block]: under both
      * folders' locks, after recovering the old one, so only a move nothing can finish travels with it; the open journals'
-     * index and the [DownloadIndex] follow the rename. Where either is another series' too, its files move instead.
+     * index and the [DownloadIndex] follow the rename. Where either is another series' too, or something in the old one
+     * may be another's, its files move instead.
      */
     internal suspend fun renamingSeries(manga: Manga, source: Source, title: String, block: suspend () -> Unit) {
         val from = ref(source, manga.sourceTitle)
@@ -283,10 +283,13 @@ class DownloadFiles(
                 val _ = recover(place)
             }
             if (from.series.equals(to.series, ignoreCase = true) || place == null) return@withFolders block()
-            val files = chapterFiles.look(manga, listedNames(place.uri).orEmpty())
-            val isShared = chapterFiles.isShared(manga, files)
-            if (fs.folder(to) != FolderAt.Missing || isShared) {
-                return@withFolders moveSeries(manga, source, title, place, files, isShared)
+            val listed = listedNames(place.uri)
+            val files = chapterFiles.look(manga, listed.orEmpty())
+            val isComing = chapterFiles.coming(manga, files)
+            val isWhole = !chapterFiles.isShared(manga, files) &&
+                (listed ?: files.all.map { it.name }).all { isComing(it) }
+            if (fs.folder(to) != FolderAt.Missing || !isWhole) {
+                return@withFolders moveSeries(manga, source, title, place, files, isComing)
             }
             val (old, new) = listOf(from, to).map { DownloadIndex.folderKey(it.source, it.series) }
             provider.neiroIndex.renamingFolders({ key -> new.takeIf { key == old } }) {
@@ -304,7 +307,7 @@ class DownloadFiles(
 
     /**
      * Moves the [files] of [manga] at [from] into the folder of its new [title], each named so that it can't be taken for
-     * another's there. In a folder of its own those nobody knows whose they are come along; what can't stays.
+     * another's there. Those [isComing] says no of stay, and so does what can't be moved.
      */
     private suspend fun moveSeries(
         manga: Manga,
@@ -312,7 +315,7 @@ class DownloadFiles(
         title: String,
         from: Place,
         files: FolderFiles,
-        isShared: Boolean,
+        isComing: suspend (String) -> Boolean,
     ) {
         cancelQueued { it.manga.id == manga.id }
         val renamed = manga.asGiven().copy(title = title)
@@ -321,19 +324,16 @@ class DownloadFiles(
         val nameOf = chapterFiles.namer(renamed)
         val chapters = chapterRepository.getChapterByMangaId(manga.id).associateBy { it.url }
         val moving = listedNames(from.uri).orEmpty().mapNotNull { name ->
+            if (!isComing(name)) return@mapNotNull null
             val file = files[name]
             val address = file?.chapter
-            if (address == null) {
-                return@mapNotNull MoveFile(name, name, row = null, known = file?.known ?: Known.NOBODY).takeUnless {
-                    isShared
-                }
-            }
-            if (address.of != SeriesKey.of(manga)) return@mapNotNull null
+                ?: return@mapNotNull MoveFile(name, name, row = null, known = file?.known ?: Known.NOBODY)
             val chapter = chapters[address.chapter]
             val isOwn = chapter == null || provider.ownNames(chapter).any { it.withoutCbz == name.withoutCbz }
             val final = if (isOwn) name else nameOf(chapter, null).withCbz(name.isCbz)
             MoveFile(name, final, row = null, chapter = address.chapter, known = file.known)
         }
+        chapterFiles.leaving(manga, files, isComing)
         val target = Place(ref(source, title), dir.uri.toString())
         val _ = moves.move(
             from,

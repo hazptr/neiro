@@ -114,7 +114,8 @@ class SeriesFiles(
 
     /**
      * Deletes [manga]'s folder with all in it, and the source's when that is left empty. In one it shares with other series
-     * only the files known to be its own go, also when the other was only looked at. Call holding the folder's lock.
+     * only the files known to be its own go, also when the other was only looked at, and one that may be another's stays
+     * wherever that is now ([FolderFiles.isSurely]). Call holding the folder's lock.
      */
     suspend fun deleteAll(manga: Manga, source: Source) = withContext(NonCancellable) {
         delete(manga, source, chapters = null, isAll = true) {
@@ -125,13 +126,11 @@ class SeriesFiles(
             val own = SeriesKey.of(manga)
             val key = provider.folderKey(manga, source)
             val owners = chapterFiles.seriesOf(setOf(key)).getValue(key)
-            val isShared = (owners + files.series).any { it != own }
-            if (isShared) {
-                names.filter { files.isSurely(it, own, owners) }.mapNotNull(folder::find)
-                    .forEach { val _ = remove(it) }
-            }
+            val taken = names.filter { files.isSurely(it, own, owners) }
+            val isWhole = taken.size == names.size && (owners + files.series).all { it == own }
+            if (!isWhole) taken.mapNotNull(folder::find).forEach { val _ = remove(it) }
             // It says false of one that is gone, too
-            if ((!isShared || dir.listed()?.isEmpty() == true) && (dir.delete() || !dir.exists())) {
+            if ((isWhole || dir.listed()?.isEmpty() == true) && (dir.delete() || !dir.exists())) {
                 emptyList()
             } else {
                 dir.listed()

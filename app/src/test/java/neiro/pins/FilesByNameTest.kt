@@ -8,7 +8,9 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.details.sourceTitle
+import neiro.downloads.FileEntry
 import neiro.downloads.KeptChapterBackup
+import neiro.downloads.Known
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.chapter.model.Chapter
@@ -309,20 +311,66 @@ class FilesByNameTest {
     }
 
     @Test
-    fun `a renamed series keeps its files when another of its old title was only looked at, as it was itself`() =
-        pinned {
-            oneSeries()
-            data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", OLD)
-            series(NEW, OLD_SOURCE, isInLibrary = false)
-            chapter(11, OLD, 1)
-            chapter(21, NEW, 1)
-            // Without the file, so that the look that comes with it has none to look at
-            now.index.awaitIndex()
-            downloaded(OLD_FOLDER, "Chapter 1")
-            renameSeries(OLD, "Lantern Bay")
-            now.index.rebuild()
-            now.downloaded(OLD) shouldBe setOf(11L)
+    fun `a file that may be of either of two outside the library goes with neither once one is renamed`() = pinned {
+        oneSeries()
+        data.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = ?", OLD)
+        series(NEW, OLD_SOURCE, isInLibrary = false)
+        chapter(11, OLD, 1)
+        chapter(12, OLD, 2)
+        chapter(21, NEW, 1)
+        chapter(23, NEW, 3)
+        // Without the files, so that the look that comes with it has none to look at
+        now.index.awaitIndex()
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2", "Chapter 3")
+        renameSeries(OLD, "Lantern Bay")
+        now.index.rebuild()
+        now.downloaded(OLD) shouldBe setOf(12L)
+        now.downloaded(NEW) shouldBe setOf(23L)
+        now.deleteAllFromSeries(OLD)
+        now.deleteFromSeries(NEW, 21)
+        now.refresh(NEW, listOf(now.chapter(23)))
+        now.deleteAllFromSeries(NEW)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+    }
+
+    @Test
+    fun `the files of one that left the library stay when the library's of its title is renamed`() =
+        listOf(false, true).forEach { isLookedAt ->
+            pinned {
+                oneSeries()
+                series(NEW, OLD_SOURCE, isInLibrary = false)
+                chapter(11, OLD, 1)
+                chapter(25, NEW, 5)
+                now.index.awaitIndex()
+                downloaded(OLD_FOLDER, "Chapter 1", "Chapter 5")
+                if (isLookedAt) {
+                    now.index.rebuild()
+                    val _ = now.chapterFiles.lookAtAll()
+                }
+                renameSeries(OLD, "Lantern Bay")
+                now.downloaded(OLD) shouldBe setOf(11L)
+                now.deleteAllFromSeries(OLD)
+                now.downloaded(NEW) shouldBe setOf(25L)
+                storage.names(OLD_FOLDER) shouldBe listOf("Chapter 5")
+            }
         }
+
+    @Test
+    fun `renamed onto the folder of two, it leaves the files of the one that left the library`() = pinned {
+        oneSeries()
+        series(NEW, OLD_SOURCE, title = "Lantern Bay")
+        series(3, OLD_SOURCE, title = "Lantern Bay", isInLibrary = false)
+        chapter(13, OLD, 3)
+        chapter(21, NEW, 1)
+        chapter(33, 3, 3)
+        now.index.awaitIndex()
+        downloaded(OLD_FOLDER, "Chapter 3")
+        downloaded("/Northwind (EN)/Lantern Bay", "Chapter 1", "Chapter 3")
+        renameSeries(OLD, "Lantern Bay")
+        now.deleteFromSeries(OLD, 13)
+        storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf("Chapter 1", "Chapter 3")
+        now.downloaded(3) shouldBe setOf(33L)
+    }
 
     @Test
     fun `a series renamed out of a folder it shares takes only its own files`() = pinned {
@@ -339,6 +387,26 @@ class FilesByNameTest {
         storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf("Chapter 2")
         now.downloaded(OLD) shouldBe setOf(12L)
         now.downloaded(NEW) shouldBe setOf(23L)
+        now.deleteAllFromSeries(NEW)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+    }
+
+    @Test
+    fun `a renamed series takes its own unclear file along, and leaves one that may be another's`() = pinned {
+        oneSeries()
+        series(NEW, OLD_SOURCE)
+        listOf(11L to 1, 12L to 2, 13L to 2).forEach { (id, number) -> chapter(id, OLD, number) }
+        chapter(21, NEW, 1)
+        now.index.awaitIndex()
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2")
+        // As it was written when that didn't say between whom
+        now.provider.neiroIndex.change(OLD_FOLDER.drop(1).lowercase(), listOf(FileEntry("Chapter 1", null, Known.NAME)))
+        renameSeries(OLD, "Lantern Bay")
+        storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf("Chapter 2")
+        now.deleteAllFromSeries(NEW)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
+        now.deleteAllFromSeries(OLD)
+        storage.names("/Northwind (EN)") shouldBe listOf("Ember Peak")
     }
 
     @Test
