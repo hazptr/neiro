@@ -529,6 +529,21 @@ class DeleteDownloadsTest {
     }
 
     @Test
+    fun `what is being downloaded for another series of the source's title stays`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        series(3, OLD_SOURCE)
+        chapter(16, OLD, 6)
+        chapter(36, 3, 6)
+        now.index.awaitIndex()
+        now.queue(16, 36)
+        downloaded(OLD_FOLDER, "Chapter 5", "Chapter 6_tmp")
+        now.deleteFromSeries(OLD, 16)
+        now.queued shouldBe listOf(36L)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 5", "Chapter 6_tmp")
+    }
+
+    @Test
     fun `a delete waits for what is being downloaded to stop`() = pinned {
         prepareQueued()
         val listed = inManage()

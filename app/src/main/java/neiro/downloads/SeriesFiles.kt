@@ -131,7 +131,7 @@ class SeriesFiles(
             null
         } else {
             // Another of the same name may still be downloaded
-            val others = downloader.queueState.value.filter { it.manga.title == manga.title }
+            val others = downloader.queueState.value.filter { it.manga.sourceTitle == manga.sourceTitle }
             stopped.flatMapTo(HashSet(), ::unfinishedNames) - others.flatMapTo(HashSet(), ::unfinishedNames)
         }
         dir.listFiles().orEmpty().filter { file ->
