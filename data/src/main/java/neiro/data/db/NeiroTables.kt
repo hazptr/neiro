@@ -280,8 +280,8 @@ object NeiroTables {
 
     /**
      * How a series tracked by itself, or that can be, stands with each tracker (`neiro.track.ScanStore`). For one it was
-     * linked to: the entry (`remote_id`), whose id that was (`basis`), whether it is new on the user's list, and else how
-     * it stood there before.
+     * linked to: the entry (`remote_id`), whose id that was (`basis`), whether it is new on the user's list, else its status
+     * there before, and how far he had read (`chapter`).
      */
     val ScanTracker = NeiroTable(
         name = "neiro_scan_tracker",
@@ -295,7 +295,7 @@ object NeiroTables {
                 remote_id INTEGER,
                 is_new INTEGER NOT NULL,
                 old_status INTEGER,
-                old_chapter REAL,
+                chapter REAL,
                 at INTEGER NOT NULL,
                 PRIMARY KEY(manga_id, tracker_id)
             ) WITHOUT ROWID

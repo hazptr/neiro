@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
@@ -239,7 +241,9 @@ class ScanSourcesTest {
 
     /** The user scans the library, for as long as it takes. */
     private suspend fun scanned(longest: Duration = 1.minutes): AutoTracking.Outcome {
+        val others = scope.coroutineContext.job.children.toSet()
         scan.start()
+        (scope.coroutineContext.job.children.toSet() - others).joinAll()
         return scan.run(longest, pace = Duration.ZERO)
     }
 

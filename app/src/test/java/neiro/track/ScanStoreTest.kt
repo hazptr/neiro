@@ -39,7 +39,7 @@ class ScanStoreTest {
     )
 
     private fun made(remoteId: Long = 5, tracker: Long = 2, isNew: Boolean = true) =
-        ScanStore.Made(tracker, remoteId, Basis.SOURCE, isNew, 3L.takeUnless { isNew }, 7.5.takeUnless { isNew })
+        ScanStore.Made(tracker, remoteId, Basis.SOURCE, isNew, 3L.takeUnless { isNew }, chapter = 7.5)
 
     private suspend fun tracked(now: Long = NOW) = store.results(now).tracked.map { it.series.id }
 
@@ -158,6 +158,38 @@ class ScanStoreTest {
         base.exec("DELETE FROM manga_track")
         store.results(NOW).notTracked.single().reason shouldBe NotTracked.REMOVED
         store.standing().shouldBeEmpty()
+    }
+
+    @Test
+    fun `another look begins where it failed, and only at what it didn't get tracked`() = runBlocking<Unit> {
+        has(1L..3L)
+        store.begin((1L..3L).map { it to IDS }, goesOn = false)
+        store.settle(1, ScanResult.NOT_TRACKED, NotTracked.SOURCE_UNREACHED)
+        store.settle(2, ScanResult.NOT_TRACKED, NotTracked.REFUSED, trackerId = 2, words = "No")
+        store.settle(3, ScanResult.TRACKED)
+        (1L..3L).forEach { store.reopen(it) }
+        store.open(SOURCE) shouldContainExactly listOf(1)
+        store.open(IDS) shouldContainExactly listOf(2)
+        store.results(NOW).notTracked.shouldBeEmpty()
+    }
+
+    @Test
+    fun `what a scan left to the user is his to track, on the trackers it named`() = runBlocking<Unit> {
+        has(1L..3L)
+        store.begin(listOf(1L to IDS, 2L to IDS), goesOn = false)
+        store.isLeftToUser(1, 1) shouldBe false
+        store.found(1, mapOf(1L to READY), NOW)
+        store.settle(1, ScanResult.TRACKED)
+        store.settle(2, ScanResult.CHECK)
+        store.isLeftToUser(1, 1) shouldBe true
+        store.isLeftToUser(1, 2) shouldBe false
+        store.isLeftToUser(2, 2) shouldBe true
+        store.isLeftToUser(3, 2) shouldBe false
+        // Not what he said it is
+        store.noneOf(1)
+        store.noneOf(2)
+        store.results(NOW).notTracked.map { it.series.id to it.reason } shouldContainExactly
+            listOf(2L to NotTracked.NO_MATCH)
     }
 
     @Test

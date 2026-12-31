@@ -212,6 +212,47 @@ class ScanStore(private val db: NeiroDb) {
         reason.name,
     )
 
+    /** The scan has another look at [mangaId], which it didn't get tracked. */
+    suspend fun reopen(mangaId: Long) = change(
+        """
+        UPDATE $SERIES SET step = CASE reason WHEN ? THEN ? ELSE ? END, result = NULL, reason = NULL, tracker_id = NULL,
+            words = NULL, source_failed_at = NULL
+        WHERE manga_id = ? AND result = ?
+        """,
+        NotTracked.SOURCE_UNREACHED.name,
+        ScanStep.SOURCE.ordinal,
+        ScanStep.IDS.ordinal,
+        mangaId,
+        ScanResult.NOT_TRACKED.name,
+    )
+
+    /** The user said that [mangaId] is nothing that was found for it. */
+    suspend fun noneOf(mangaId: Long) = change(
+        """
+        UPDATE $SERIES SET result = ?, reason = ?, tracker_id = NULL, words = NULL WHERE manga_id = ? AND result IN (?, ?)
+        """,
+        ScanResult.NOT_TRACKED.name,
+        NotTracked.NO_MATCH.name,
+        mangaId,
+        ScanResult.CHECK.name,
+        ScanResult.NOT_TRACKED.name,
+    )
+
+    /** Whether the last scan left it to the user to have [mangaId] tracked on [trackerId]. */
+    suspend fun isLeftToUser(mangaId: Long, trackerId: Long): Boolean = db.queryOne(
+        """
+        SELECT 1 FROM $SERIES WHERE manga_id = ? AND result IN (?, ?, ?)
+        UNION ALL SELECT 1 FROM $TRACKER WHERE manga_id = ? AND tracker_id = ? AND state = ? LIMIT 1
+        """,
+        mangaId,
+        ScanResult.READY.name,
+        ScanResult.CHECK.name,
+        ScanResult.NOT_TRACKED.name,
+        mangaId,
+        trackerId,
+        OnTracker.READY.name,
+    ) { } != null
+
     /** The user stopped the scan: what is done stays. */
     suspend fun dropOpen() = change("DELETE FROM $SERIES WHERE step IS NOT NULL")
 
@@ -235,25 +276,26 @@ class ScanStore(private val db: NeiroDb) {
 
     /**
      * An entry a series was linked to by itself, as [remoteId] on the tracker. One that wasn't new on the user's list
-     * stood there with [oldStatus], in the tracker's numbers, and [oldChapter].
+     * stood there with [oldStatus], in the tracker's numbers. He had read up to [chapter] by that list, or for a new entry
+     * here.
      */
     data class Made(
         val trackerId: Long,
         val remoteId: Long,
         val basis: Basis,
         val isNew: Boolean,
-        val oldStatus: Long? = null,
-        val oldChapter: Double? = null,
+        val oldStatus: Long?,
+        val chapter: Double,
     )
 
     suspend fun add(mangaId: Long, made: Made, now: Long) = db.transaction {
         db.execute(
             """
-            INSERT INTO $TRACKER(manga_id, tracker_id, state, basis, remote_id, is_new, old_status, old_chapter, at)
+            INSERT INTO $TRACKER(manga_id, tracker_id, state, basis, remote_id, is_new, old_status, chapter, at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(manga_id, tracker_id) DO UPDATE SET state = excluded.state, basis = excluded.basis,
                 remote_id = excluded.remote_id, is_new = excluded.is_new, old_status = excluded.old_status,
-                old_chapter = excluded.old_chapter, at = excluded.at
+                chapter = excluded.chapter, at = excluded.at
             """,
             mangaId,
             made.trackerId,
@@ -262,7 +304,7 @@ class ScanStore(private val db: NeiroDb) {
             made.remoteId,
             made.isNew,
             made.oldStatus,
-            made.oldChapter,
+            made.chapter,
             now,
         )
         db.execute(
@@ -281,7 +323,7 @@ class ScanStore(private val db: NeiroDb) {
     /** What [mangaId] was linked to by itself, and can be undone. */
     suspend fun made(mangaId: Long): List<Made> = db.query(
         """
-        SELECT tracker_id, remote_id, basis, is_new, old_status, old_chapter FROM $TRACKER
+        SELECT tracker_id, remote_id, basis, is_new, old_status, chapter FROM $TRACKER
         WHERE manga_id = ? AND state = ?
         """,
         mangaId,
@@ -293,7 +335,7 @@ class ScanStore(private val db: NeiroDb) {
             basis = Basis.valueOf(getString(2)!!),
             isNew = getLong(3) == 1L,
             oldStatus = getLong(4),
-            oldChapter = getDouble(5),
+            chapter = getDouble(5)!!,
         )
     }
 

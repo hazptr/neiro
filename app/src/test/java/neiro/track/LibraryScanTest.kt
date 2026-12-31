@@ -511,11 +511,8 @@ class LibraryScanTest {
         yes(2, 1, mangaBaka = false)
         world.scanAll()
         world.linked() shouldBe mapOf(2L to 11L, 1L to 12L)
-        // Read on since
-        world.onList(1, 12) {
-            status = 1
-            last_chapter_read = 41.0
-        }
+        // Taken up again, but not read on since
+        world.onList(1, 12) { status = 1 }
         world.scan.undo(1).shouldBeEmpty()
         world.linked().shouldBeEmpty()
         world.listed[2] shouldBe emptySet<Long>()
@@ -528,6 +525,74 @@ class LibraryScanTest {
         auto.onRead(1)
         world.work()
         world.linked().shouldBeEmpty()
+    }
+
+    @Test
+    fun `undo leaves a list alone where he has read on since`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.has(world.manga(1, AniList to "11", MyAnimeList to "12"))
+        world.readTo[1] = 40.0
+        world.onList(1, 12) {
+            status = 2
+            last_chapter_read = 38.0
+        }
+        yes(2, 1, mangaBaka = false)
+        world.scanAll()
+        world.scans.made(1).associate { it.trackerId to it.chapter } shouldBe mapOf(2L to 40.0, 1L to 38.0)
+        world.onList(1, 12) {
+            status = 1
+            last_chapter_read = 41.0
+        }
+        // Not on the other list yet
+        world.readTo[1] = 41.0
+        world.scan.undo(1) shouldContainExactlyInAnyOrder listOf(1L, 2L)
+        world.linked().shouldBeEmpty()
+        world.listed[2] shouldBe setOf(11L)
+        world.lists[1]!!.getValue(12).run { status to last_chapter_read } shouldBe (1L to 41.0)
+        reasons() shouldBe mapOf(1L to NotTracked.REMOVED)
+    }
+
+    @Test
+    fun `an old entry isn't read on by what was read here before`() = runBlocking<Unit> {
+        world.has(world.manga(1, AniList to "11"))
+        world.readTo[1] = 50.0
+        world.onList(2, 11) { last_chapter_read = 38.0 }
+        yes(2)
+        world.scanAll()
+        world.scan.undo(1).shouldBeEmpty()
+        world.lists[2]!!.getValue(11).last_chapter_read shouldBe 38.0
+    }
+
+    @Test
+    fun `a series that gave no answer is looked at once more, and only that one`() = runBlocking<Unit> {
+        world.has(world.manga(1), world.manga(2))
+        world.bySource = { throw IOException() }
+        yes(2, mangaBaka = false)
+        world.scanAll()
+        reasons().values.toSet() shouldBe setOf(NotTracked.SOURCE_UNREACHED)
+        world.bySource = { mapOf(AniList to "1$it") }
+        world.sourcesAsked.clear()
+        world.scan.retry(1)
+        world.isScanWaiting.shouldBeTrue()
+        state() shouldBe ScanState.Running(1, 2)
+        world.scanned() shouldBe AutoTracking.Outcome.DONE
+        world.sourcesAsked shouldContainExactly listOf(1L)
+        world.linked(1) shouldBe mapOf(2L to 11L)
+        reasons().keys shouldBe setOf(2L)
+    }
+
+    @Test
+    fun `what he tracks of what a scan left to him can be undone like the rest`() = runBlocking<Unit> {
+        library()
+        yes(2, mangaBaka = false)
+        world.scanAll()
+        world.said.setMangaBaka(true)
+        auto.track(4, listOf(AutoTracking.Pick(2, "14", isMatched = true)))
+        world.work()
+        results().tracked.map { it.series.id }.toSet() shouldBe setOf(1L, 4L)
+        world.scan.undo(4).shouldBeEmpty()
+        reasons()[4] shouldBe NotTracked.REMOVED
+        world.listed[2] shouldBe setOf(11L)
     }
 
     @Test

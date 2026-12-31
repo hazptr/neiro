@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -194,8 +195,13 @@ class LibraryScan(
         )
     }
 
-    /** Takes back what was tracked by itself of the series [mangaId], as [AutoTracking.undoTracked]. */
-    suspend fun undo(mangaId: Long): List<Long> = auto.undoTracked(mangaId)
+    /** Takes back what was tracked of the series [mangaId], as [AutoTracking.undoTracked], also when nobody waits for it. */
+    suspend fun undo(mangaId: Long): List<Long> = appScope.async { auto.undoTracked(mangaId) }.await()
+
+    /** The user said that the series [mangaId] is nothing that was found for it. */
+    fun noneOf(mangaId: Long) {
+        appScope.launch { store.noneOf(mangaId) }
+    }
 
     // Starting and stopping it
 
@@ -244,6 +250,17 @@ class LibraryScan(
                 else -> return@mapNotNull null
             }
             one.manga.id to step
+        }
+    }
+
+    /** Looks once more at the series [mangaId], as somebody gave no answer. */
+    fun retry(mangaId: Long) {
+        appScope.launch {
+            beginning.withLock {
+                store.reopen(mangaId)
+                change { it.copy(vain = 0, waitsFor = null) }
+                ScanWorker.start(context)
+            }
         }
     }
 

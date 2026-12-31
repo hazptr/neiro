@@ -70,6 +70,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val links = MutableStateFlow<List<Track>>(emptyList())
     val unread = HashSet<Long>()
     val lastRead = HashMap<Long, Instant>()
+
+    /** How far the user has read a series, by its id. */
+    val readTo = HashMap<Long, Double>()
     val incognito = MutableStateFlow(false)
     var isOnline = true
 
@@ -192,7 +195,8 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     }
     private val getChapters = mockk<GetChaptersByMangaId> {
         coEvery { await(any(), any()) } answers {
-            listOf(Chapter.create().copy(read = firstArg<Long>() !in unread))
+            val id = firstArg<Long>()
+            listOf(Chapter.create().copy(read = id !in unread, number = "${readTo[id] ?: 0.0}"))
         }
     }
     private val getLibrary = mockk<GetLibraryManga> {
