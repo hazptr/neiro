@@ -396,10 +396,10 @@ class DownloadCache(
         notifyChanges()
     }
 
-    fun invalidateCache() {
+    fun invalidateCache(deleteDiskCache: Boolean = true) {
         lastRenew = null
         renewalJob?.cancel()
-        renewCache(deleteDiskCache = true)
+        renewCache(deleteDiskCache)
     }
 
     /**

@@ -279,7 +279,8 @@ class ChapterFiles(
         if (isLookedAt.get()) return
         cache.awaitIndex()
         looking.withLock { }
-        if (!isLookedAt.get()) cache.invalidateCache()
+        // The one on disk is still good for a start before this one is through
+        if (!isLookedAt.get()) cache.invalidateCache(deleteDiskCache = false)
     }
 
     /**
