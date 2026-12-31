@@ -1140,6 +1140,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `AutoTracking.undoTracked` gives an entry the status and chapter it had, or takes a new one off the list again. Where he
     has read on since, on the list or for a new entry here, only the link goes. What he tracks of a series the last scan left
     to him (`ScanStore.isLeftToUser`) can be undone too.
+  - What was found by title waits in Check. `TrackPageModel.answer` has the ticked ones tracked as an entry he picked
+    (`Pick.isKept`, so it can be undone and is seen on the page until it is linked) and settles the others as none of these.
+    `CheckRows` only shows as many as fit, and `CheckSight` says which of those the button takes: those he had a second to
+    look at. What couldn't be linked is under Not tracked; with a new login it goes on by itself (`AutoTracking.renewed`).
   - The page (`TrackPageRoute`, from the line, the settings and Scan): `TrackPageModel` puts scan, results and what is being
     done together, `TrackLists` makes each `TrackTab`'s rows of it, both off the main thread, and `TrackPage` and `TrackRow`
     draw them. A finger on the list, or being further down, keeps new rows out of Tracked; under Not tracked they come in at

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -42,6 +43,15 @@ internal class TrackPageModel(
     /** The series he had tracked by their ids from here, with the names of those trackers. */
     private val tried = MutableStateFlow(emptyMap<Long, String>())
 
+    /** What he settled in Check until the scan has it so, by whether it is to be tracked. */
+    private val answered = MutableStateFlow(emptyMap<Long, Boolean>())
+    private var answering: Job? = null
+
+    private val mutableUnticked = MutableStateFlow(emptySet<Long>())
+
+    /** The series in Check that aren't what was found for them. */
+    val unticked: StateFlow<Set<Long>> = mutableUnticked.asStateFlow()
+
     /** The rows of each list as they were shown last. */
     private var shown = emptyMap<TrackTab, List<TrackItem.Row>>()
 
@@ -59,9 +69,9 @@ internal class TrackPageModel(
         scan.state,
         scan.results,
         tracking,
-        undoing,
+        combine(undoing, answered) { undoing, answered -> undoing to answered },
         isHeld,
-    ) { scan, results, (atWork, isWorking, tried), undoing, isHeld ->
+    ) { scan, results, (atWork, isWorking, tried), (undoing, answered), isHeld ->
         TrackNow(
             scan = scan,
             results = results,
@@ -70,6 +80,7 @@ internal class TrackPageModel(
             atWork = atWork,
             isWorking = isWorking,
             tried = tried,
+            answered = answered,
             sources = sourcesOf(results),
             isHeld = isHeld,
         )
@@ -79,9 +90,16 @@ internal class TrackPageModel(
     private fun stateOf(now: TrackNow): TrackPageState {
         val lists = TrackLists(app.finder.own().values.map { it.id }, zone, app.finder::nameOf)
         val tracked = lists.tracked(now, shown[TrackTab.TRACKED].orEmpty())
+        val check = lists.check(now, shown[TrackTab.CHECK].orEmpty())
         val notTracked = lists.notTracked(now, shown[TrackTab.NOT_TRACKED].orEmpty())
-        val all = listOf(tracked, notTracked)
+        val all = listOf(tracked, check, notTracked)
+        // One that another scan still has to find again comes back to its place
         shown = all.associate { it.tab to it.items.filterIsInstance<TrackItem.Row>() }
+            .mapValues { (tab, rows) ->
+                if (tab == TrackTab.CHECK) (shown[tab].orEmpty() + rows).distinctBy { it.series.id } else rows
+            }
+        val toCheck = now.results.toCheck.mapTo(HashSet()) { it.series.id }
+        answered.update { all -> all.filterKeys { it in toCheck || it in undoing.value } }
         // There from the start where the scan fills it
         val fills = now.scan is ScanState.Running && app.said.trackedOn().isNotEmpty()
         return TrackPageState(
@@ -117,12 +135,47 @@ internal class TrackPageModel(
         tried.update { it - mangaId }
         val _ = viewModelScope.launch(dispatcher) {
             try {
+                answering?.join()
+                answered.update { it + (mangaId to false) }
                 val names = scan.undo(mangaId).map(app.finder::nameOf)
                 if (names.isNotEmpty()) left.send(names)
             } finally {
                 undoing.update { it - mangaId }
             }
         }
+    }
+
+    fun tick(mangaId: Long, isTicked: Boolean) = mutableUnticked.update { if (isTicked) it - mangaId else it + mangaId }
+
+    /** The user saw those of Check with [mangaIds]: the ticked ones are tracked, the others are none of what was found. */
+    fun answer(mangaIds: Collection<Long>) {
+        val open = state.value?.lists?.find { it.tab == TrackTab.CHECK }?.items.orEmpty()
+            .filterIsInstance<TrackItem.Row>().filter { it.series.id in mangaIds && it.series.id !in answered.value }
+        if (open.isEmpty()) return
+        val none = unticked.value
+        val answers = open.associate { it.series.id to (it.series.id !in none) }
+        answered.update { it + answers }
+        mutableUnticked.update { it - answers.keys }
+        // Also when he leaves the page
+        answering = app.appScope.launch(dispatcher) {
+            open.forEach { row ->
+                val manga = app.getManga.await(row.series.id) ?: return@forEach
+                if (answers.getValue(manga.id)) track(manga, row.match!!) else app.noneOfThese(manga)
+            }
+        }
+    }
+
+    private suspend fun track(manga: Manga, match: Match) {
+        // Where he said no he is left alone, and what he did on its own page since holds
+        val only = app.finder.wanted(manga).values.map { it.id } - app.auto.pickedOn(manga.id)
+        val isTracked = !app.finder.isTracked(manga) && app.track(
+            manga = manga,
+            match = match,
+            isPrivate = app.finder.isPrivate(manga),
+            only = only,
+            isKept = true,
+        )
+        if (!isTracked) answered.update { it - manga.id }
     }
 
     private val mutablePicked = MutableStateFlow(emptySet<Long>())
@@ -177,7 +230,13 @@ internal class TrackPageModel(
         act(open.manga.id)
     }
 
-    fun retry(mangaId: Long) = scan.retry(mangaId)
+    /** Tries once more what was to be tracked from Check, or else has the scan look at the series again. */
+    fun retry(mangaId: Long) {
+        val _ = viewModelScope.launch(dispatcher) {
+            val isPicked = scan.results.first().picked.any { it.series.id == mangaId }
+            if (isPicked) app.auto.retryPicks(mangaId) else scan.retry(mangaId)
+        }
+    }
 
     fun start() = scan.start()
 

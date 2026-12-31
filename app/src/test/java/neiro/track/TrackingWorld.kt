@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -450,7 +451,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     /** Scans the library, from start to end. */
     suspend fun scanAll(): AutoTracking.Outcome {
+        val others = appScope.coroutineContext.job.children.toSet()
         scan.start()
+        (appScope.coroutineContext.job.children.toSet() - others).forEach { it.join() }
         return scanned()
     }
 

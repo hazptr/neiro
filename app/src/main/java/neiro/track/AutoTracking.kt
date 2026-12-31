@@ -150,7 +150,10 @@ class AutoTracking(
             listOf(trackPreferences.trackPassword(it).changes(), trackPreferences.trackToken(it).changes())
         }
         combine(logins) { lost.filter { (id, login) -> finder.loggedIn(id) != null && loginOf(id) != login }.keys }
-    }.filter { it.isNotEmpty() }.onEach(::waitsNoMore)
+    }.filter { it.isNotEmpty() }.onEach { trackers ->
+        waitsNoMore(trackers)
+        picked.get().keys.forEach { id -> retryPicks(id) { it.isKept && it.needsLogin && it.trackerId in trackers } }
+    }
 
     /** Tells the login of the tracker with [id] from another, 0 without one. */
     private fun loginOf(id: Long): Int {
@@ -273,6 +276,9 @@ class AutoTracking(
     /** What was picked for the series [mangaId], until it is linked. */
     fun picks(mangaId: Long): Flow<List<Pick>> = picked.changes().map { it[mangaId].orEmpty() }.distinctUntilChanged()
 
+    /** All that was picked, by series id, until it is linked. */
+    internal val allPicks: Flow<Map<Long, List<Pick>>> get() = picked.changes()
+
     /** The trackers the user picked an entry on for the series [mangaId], until it is linked there. */
     internal fun pickedOn(mangaId: Long): Set<Long> =
         picked.get()[mangaId].orEmpty().filterNot { it.hasFailed }.mapTo(HashSet()) { it.trackerId }
@@ -329,6 +335,13 @@ class AutoTracking(
         val expected = namedOf(manga, finder.missing(manga, isByHand = true))
         val line = InLine(expected, isByHand = true, isInLibrary = manga.favorite, isPrivate = isPrivate)
         lineUp(mapOf(manga.id to line))
+    }
+
+    /** Tries once more what couldn't be linked of what was picked for the series [mangaId], or [those] of it. */
+    internal fun retryPicks(mangaId: Long, those: (Pick) -> Boolean = { true }) {
+        if (picked.get()[mangaId].orEmpty().none { it.hasFailed && those(it) }) return
+        change(mangaId) { all -> all.map { if (it.hasFailed && those(it)) it.anew() else it } }
+        AutoTrackingWorker.start(context)
     }
 
     /** The user was told what of the series [mangaId] didn't get linked. */
@@ -664,6 +677,9 @@ class AutoTracking(
             Link.None -> pick.copy(hasFailed = true)
             is Link.Refused -> pick.refusedFor(link.why)
         }
+        if (pick.isKept && failed?.needsLogin == true) {
+            changeLost { mapOf(pick.trackerId to (loggedOut[pick.trackerId] ?: 0)) + it }
+        }
         change(mangaId) { all -> all.mapNotNull { if (it == pick) failed else it } }
         return true
     }
@@ -707,7 +723,7 @@ class AutoTracking(
         withContext(NonCancellable) {
             // One on the list stays as it is there
             if (isListed != true) entry.private = pick.isPrivate
-            val isKept = !isByHand || store.isLeftToUser(mangaId, tracker.id)
+            val isKept = !isByHand || pick.isKept || store.isLeftToUser(mangaId, tracker.id)
             val place = if (isKept) placeOf(mangaId) else 0.0
             val isNew = listEntry.link(tracker, entry, mangaId, pick.isChange, isListed) ?: return@withContext
             if (pick.isMatched) getManga.await(mangaId)?.let { matched.add(it, tracker.id, entry.remote_id) }
@@ -905,8 +921,9 @@ class AutoTracking(
     /**
      * The entry with [id] on a tracker, which is put on the user's list [isPrivate] when it is new there. [isChange]: the
      * series is on others. [isMatched]: MangaBaka gave the id. [isInLibrary]: it was picked for one in the library, and
-     * is dropped if that leaves it. One that [hasFailed] may have been refused: [said] is what the tracker said to it, and
-     * [needsLogin] that it wants the user to log in.
+     * is dropped if that leaves it. [isKept]: a scan left it to him, whatever became of that one since. One that
+     * [hasFailed] may have been refused: [said] is what the tracker said to it, and [needsLogin] that it wants the user to
+     * log in.
      */
     @Serializable
     data class Pick(
@@ -919,7 +936,10 @@ class AutoTracking(
         val isInLibrary: Boolean = false,
         val said: String? = null,
         val needsLogin: Boolean = false,
+        val isKept: Boolean = false,
     ) {
+        internal fun anew() = copy(hasFailed = false, said = null, needsLogin = false)
+
         internal fun refusedFor(why: Refusal) =
             copy(hasFailed = true, said = (why as? Refusal.No)?.words, needsLogin = why == Refusal.LoggedOut)
     }

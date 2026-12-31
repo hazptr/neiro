@@ -136,16 +136,16 @@ class TrackPageTest {
         world.refusing[2] = { Refused("Too many chapters") }
         yes(2, mangaBaka = true)
         world.scanAll()
-        val page = model().until("known") { it.missed().size == 5 }
+        val page = model().until("known") { it.missed().size == 4 }
         page.missed() shouldBe mapOf(
             3L to (Say.Ready to Act.TRACK),
-            4L to (Say.OneMatch to Act.CHOOSE),
             1L to (why(NotTracked.SEVERAL_MATCHES) to Act.CHOOSE),
             2L to (why(NotTracked.REFUSED, "AniList", "Too many chapters") to Act.RETRY),
             5L to (why(NotTracked.NO_MATCH) to Act.SEARCH),
         )
-        page.rows(TrackTab.NOT_TRACKED).take(2).map { it.series.id } shouldContainExactly listOf(3L, 4L)
-        page.lists.map { it.tab } shouldContainExactly listOf(TrackTab.NOT_TRACKED)
+        page.rows(TrackTab.NOT_TRACKED).first().series.id shouldBe 3L
+        page.rows(TrackTab.CHECK).map { it.series.id to it.match?.title } shouldContainExactly listOf(4L to "Minato")
+        page.lists.map { it.tab } shouldContainExactly listOf(TrackTab.CHECK, TrackTab.NOT_TRACKED)
         page.isWithoutMangaBaka.shouldBeFalse()
     }
 
@@ -208,7 +208,7 @@ class TrackPageTest {
         val model = model()
         model.until("known") { it.tracked() == listOf(1L) }
         model.undo(1)
-        val page = model.until("undone") { it.missed().isNotEmpty() }
+        val page = model.until("undone") { it.missed().isNotEmpty() && it.tracked().isEmpty() }
         page.lists.map { it.tab } shouldContainExactly listOf(TrackTab.NOT_TRACKED)
         page.missed() shouldBe mapOf(1L to (why(NotTracked.REMOVED) to Act.TRACK))
         world.listed[2] shouldBe emptySet<Long>()

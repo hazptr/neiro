@@ -56,6 +56,8 @@ data class ScanResults(
     val ready: List<Ready>,
     val toCheck: List<ToCheck>,
     val notTracked: List<Missed>,
+    /** What he had tracked of what was left [toCheck] and isn't on each tracker yet, in the order he did. */
+    val picked: List<Picked> = emptyList(),
 ) {
     /** [trackers] by their ids. [isTracking]: it is being put on those not [OnTracker.TRACKED] yet. */
     @Immutable
@@ -71,6 +73,9 @@ data class ScanResults(
 
     @Immutable
     data class ToCheck(val series: ScannedSeries, val match: Match)
+
+    @Immutable
+    data class Picked(val series: ScannedSeries, val picks: List<AutoTracking.Pick>)
 
     /** [trackerId]: the one the [reason] is about; [words] are its own. */
     @Immutable

@@ -114,7 +114,6 @@ class TrackPageFlow : Flow() {
         assertEquals(setOf(102L, 202L), sites.sent.filter { it.isGone }.map { it.id }.toSet())
         tap("Not tracked")
         see("Tale 2, Tracking removed")
-        see("Emma, 1 match")
 
         act("Harbour, Several matches", "Choose")
         see("None of these")
@@ -140,6 +139,63 @@ class TrackPageFlow : Flow() {
         tap("Not tracked")
         see("Tale 2, Tracking removed")
         assertEquals("$this", 8, sites.sent.count { it.isNew })
+    })
+}
+
+/**
+ * What MangaBaka has by title is on no list until its button is tapped: one is taken out and the rest tracked, one of
+ * which is taken back. Later neither is looked at again.
+ */
+class CheckFlow : Flow() {
+    override val comics = listOf(
+        Comic("Emma", 101, 201),
+        Comic("Carmilla", 102, 202),
+        Comic("Harbour", 103, 203),
+    )
+
+    override fun fill(home: Home) {
+        home.isSetUp()
+        home.isLoggedIn(tracksLibrary = true, asksMangaBaka = true)
+        home.library(comics)
+    }
+
+    override val parts = listOf<Phone.() -> Unit>({
+        openTracking()
+        tap("Scan library")
+        until("the end", within = 5.minutes) { says("3 to check") }
+        tap("Check")
+        see("MangaBaka")
+        see("Emma, MangaBaka: Emma, Manga")
+        see("Track 3")
+        clock.pass(5.seconds)
+        assertTrue("$this", sites.sent.isEmpty())
+
+        tapEnd("Carmilla")
+        see("Track 2")
+        tap("Track 2")
+        seeNo("Track 2")
+        // The next lists open in its place
+        see("Emma, MyAnimeList, AniList")
+        see("Harbour, MyAnimeList, AniList")
+        assertEquals(setOf(101L, 201L, 103L, 203L), sites.sent.filter { it.isNew }.map { it.id }.toSet())
+        clock.pass(1.seconds)
+        tapEnd("Harbour")
+        seeNo("Harbour")
+        until("off both lists") { sites.sent.count { it.isGone } == 2 }
+        tap("Not tracked")
+        see("Carmilla, No match")
+        see("Harbour, Tracking removed")
+    }, {
+        openTracking()
+        see("Nothing new")
+        tap("Scan")
+        see("Not tracked")
+        clock.pass(1.minutes)
+        assertTrue("$this", !says("Cancel") && !says("Check"))
+        tap("Not tracked")
+        see("Carmilla, No match")
+        see("Harbour, Tracking removed")
+        assertEquals("$this", 4, sites.sent.count { it.isNew })
     })
 }
 

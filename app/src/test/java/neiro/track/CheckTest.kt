@@ -1,0 +1,345 @@
+package neiro.track
+
+import androidx.lifecycle.viewModelScope
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import neiro.network.Refused
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.MangaTracker.AniList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.time.TestTimeSource
+
+/** What was found by title, until the user said whether it is the series. */
+@Timeout(60)
+class CheckTest {
+
+    private val world = TrackingWorld(Dispatchers.Unconfined)
+    private val models = ArrayList<TrackPageModel>()
+
+    @BeforeEach
+    fun setUp() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.bySource = { emptyMap() }
+        // Series 1 is 11 on AniList and 21 on MyAnimeList
+        world.byName = { name ->
+            val at = NAMES.indexOf(name) + 1
+            listOf(world.entry(aniList = 10 + at, mal = 20 + at, id = at + 0L, called = name))
+        }
+        world.said.setMangaBaka(true)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        runBlocking { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        world.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun model() =
+        TrackPageModel(world.scan, world.app, TimeZone.UTC, { "Source $it" }, Dispatchers.Unconfined).also {
+            models +=
+                it
+        }
+
+    private fun TrackPageState.rows(tab: TrackTab) =
+        lists.find { it.tab == tab }?.items.orEmpty().filterIsInstance<TrackItem.Row>()
+
+    private fun TrackPageState.tracked() = rows(TrackTab.TRACKED).associate { it.series.id to it.say }
+
+    private fun TrackPageState.toCheck() = rows(TrackTab.CHECK).map { it.series.id }
+
+    private fun TrackPageState.missed() = rows(TrackTab.NOT_TRACKED).associate { it.series.id to (it.say to it.act) }
+
+    private suspend fun TrackPageModel.until(what: String, isSo: (TrackPageState) -> Boolean): TrackPageState = try {
+        withTimeout(10.seconds) { state.filterNotNull().first(isSo) }
+    } catch (e: TimeoutCancellationException) {
+        val now = state.value
+        throw AssertionError("Never $what: ${now?.scan} ${now?.lists?.map { it.tab to it.items }}", e)
+    }
+
+    /** The page after a scan that found the first [count] series by title. */
+    private suspend fun found(count: Int, vararg ticked: Long): TrackPageModel {
+        if (ticked.isNotEmpty()) world.said.setLibrary(ticked.toList(), true)
+        world.has(*(1..count).map { world.manga(it + 0L, called = NAMES[it - 1]) }.toTypedArray())
+        world.scanAll()
+        return model().also { it.until("found") { page -> page.toCheck().size == count } }
+    }
+
+    @Test
+    fun `nothing is tracked by its title until he says so, ticked trackers or not`() = runBlocking<Unit> {
+        val model = found(3, 1, 2)
+        world.work()
+        world.tries.shouldBeEmpty()
+
+        model.tick(2, false)
+        model.answer(setOf(1, 2))
+        // At once, before anything is asked
+        val page = model.until("answered") { it.toCheck() == listOf(3L) && it.missed().isNotEmpty() }
+        page.tracked() shouldBe mapOf(1L to Say.Queued)
+        page.rows(TrackTab.TRACKED).single().on shouldBe mapOf(1L to OnTracker.READY, 2L to OnTracker.READY)
+        page.missed() shouldBe mapOf(2L to (Say.Why(NotTracked.NO_MATCH) to Act.SEARCH))
+        model.unticked.value.shouldBeEmpty()
+
+        world.work()
+        model.until("tracked") { it.tracked() == mapOf(1L to null) }.toCheck() shouldContainExactly listOf(3L)
+        world.listed shouldBe mapOf(2L to setOf(11L), 1L to setOf(21L))
+
+        // What isn't it is never brought up again
+        world.scanAll()
+        model.until("scanned again") { it.scan is ScanState.Over && it.toCheck() == listOf(3L) }.missed().keys shouldBe
+            setOf(2L)
+    }
+
+    @Test
+    fun `a second tap on what he settled does nothing`() = runBlocking<Unit> {
+        val model = found(2)
+        repeat(2) { model.answer(setOf(1)) }
+        world.work()
+        model.until("tracked") { it.tracked() == mapOf(1L to null) }.toCheck() shouldContainExactly listOf(2L)
+        world.tries.size shouldBe 2
+    }
+
+    @Test
+    fun `it goes where he didn't leave it out, and privately where he wants that`() = runBlocking<Unit> {
+        val model = found(2)
+        val (first, second) = listOf(1L, 2L).map { world.series.value.getValue(it) }
+        world.finder.leaveOut(first, setOf(1))
+        world.finder.keepPrivate(second)
+        model.answer(setOf(1, 2))
+        world.work()
+        model.until("tracked") { it.tracked().size == 2 }
+        world.links.value.map { Triple(it.mangaId, it.trackerId, it.private) } shouldContainExactly
+            listOf(Triple(1L, 2L, false), Triple(2L, 2L, true))
+    }
+
+    @Test
+    fun `new ones come in after those he looks at`() = runBlocking<Unit> {
+        val model = found(3)
+        model.answer(setOf(1))
+        model.until("answered") { it.toCheck() == listOf(2L, 3L) }
+        world.lastRead[4] = Instant.fromEpochMilliseconds(9)
+        world.has(world.manga(4, called = NAMES[3]))
+        world.scanAll()
+        model.until("found another") { it.toCheck() == listOf(2L, 3L, 4L) }
+    }
+
+    // Undo
+
+    @Test
+    fun `it can be taken back before and after it is tracked`() = runBlocking<Unit> {
+        val model = found(2)
+        model.answer(setOf(1, 2))
+        model.undo(1)
+        model.until("one taken back") { it.tracked().keys == setOf(2L) && it.missed().keys == setOf(1L) }
+        world.work()
+        model.until("one tracked") { it.tracked() == mapOf(2L to null) }
+        world.listed shouldBe mapOf(2L to setOf(12L), 1L to setOf(22L))
+        model.undo(2)
+        val page = model.until("both taken back") { it.missed().size == 2 }
+        page.missed().values.toSet() shouldBe setOf(Say.Why(NotTracked.REMOVED) to Act.TRACK)
+        page.toCheck().shouldBeEmpty()
+        world.listed.values.flatten().shouldBeEmpty()
+    }
+
+    @Test
+    fun `a scan that begins before it is tracked leaves it alone, and it can still be undone`() = runBlocking<Unit> {
+        val model = found(1)
+        model.answer(setOf(1))
+        world.scanAll()
+        model.until("still on its way") { it.scan is ScanState.Over && it.tracked() == mapOf(1L to Say.Queued) }
+        world.work()
+        model.until("tracked") { it.tracked() == mapOf(1L to null) }
+        model.undo(1)
+        model.until("undone") { it.missed().keys == setOf(1L) }
+        world.links.value.shouldBeEmpty()
+    }
+
+    // What went wrong
+
+    @Test
+    fun `what a tracker turns down is said in its words, and tried again from there`() = runBlocking<Unit> {
+        val model = found(1)
+        world.refusing[2] = { Refused("Too many chapters") }
+        model.answer(setOf(1))
+        world.work()
+        val page = model.until("refused") { it.missed().isNotEmpty() }
+        page.missed() shouldBe mapOf(1L to (Say.Why(NotTracked.REFUSED, "AniList", "Too many chapters") to Act.RETRY))
+        // It is on the other
+        page.tracked().keys shouldBe setOf(1L)
+        page.rows(TrackTab.TRACKED).single().on shouldBe mapOf(1L to OnTracker.TRACKED, 2L to OnTracker.REFUSED)
+        page.scan shouldBe ScanState.Over(0, 0, 0)
+
+        world.refusing.clear()
+        model.retry(1)
+        model.until("in line") { it.missed().isEmpty() && it.tracked() == mapOf(1L to Say.Queued) }
+        world.work()
+        model.until("tracked") { it.tracked() == mapOf(1L to null) }
+        world.listed shouldBe mapOf(2L to setOf(11L), 1L to setOf(21L))
+    }
+
+    @Test
+    fun `one that was turned down and that he linked himself since has nothing to be tried again`() =
+        runBlocking<Unit> {
+            world.loggedIn.value = listOf(world.aniList)
+            val model = found(1)
+            world.refusing[2] = { Refused("No") }
+            model.answer(setOf(1))
+            world.work()
+            model.until("refused") { it.missed().isNotEmpty() }
+            world.links.value += world.link(1, 2, 11)
+            world.storeLinks()
+            world.scanAll()
+            model.until("nothing left") { it.scan is ScanState.Over && it.lists.isEmpty() }
+        }
+
+    @Test
+    fun `without a connection it waits, and isn't to check meanwhile`() = runBlocking<Unit> {
+        val model = found(1)
+        world.isOnline = false
+        world.broken += listOf(1L, 2L)
+        model.answer(setOf(1))
+        world.work() shouldBe AutoTracking.Outcome.LATER
+        model.until("waiting") { it.tracked() == mapOf(1L to Say.Queued) }.lists.map { it.tab } shouldContainExactly
+            listOf(TrackTab.TRACKED)
+        world.isOnline = true
+        world.broken.clear()
+        world.work()
+        model.until("tracked") { it.tracked() == mapOf(1L to null) }
+    }
+
+    @Test
+    fun `where the login is gone it asks for that, and goes on once he has one`() = runBlocking<Unit> {
+        world.loggedIn.value = listOf(world.aniList)
+        val model = found(1)
+        model.answer(setOf(1))
+        world.loggedOut += 2
+        world.work()
+        model.until("logged out") {
+            it.missed() == mapOf(1L to (Say.Why(NotTracked.LOGGED_OUT, "AniList") to Act.LOG_IN))
+        }
+        world.loggedOut -= 2
+        world.trackPreferences.trackPassword(world.aniList).set("another")
+        model.until("in line") { it.tracked() == mapOf(1L to Say.Queued) }
+        world.work()
+        model.until("tracked") { it.tracked() == mapOf(1L to null) }
+    }
+
+    @Test
+    fun `one he tracks on its own page is nothing to check any more`() = runBlocking<Unit> {
+        val model = found(2)
+        world.app.of(1, world.appScope).track(Match.of(world.entry(aniList = 77)))
+        model.until("left to its page") { it.toCheck() == listOf(2L) }
+        model.answer(setOf(1, 2))
+        world.work()
+        world.links.value.filter { it.mangaId == 1L }.map { it.remoteId } shouldContainExactly listOf(77L)
+    }
+
+    @Test
+    fun `while the scan runs what was found can be settled already`() = runBlocking<Unit> {
+        world.has(world.manga(1, called = NAMES[0]), world.manga(2, called = NAMES[1]))
+        val answer = CompletableDeferred<Unit>()
+        val byName = world.byName
+        world.byName = { name ->
+            if (name == NAMES[1]) answer.await()
+            byName(name)
+        }
+        val model = model()
+        val work = async(Dispatchers.IO) { world.scanAll() }
+        model.until("the first") { it.scan is ScanState.Running && it.toCheck() == listOf(1L) }
+        model.answer(setOf(1, 2))
+        world.work()
+        model.until("tracked") { it.scan is ScanState.Running && it.tracked() == mapOf(1L to null) }
+        answer.complete(Unit)
+        work.await()
+        // The other wasn't there to be seen
+        model.until("the second") { it.scan is ScanState.Over && it.toCheck() == listOf(2L) }
+    }
+
+    @Test
+    fun `without a tracker of its match there is nothing to check`() {
+        val lists = TrackLists(listOf(4), TimeZone.UTC) { "" }
+        val series = ScannedSeries(1, "1", MangaCover(1, 9, true, null, null))
+        val match = Match("1", "manga", null, "", mapOf(AniList to "1"))
+        val results = ScanResults(emptyList(), emptyList(), listOf(ScanResults.ToCheck(series, match)), emptyList())
+        val now = TrackNow(ScanState.None, results, LocalDate(1970, 1, 3))
+        lists.check(now, emptyList()).count shouldBe 0
+    }
+
+    // What he saw
+
+    private val clock = TestTimeSource()
+    private val sight = CheckSight(clock)
+
+    private fun CheckSight.show(vararg ids: Long) = show(
+        ids.map { TrackItem.Row(ScannedSeries(it, "$it", MangaCover(it, 9, true, null, null))) },
+    )
+
+    @Test
+    fun `a double tap doesn't take the next screenful`() {
+        sight.show(1, 2)
+        sight.look() shouldBe 1.seconds
+        sight.ready.shouldBeEmpty()
+        clock += 1.seconds
+        sight.look().shouldBeNull()
+        sight.forTap() shouldBe setOf(1L, 2L)
+        sight.show(3, 4)
+        sight.isJustMoved shouldBe true
+        sight.forTap().shouldBeEmpty()
+        clock += 999.milliseconds
+        val _ = sight.look()
+        sight.forTap().shouldBeEmpty()
+        clock += 1.milliseconds
+        sight.look().shouldBeNull()
+        sight.forTap() shouldBe setOf(3L, 4L)
+        sight.isJustMoved shouldBe false
+    }
+
+    @Test
+    fun `what comes in changes nothing for a tap that is on its way`() {
+        sight.show(1)
+        clock += 2.seconds
+        sight.look().shouldBeNull()
+        sight.show(1, 2)
+        sight.isJustMoved shouldBe false
+        sight.look() shouldBe 1.seconds
+        sight.ready shouldBe setOf(1L)
+        clock += 1.seconds
+        val _ = sight.look()
+        sight.ready shouldBe setOf(1L, 2L)
+        // The button said so just now
+        sight.forTap() shouldBe setOf(1L)
+        sight.press(true)
+        clock += 2.seconds
+        val _ = sight.look()
+        sight.ready shouldBe setOf(1L)
+        sight.press(false)
+        sight.forTap() shouldBe setOf(1L, 2L)
+    }
+
+    private companion object {
+        val NAMES = listOf("Harbour", "Minato", "Sakura", "Emma")
+    }
+}

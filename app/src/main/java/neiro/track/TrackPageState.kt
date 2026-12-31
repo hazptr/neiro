@@ -6,7 +6,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 /** The lists of the page about the scan, in their order. */
-internal enum class TrackTab { TRACKED, NOT_TRACKED }
+internal enum class TrackTab { TRACKED, CHECK, NOT_TRACKED }
 
 /** What the page shows. Compared by what it is, not by what is in it: that may be thousands of rows. */
 @Immutable
@@ -27,7 +27,7 @@ internal sealed interface TrackItem {
 
     /**
      * A series, how it [stands][on] with trackers by their ids, what there is to [say] of it and what its button does,
-     * null while it has none. [isBusy]: that is being done.
+     * null while it has none. [isBusy]: that is being done. One to check is to be compared with its [match].
      */
     @Immutable
     data class Row(
@@ -37,6 +37,7 @@ internal sealed interface TrackItem {
         val act: Act? = null,
         val day: LocalDate? = null,
         val isBusy: Boolean = false,
+        val match: Match? = null,
     ) : TrackItem
 }
 
@@ -45,7 +46,6 @@ internal sealed interface Say {
     data object Tracking : Say
     data object Queued : Say
     data object Ready : Say
-    data object OneMatch : Say
 
     /** [of]: who the [reason] is about, by name; [words] are its own. */
     data class Why(val reason: NotTracked, val of: String = "", val words: String? = null) : Say
@@ -59,7 +59,8 @@ internal enum class Act { UNDO, CHOOSE, SEARCH, RETRY, LOG_IN, TRACK }
 /**
  * All the lists go by. [undoing] and [atWork] are series by their ids: their tracking is being taken back, or they are
  * being put on trackers or in line for it. [isWorking]: the line moves. [tried]: those the user had tracked from here,
- * with the trackers they were to be on, null where their ids led nowhere. [sources]: their names. While [isHeld] nothing in Tracked moves but to close up.
+ * with the trackers they were to be on, null where their ids led nowhere. [answered]: those he settled in Check, by
+ * whether they are to be tracked. [sources]: their names. While [isHeld] nothing in Tracked moves but to close up.
  */
 internal class TrackNow(
     val scan: ScanState,
@@ -69,6 +70,7 @@ internal class TrackNow(
     val atWork: Set<Long> = emptySet(),
     val isWorking: Boolean = false,
     val tried: Map<Long, String?> = emptyMap(),
+    val answered: Map<Long, Boolean> = emptyMap(),
     val sources: Map<Long, String> = emptyMap(),
     val isHeld: Boolean = false,
 )
@@ -81,15 +83,19 @@ internal class TrackLists(
 ) {
     fun tracked(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
         val results = now.results
+        val failed = results.picked.associate { it.series.id to it.picks.filter { pick -> pick.hasFailed } }
         val removed = results.notTracked.filter { it.reason == NotTracked.REMOVED }.mapTo(HashSet()) { it.series.id }
-        val rows = results.tracked
+        val coming = coming(now)
+        val comingIds = coming.mapTo(HashSet()) { it.series.id }
+        val rows = coming + results.tracked
             // He took it back while it was being tracked
-            .filterNot { it.isTracking && it.series.id in removed }
+            .filterNot { (it.isTracking && it.series.id in removed) || it.series.id in comingIds }
             .map { one ->
+                val on = one.trackers + failed[one.series.id].orEmpty().associate { it.trackerId to stateOf(it) }
                 TrackItem.Row(
                     series = one.series,
-                    on = one.trackers.entries.sortedBy { placeOf(it.key) }.associate { it.key to it.value },
-                    say = if (one.isTracking) Say.Tracking else sayOf(one.trackers),
+                    on = inOrder(on),
+                    say = if (one.isTracking) Say.Tracking else sayOf(on),
                     act = Act.UNDO,
                     day = one.at.toLocalDateTime(zone).date,
                     isBusy = one.series.id in now.undoing,
@@ -106,6 +112,33 @@ internal class TrackLists(
         return TrackList(TrackTab.TRACKED, rows.size, items)
     }
 
+    /** What he had tracked in Check and isn't yet, the last first: so each has its place already once it is. */
+    private fun coming(now: TrackNow): List<TrackItem.Row> {
+        val on = now.results.tracked.associate { it.series.id to it.trackers }
+        val picked = now.results.picked.mapNotNull { one ->
+            val open = one.picks.filterNot { it.hasFailed }.ifEmpty { return@mapNotNull null }
+            one.series to on[one.series.id].orEmpty() + open.associate { it.trackerId to OnTracker.READY }
+        }
+        val about = now.results.toCheck.filter { now.answered[it.series.id] == true }
+            .map { it.series to trackersOf(it.match) }
+        return (picked + about).asReversed().map { (series, trackers) ->
+            TrackItem.Row(
+                series = series,
+                on = inOrder(trackers),
+                say = if (now.isWorking) Say.Tracking else Say.Queued,
+                act = Act.UNDO,
+                day = now.today,
+                isBusy = series.id in now.undoing,
+            )
+        }
+    }
+
+    private fun trackersOf(match: Match): Map<Long, OnTracker> =
+        trackers.filter { TrackFinder.trackerOf(it) in match.ids }.associateWith { OnTracker.READY }
+
+    private fun inOrder(on: Map<Long, OnTracker>): Map<Long, OnTracker> =
+        on.entries.sortedBy { placeOf(it.key) }.associate { it.key to it.value }
+
     /** What went most wrong, of all it did with. */
     private fun sayOf(on: Map<Long, OnTracker>): Say? {
         val what = GRAVEST.find { it in on.values } ?: return null
@@ -120,15 +153,26 @@ internal class TrackLists(
 
     private fun placeOf(tracker: Long): Int = trackers.indexOf(tracker).let { if (it < 0) trackers.size else it }
 
+    /** What the user has to compare. What stands there stays where it is, and new ones come in at the end. */
+    fun check(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
+        val rows = now.results.toCheck.filterNot { it.series.id in now.answered || it.series.id in now.undoing }
+            .map { TrackItem.Row(it.series, on = trackersOf(it.match), match = it.match) }
+            // He is logged out of all it could go on
+            .filter { it.on.isNotEmpty() }
+        return TrackList(TrackTab.CHECK, rows.size, standing(shown, rows))
+    }
+
     /** Those that only wait for the user first. What stands there stays where it is while the page is open. */
     fun notTracked(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
         val results = now.results
         val rows = buildList {
+            results.picked.mapNotNullTo(this) { one ->
+                one.picks.takeIf { all -> all.all { it.hasFailed } }?.let { failed(one.series, it) }
+            }
             results.ready.mapTo(this) { one ->
                 val on = one.trackerIds.sortedBy(::placeOf).associateWith { OnTracker.READY }
                 TrackItem.Row(one.series, on, Say.Ready, Act.TRACK)
             }
-            results.toCheck.mapTo(this) { TrackItem.Row(it.series, say = Say.OneMatch, act = Act.CHOOSE) }
             results.notTracked.mapTo(this) { one ->
                 val of = when (one.reason) {
                     NotTracked.SOURCE_UNREACHED -> now.sources[one.series.cover.sourceId].orEmpty()
@@ -137,7 +181,7 @@ internal class TrackLists(
                 }
                 TrackItem.Row(one.series, say = Say.Why(one.reason, of, one.words), act = actOf(one.reason))
             }
-        }.distinctBy { it.series.id }.map { row ->
+        }.distinctBy { it.series.id }.filterNot { it.series.id in now.undoing }.map { row ->
             val id = row.series.id
             when {
                 id in now.atWork -> row.copy(say = if (now.isWorking) Say.Tracking else Say.Queued, act = null)
@@ -153,9 +197,25 @@ internal class TrackLists(
                 else -> row
             }
         }
+        return TrackList(TrackTab.NOT_TRACKED, rows.size, standing(shown, rows))
+    }
+
+    /** One whose [picks] couldn't be linked: what stands in the way first, of whom. */
+    private fun failed(series: ScannedSeries, picks: List<AutoTracking.Pick>): TrackItem.Row {
+        val first = picks.find { it.needsLogin } ?: picks.first()
+        val names = picks.filter { it.needsLogin == first.needsLogin && it.said == first.said }
+            .map { it.trackerId }.sortedBy(::placeOf).joinToString(transform = nameOf)
+        val reason = if (first.needsLogin) NotTracked.LOGGED_OUT else NotTracked.REFUSED
+        return TrackItem.Row(series, say = Say.Why(reason, names, first.said), act = actOf(reason))
+    }
+
+    private fun stateOf(pick: AutoTracking.Pick) = if (pick.needsLogin) OnTracker.LOGGED_OUT else OnTracker.REFUSED
+
+    /** [rows] with those of [shown] first, as they stand there. */
+    private fun standing(shown: List<TrackItem.Row>, rows: List<TrackItem.Row>): List<TrackItem.Row> {
         val standing = kept(shown, rows)
         val ids = standing.mapTo(HashSet()) { it.series.id }
-        return TrackList(TrackTab.NOT_TRACKED, rows.size, standing + rows.filter { it.series.id !in ids })
+        return standing + rows.filter { it.series.id !in ids }
     }
 
     /** Those of [shown] that are still there, in that order and under their day, as they are in [rows]. */

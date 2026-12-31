@@ -19,9 +19,7 @@ internal class RowMoves(private val clock: TimeSource = TimeSource.Monotonic) {
         this.places = places
         this.start = start
     }
-
-    private companion object {
-        /** Nobody sees something and taps on it any faster. */
-        val BEFORE_A_TAP = 300.milliseconds
-    }
 }
+
+/** Nobody sees something and taps on it any faster. */
+internal val BEFORE_A_TAP = 300.milliseconds

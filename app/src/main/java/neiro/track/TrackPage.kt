@@ -153,6 +153,9 @@ internal fun TrackPageScreen() {
         onHold = model::hold,
         navigateUp = navigator::pop,
         snackbars = snackbars,
+        unticked = model.unticked.collectAsStateWithLifecycle().value,
+        onTick = model::tick,
+        onAnswer = model::answer,
     )
 }
 
@@ -177,7 +180,10 @@ private fun Searching(model: TrackPageModel) {
     )
 }
 
-/** The page in its [state], null until that is known. [onHold]: the user wants the rows to stay where they are, or not. */
+/**
+ * The page in its [state], null until that is known. [onHold]: the user wants the rows to stay where they are, or not.
+ * Those of Check are ticked but the [unticked], and [onAnswer] gets the ones he saw.
+ */
 @Composable
 internal fun TrackPage(
     state: TrackPageState?,
@@ -190,10 +196,16 @@ internal fun TrackPage(
     onHold: (Boolean) -> Unit,
     navigateUp: () -> Unit,
     snackbars: SnackbarHostState,
+    unticked: Set<Long> = emptySet(),
+    onTick: (mangaId: Long, isTicked: Boolean) -> Unit = { _, _ -> },
+    onAnswer: (Collection<Long>) -> Unit = {},
 ) {
     var picked by rememberSaveable { mutableStateOf<TrackTab?>(null) }
     val lists = state?.lists.orEmpty()
     val open = lists.find { it.tab == picked } ?: lists.firstOrNull()
+    // It stays in front when another comes in before it
+    if (open != null) SideEffect { picked = open.tab }
+    val sight = remember(open?.tab) { CheckSight() }
     val grids = TrackTab.entries.associateWith { key(it) { rememberLazyGridState() } }
     Scaffold(
         topBar = { scrollBehavior ->
@@ -223,8 +235,20 @@ internal fun TrackPage(
             }
         },
         snackbarHost = { SnackbarHost(snackbars) },
+        bottomBar = { if (open?.tab == TrackTab.CHECK) CheckFoot(sight, unticked, tracker, onAnswer) },
     ) { contentPadding ->
         if (state == null || open == null) return@Scaffold
+        if (open.tab == TrackTab.CHECK) {
+            CheckRows(
+                rows = remember(open) { open.items.filterIsInstance<TrackItem.Row>() },
+                unticked = unticked,
+                sight = sight,
+                onOpen = onOpen,
+                onTick = onTick,
+                modifier = Modifier.padding(contentPadding),
+            )
+            return@Scaffold
+        }
         key(open.tab) {
             Rows(
                 list = open,
@@ -244,6 +268,7 @@ internal fun TrackPage(
 private fun nameOf(tab: TrackTab): String = stringResource(
     when (tab) {
         TrackTab.TRACKED -> MR.strings.action_filter_tracked
+        TrackTab.CHECK -> MR.strings.neiro_check
         TrackTab.NOT_TRACKED -> MR.strings.neiro_not_tracked
     },
 )

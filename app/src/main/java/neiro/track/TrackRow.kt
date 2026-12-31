@@ -29,7 +29,6 @@ import neiro.look.lookColors
 import neiro.story.Quiet
 import neiro.story.Word
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /** A series on the page about the scan. TalkBack reads it as one, with what its button does among its actions. */
@@ -112,8 +111,6 @@ private fun wordsOf(say: Say): String = when (say) {
     Say.Queued -> stringResource(MR.strings.neiro_queue_queued)
 
     Say.Ready -> stringResource(MR.strings.neiro_scan_ready_one)
-
-    Say.OneMatch -> pluralStringResource(MR.plurals.neiro_tracking_matches, 1, 1)
 
     is Say.Missing -> stringResource(MR.strings.neiro_not_tracked_missing, say.on)
 

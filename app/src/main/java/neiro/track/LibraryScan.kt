@@ -125,10 +125,11 @@ class LibraryScan(
 
     // What the app shows
 
-    private val progress: Flow<ScanState> = combine(store.changes(), kept.changes(), HiddenSeries.locked) { _, _, _ -> }
-        .conflate().map { read() }.distinctUntilChanged()
+    private val progress: Flow<ScanState> =
+        combine(store.changes(), kept.changes(), HiddenSeries.locked, auto.allPicks) { _, _, _, picks -> picks }
+            .conflate().map { read(it) }.distinctUntilChanged()
 
-    private suspend fun read(): ScanState {
+    private suspend fun read(picks: Map<Long, List<AutoTracking.Pick>>): ScanState {
         val all = store.standing()
         val done = all.count { it.result != null }
         if (done < all.size) return ScanState.Running(done, all.size)
@@ -137,7 +138,7 @@ class LibraryScan(
         return ScanState.Over(
             tracked = shown.count { it.result == ScanResult.TRACKED },
             ready = shown.count { it.isReady },
-            toCheck = shown.count { it.result == ScanResult.CHECK },
+            toCheck = shown.count { it.result == ScanResult.CHECK && !isAnswered(picks[it.mangaId]) },
         )
     }
 
@@ -176,22 +177,40 @@ class LibraryScan(
     fun seen() = change { it.copy(isSeen = true) }
 
     /** All there is to show of the last scan, and of what was tracked by itself. */
-    val results: Flow<ScanResults> = combine(store.changes(), turn, HiddenSeries.locked) { _, turn, _ -> turn }
-        .conflate().map { turn -> results(turn) }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    val results: Flow<ScanResults> =
+        combine(store.changes(), turn, HiddenSeries.locked, auto.allPicks) { _, turn, _, picks -> turn to picks }
+            .conflate().map { (turn, picks) -> results(turn, picks) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    private suspend fun results(turn: Turn?): ScanResults {
+    /** Whether what the user [picked] for a series leaves nothing to check. One refused on its own page is told there. */
+    private fun isAnswered(picked: List<AutoTracking.Pick>?): Boolean = picked.orEmpty().any {
+        it.isKept ||
+            !it.hasFailed
+    }
+
+    /** The [picks] are read before the links they become: a series is in one of them at any time. */
+    private suspend fun results(turn: Turn?, picks: Map<Long, List<AutoTracking.Pick>>): ScanResults {
         val all = store.results(now())
         val under = turn?.let { store.series(it.mangaId) }?.let { series ->
             val on = all.tracked.find { it.series.id == series.id }?.trackers.orEmpty()
             val trackers = turn.trackers.associateWith { OnTracker.READY } + on
             ScanResults.Tracked(series, trackers, Instant.fromEpochMilliseconds(turn.since), isTracking = true)
         }
+        val picked = picks.mapNotNull { (id, all) ->
+            val kept = all.filter { it.isKept }.ifEmpty { return@mapNotNull null }
+            // One that failed may be linked by himself since
+            val linked = getManga.await(id)?.let { finder.links(it) }.orEmpty().map { it.trackerId }
+            val left = kept.filterNot { it.hasFailed && it.trackerId in linked }.ifEmpty { return@mapNotNull null }
+            store.series(id)?.let { ScanResults.Picked(it, left) }
+        }
         val tracked = listOfNotNull(under) + all.tracked.filter { it.series.id != under?.series?.id }
         return ScanResults(
             tracked = HiddenSeries.awaitNotifiable(tracked) { it.series.id },
             ready = HiddenSeries.awaitNotifiable(all.ready) { it.series.id },
-            toCheck = HiddenSeries.awaitNotifiable(all.toCheck) { it.series.id },
+            toCheck = HiddenSeries.awaitNotifiable(all.toCheck.filterNot { isAnswered(picks[it.series.id]) }) {
+                it.series.id
+            },
             notTracked = HiddenSeries.awaitNotifiable(all.notTracked) { it.series.id },
+            picked = HiddenSeries.awaitNotifiable(picked) { it.series.id },
         )
     }
 

@@ -79,6 +79,73 @@ class SeriesTrackings(
      * For the page of the series [mangaId], as long as [scope] lives. It does nothing before [SeriesTracking.start].
      */
     fun of(mangaId: Long, scope: CoroutineScope) = SeriesTracking(mangaId, scope, this)
+
+    /**
+     * As [SeriesTracking.track], for [manga]. [isKept] as in [AutoTracking.Pick]. Returns whether it is on its way to a
+     * tracker.
+     */
+    internal suspend fun track(
+        manga: Manga,
+        match: Match,
+        isPrivate: Boolean,
+        only: Collection<Long>? = null,
+        isKept: Boolean = false,
+        onLeft: (List<String>) -> Unit = {},
+    ): Boolean {
+        val links = finder.links(manga)
+        val was = links.map { it.trackerId to it.private } +
+            auto.pendingNow(manga.id).map { it.trackerId to it.isPrivate }
+        val private = was.filter { it.second }.map { it.first }
+        val public = was.map { it.first } - private
+        val isPrivateElsewhere = isPrivate || private.isNotEmpty()
+        val isPrivateOn = { tracker: Tracker -> if (tracker.id in public) isPrivate else isPrivateElsewhere }
+        val matching = finder.own().filter { (site, tracker) ->
+            site in match.ids && (only == null || tracker.id in only)
+        }
+        val trackers = matching.filterValues { !isPrivateOn(it) || it.supportsPrivateTracking }
+        // Taking the old ones off would be all that is left to do
+        if (trackers.isEmpty() && matching.isNotEmpty()) {
+            onLeft(matching.values.map { it.name })
+            return false
+        }
+        val picks = trackers.map { (site, tracker) ->
+            AutoTracking.Pick(
+                trackerId = tracker.id,
+                id = match.ids.getValue(site),
+                isPrivate = isPrivateOn(tracker),
+                isChange = links.isNotEmpty(),
+                isMatched = match.isFromCatalog,
+                isInLibrary = manga.favorite,
+                isKept = isKept,
+            )
+        }
+        val to = picks.mapTo(HashSet()) { it.trackerId }
+        val bySource = finder.bySource(manga, links) - to
+        auto.unlink(manga, matched.among(manga, links) + bySource - to)
+        finder.letIn(manga, to)
+        // Its source would have it there again
+        finder.leaveOut(manga, bySource)
+        finder.keepPrivate(manga, isPrivateElsewhere)
+        setAsked(manga, to.map(Long::toString))
+        auto.track(manga.id, picks)
+        // One tracker's own entry leads to the others'
+        if (!match.isFromCatalog && finder.asksCatalog) {
+            auto.trackByIds(manga, isEverywhere = false, isPrivate = isPrivateElsewhere)
+        }
+        return picks.isNotEmpty()
+    }
+
+    /** As [SeriesTracking.noneOfThese], for [manga]. */
+    internal suspend fun noneOfThese(manga: Manga) {
+        setAsked(manga, listOf(TitleLookup.NO_MATCH))
+        scans.noneOf(manga.id)
+    }
+
+    internal fun setAsked(manga: Manga, what: List<String>) = settings.set(
+        SeriesKey.of(manga),
+        SeriesSettings.TRACKING_ASKED,
+        SeriesSettingsImport.encodeSet(titles.asked(manga) + what),
+    )
 }
 
 /**
@@ -413,7 +480,7 @@ class SeriesTracking internal constructor(
     /** He was asked about [trackers]: he isn't by itself again. */
     fun asked(trackers: Collection<Long>) {
         askedHere.update { it + trackers }
-        act { setAsked(it, trackers.map(Long::toString)) }
+        act { app.setAsked(it, trackers.map(Long::toString)) }
     }
 
     /** Track in the popup: it goes on the trackers that has, once MangaBaka has said it those it is still asked for. */
@@ -483,44 +550,7 @@ class SeriesTracking internal constructor(
         isPrivate: Boolean = false,
         only: List<Long>? = null,
         onLeft: (List<String>) -> Unit = {},
-    ) = act { manga ->
-        val links = app.finder.links(manga)
-        val was = links.map { it.trackerId to it.private } +
-            app.auto.pendingNow(mangaId).map { it.trackerId to it.isPrivate }
-        val private = was.filter { it.second }.map { it.first }
-        val public = was.map { it.first } - private
-        val isPrivateElsewhere = isPrivate || private.isNotEmpty()
-        val isPrivateOn = { tracker: Tracker -> if (tracker.id in public) isPrivate else isPrivateElsewhere }
-        val matching = app.finder.own().filter { (site, tracker) ->
-            site in match.ids && (only == null || tracker.id in only)
-        }
-        val trackers = matching.filterValues { !isPrivateOn(it) || it.supportsPrivateTracking }
-        // Taking the old ones off would be all that is left to do
-        if (trackers.isEmpty() && matching.isNotEmpty()) return@act onLeft(matching.values.map { it.name })
-        val picks = trackers.map { (site, tracker) ->
-            AutoTracking.Pick(
-                trackerId = tracker.id,
-                id = match.ids.getValue(site),
-                isPrivate = isPrivateOn(tracker),
-                isChange = links.isNotEmpty(),
-                isMatched = match.isFromCatalog,
-                isInLibrary = manga.favorite,
-            )
-        }
-        val to = picks.mapTo(HashSet()) { it.trackerId }
-        val bySource = app.finder.bySource(manga, links) - to
-        app.auto.unlink(manga, app.matched.among(manga, links) + bySource - to)
-        app.finder.letIn(manga, to)
-        // Its source would have it there again
-        app.finder.leaveOut(manga, bySource)
-        app.finder.keepPrivate(manga, isPrivateElsewhere)
-        setAsked(manga, to.map(Long::toString))
-        app.auto.track(mangaId, picks)
-        // One tracker's own entry leads to the others'
-        if (!match.isFromCatalog && app.finder.asksCatalog) {
-            app.auto.trackByIds(manga, isEverywhere = false, isPrivate = isPrivateElsewhere)
-        }
-    }
+    ) = act { manga -> val _ = app.track(manga, match, isPrivate, only, onLeft = onLeft) }
 
     /** Puts it on [match] on the tracker [trackerId], whose own search gave it, and leaves the others as they are. */
     fun trackOn(trackerId: Long, match: Match, isPrivate: Boolean = false) = act { manga ->
@@ -528,7 +558,7 @@ class SeriesTracking internal constructor(
         val isChange = app.finder.links(manga).any { it.trackerId == trackerId }
         app.finder.letIn(manga, setOf(trackerId))
         if (isPrivate) app.finder.keepPrivate(manga)
-        setAsked(manga, listOf("$trackerId"))
+        app.setAsked(manga, listOf("$trackerId"))
         val pick = AutoTracking.Pick(
             trackerId = trackerId,
             id = id,
@@ -540,10 +570,7 @@ class SeriesTracking internal constructor(
     }
 
     /** None of these: it is neither asked about nor looked for by itself again. */
-    fun noneOfThese() = act {
-        setAsked(it, listOf(TitleLookup.NO_MATCH))
-        app.scans.noneOf(mangaId)
-    }
+    fun noneOfThese() = act { app.noneOfThese(it) }
 
     fun undo() = act { app.auto.undo(it) }
 
@@ -598,12 +625,6 @@ class SeriesTracking internal constructor(
     private fun act(block: suspend (Manga) -> Unit) {
         val _ = app.appScope.launch { app.getManga.await(mangaId)?.let { block(it) } }
     }
-
-    private fun setAsked(manga: Manga, what: List<String>) = app.settings.set(
-        SeriesKey.of(manga),
-        SeriesSettings.TRACKING_ASKED,
-        SeriesSettingsImport.encodeSet(app.titles.asked(manga) + what),
-    )
 
     private companion object {
         /** The popup for a match by its name was there, in 0.21.3.48 and 49, which didn't count for each tracker. */

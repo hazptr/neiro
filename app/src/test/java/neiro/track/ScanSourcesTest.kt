@@ -138,6 +138,7 @@ class ScanSourcesTest {
 
     private val auto = mockk<AutoTracking>(relaxed = true) {
         every { renewed } returns emptyFlow()
+        every { allPicks } returns flowOf(emptyMap())
         coEvery { follow(any(), any()) } returns AutoTracking.Followed(emptyMap(), emptyMap())
     }
     private val said = TrackingAnswers(store, trackerManager)

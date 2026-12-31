@@ -586,6 +586,8 @@
     <string name="neiro_scan_tracked_count">%1$d tracked</string>
     <string name="neiro_scan_ready">%1$d ready</string>
     <string name="neiro_scan_to_check">%1$d to check</string>
+    <string name="neiro_check">Check</string>
+    <string name="neiro_track_count">Track %1$d</string>
     <string name="neiro_scan_nothing">Nothing new</string>
     <string name="neiro_scan_ready_one">Ready</string>
     <string name="neiro_not_tracked">Not tracked</string>

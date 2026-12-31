@@ -117,11 +117,14 @@ class TrackFinder(
      * What the catalog adds to one with a private entry has to be private too.
      */
     suspend fun missing(manga: Manga, isByHand: Boolean = false): Map<MangaTracker, Tracker> {
-        if (isByHand) return reachable(manga, unlinked(manga).notLeftOut(SeriesKey.of(manga)), isByHand = true)
+        if (isByHand) return reachable(manga, wanted(manga), isByHand = true)
         val trackedOn = said.trackedOn()
         if (trackedOn.isEmpty()) return emptyMap()
         return reachable(manga, open(manga).filterValues { it.id in trackedOn })
     }
+
+    /** Those of [unlinked] that the user didn't leave [manga] out of. */
+    suspend fun wanted(manga: Manga): Map<MangaTracker, Tracker> = unlinked(manga).notLeftOut(SeriesKey.of(manga))
 
     /** The trackers [manga] isn't on yet, may be put on and has or can get an id for, whichever the library is tracked on. */
     suspend fun ready(manga: Manga): Map<MangaTracker, Tracker> = reachable(manga, open(manga))
