@@ -1132,7 +1132,13 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `ScanStore` has where each series is (`neiro_scan_series`) and what was linked by itself (`neiro_scan_tracker`, for 30
     days, 500 series), also outside a scan; not in backups. A scan goes on from there once the app is opened. The queries
     name columns of `manga` and `manga_track`: check them when a Mihon migration renames any (`ScanStoreTest`).
-  - `AutoTracking.undoTracked` gives an entry the status and chapter it had, or takes a new one off the list again.
+  - `AutoTracking.undoTracked` gives an entry the status and chapter it had, or takes a new one off the list again. Where he
+    has read on since, on the list or for a new entry here, only the link goes. What he tracks of a series the last scan left
+    to him (`ScanStore.isLeftToUser`) can be undone too.
+  - The page (`TrackPageRoute`, from the line, the settings and Scan): `TrackPageModel` puts scan, results and what is being
+    done together, `TrackLists` makes each `TrackTab`'s rows of it, both off the main thread, and `TrackPage` and `TrackRow`
+    draw them. A finger on the list, or being further down, keeps new rows out of Tracked; under Not tracked they come in at
+    the end. `RowMoves` drops a tap on rows that only just moved.
   - `ScanSources` has Mihon's `UpdateMangaFromRemote` fetch the details, with `updateDetails` as Mihon's own refresh, so titles
     and custom covers stay by Mihon's rules. A source that never named an id is asked for one series. A 429 or three failures
     in a row leave the source alone. `neiro_source_asked` (`SourceAsked`, not in backups) has the series whose details came

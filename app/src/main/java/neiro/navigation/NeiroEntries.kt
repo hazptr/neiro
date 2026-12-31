@@ -18,6 +18,10 @@ import neiro.settings.NeiroSettingsScreen
 import neiro.settings.SettingsPage
 import neiro.setup.RestoreFromRoute
 import neiro.setup.RestoreFromScreen
+import neiro.track.MangaBakaQuestionRoute
+import neiro.track.MangaBakaQuestionScreen
+import neiro.track.TrackPageRoute
+import neiro.track.TrackPageScreen
 import neiro.track.TrackingQuestionsRoute
 import neiro.track.TrackingQuestionsScreen
 import neiro.updates.LibraryUpdatesRoute
@@ -65,6 +69,12 @@ fun EntryProviderScope<NavKey>.neiroEntries() {
     }
     entry<TrackingQuestionsRoute>(metadata = TwoPaneSettingsScene.fullScreen()) {
         TrackingQuestionsScreen()
+    }
+    entry<TrackPageRoute>(metadata = TwoPaneSettingsScene.fullScreen()) {
+        TrackPageScreen()
+    }
+    entry<MangaBakaQuestionRoute>(metadata = TwoPaneSettingsScene.fullScreen()) {
+        MangaBakaQuestionScreen()
     }
     entry<UpdateHistoryRoute> {
         UpdateHistoryScreen()

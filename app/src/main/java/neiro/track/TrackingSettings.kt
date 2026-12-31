@@ -156,17 +156,34 @@ private fun ScanLibraryRow() {
     val context = LocalContext.current
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
     val scan = graph.libraryScan
+    val navigator = LocalNavigator.current
+    val open = { navigator.push(TrackPageRoute) }
     val state by scan.state.collectAsState(null)
     val count by graph.untracked.count.collectAsState(null)
-    ScanLibraryRow(state, count, scan::start, scan::cancel)
+    ScanLibraryRow(
+        state = state,
+        untracked = count,
+        onStart = {
+            scan.start()
+            open()
+        },
+        onCancel = scan::cancel,
+        onOpen = open,
+    )
 }
 
 /**
  * Has the library scanned, and says how that stands: the [state], or before the first that [untracked] series are on no
- * tracker. Both are null until they are known.
+ * tracker. Both are null until they are known. [onOpen] shows what came of it.
  */
 @Composable
-internal fun ScanLibraryRow(state: ScanState?, untracked: Int?, onStart: () -> Unit, onCancel: () -> Unit) {
+internal fun ScanLibraryRow(
+    state: ScanState?,
+    untracked: Int?,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    onOpen: () -> Unit,
+) {
     val running = state as? ScanState.Running
     val words = when (state) {
         is ScanState.Running -> {
@@ -190,7 +207,7 @@ internal fun ScanLibraryRow(state: ScanState?, untracked: Int?, onStart: () -> U
         subcomponent = words?.let {
             { Does(it, running?.done, running?.total ?: 0, isStill = running?.waitsFor != null) }
         },
-        onClick = onStart.takeIf { state != null && running == null },
+        onClick = if (state == ScanState.None) onStart else onOpen.takeIf { state != null },
         widget = {
             // Its words end where the other rows do
             TextButton(

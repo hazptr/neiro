@@ -112,6 +112,8 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
     }
 
     fun tap(words: String) = finger.tap(words)
+    fun tapEnd(words: String) = finger.tapEnd(words)
+    fun act(words: String, label: String) = finger.act(words, label)
     fun see(words: String) = finger.see(words)
     fun seeNo(words: String) = finger.seeNo(words)
     fun back() = finger.back()

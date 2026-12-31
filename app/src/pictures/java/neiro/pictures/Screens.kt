@@ -381,6 +381,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "question-library-none" to { Library(count = 0) },
     "question-library-uncounted" to { Library(count = null) },
     "reader" to { Reader() },
+    *trackPages,
 )
 
 /** [content] in the sheet it has in the app, which opens it in a window of its own. */
@@ -569,7 +570,7 @@ private fun scan(state: ScanState) = Need.Scan(ScanNews(state, Shelf.library.fir
 private fun TrackingRows() = Scaffold { padding ->
     Column(Modifier.padding(padding)) {
         TrackLibraryRow(mapOf(1L to "MyAnimeList", 2L to "AniList"), setOf(1, 2)) {}
-        listOf(ScanState.None, scanning, scanWaits, scanned).forEach { ScanLibraryRow(it, untracked = 163, {}, {}) }
+        listOf(ScanState.None, scanning, scanWaits, scanned).forEach { ScanLibraryRow(it, untracked = 163, {}, {}, {}) }
         MatchMangaBakaRow(isOn = true, matched = 24) {}
         MatchMangaBakaRow(isOn = false, matched = 24) {}
         TrackLibraryRow(mapOf(1L to "MyAnimeList"), emptySet()) {}

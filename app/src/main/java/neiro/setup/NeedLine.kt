@@ -75,6 +75,7 @@ import neiro.oldmusic.oldMusicText
 import neiro.oldmusic.settle
 import neiro.track.AutoTrackingGraph
 import neiro.track.ScanState
+import neiro.track.TrackPageRoute
 import neiro.track.TrackingQuestionsRoute
 import neiro.track.scanWords
 import neiro.updates.LibraryUpdatesRoute
@@ -156,13 +157,16 @@ private fun settling(need: Need?): () -> Unit {
             is Need.LoggedOut -> navigator.openSettings(SettingsTrackingScreen, isTabletUi)
 
             is Need.Scan -> {
-                navigator.openSettings(SettingsTrackingScreen, isTabletUi)
+                navigator.push(TrackPageRoute)
                 if (need.news.state is ScanState.Over) tracking.libraryScan.seen()
             }
 
             Need.Tracking -> navigator.push(TrackingQuestionsRoute)
 
-            is Need.Unlinked -> tracking.libraryScan.start()
+            is Need.Unlinked -> {
+                tracking.libraryScan.start()
+                navigator.push(TrackPageRoute)
+            }
         }
     }
 }

@@ -583,6 +583,15 @@
     <string name="neiro_scan_ready">%1$d ready</string>
     <string name="neiro_scan_to_check">%1$d to check</string>
     <string name="neiro_scan_nothing">Nothing new</string>
+    <string name="neiro_scan_ready_one">Ready</string>
+    <string name="neiro_not_tracked">Not tracked</string>
+    <string name="neiro_not_tracked_several">Several matches</string>
+    <string name="neiro_not_tracked_no_match">No match</string>
+    <string name="neiro_not_tracked_no_links">No tracker links</string>
+    <string name="neiro_not_tracked_removed">Tracking removed</string>
+    <string name="neiro_not_tracked_logged_out">Logged out of %1$s</string>
+    <string name="neiro_not_tracked_missing">Not on %1$s</string>
+    <string name="neiro_not_tracked_log_in">Log in</string>
     <string name="neiro_tracking_searching">Searching %1$s</string>
     <string name="neiro_tracking_via">via %1$s</string>
     <string name="neiro_tracking_privately_on">Track privately on %1$s</string>

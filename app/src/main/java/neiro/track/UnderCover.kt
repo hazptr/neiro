@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -546,12 +547,12 @@ private fun StatusWord(status: TrackedWord, said: String, onAsk: () -> Unit) {
 
 /** The logo of [tracker], dimmed until the series is on the list there. */
 @Composable
-private fun ListLogo(tracker: Tracker, isListed: Boolean) {
+internal fun ListLogo(tracker: Tracker, isListed: Boolean, size: Dp = LOGO) {
     val shown by animateFloatAsState(if (isListed) 1f else DIMMED, lookMotion.swap, label = "logo")
     val shape = lookCoverShape(or = MaterialTheme.shapes.small)
     // It lies on the one before it, which isn't to be seen through it
     Box(Modifier.clearAndSetSemantics {}.background(if (shown < 1f) lookColors.bg else Color.Transparent, shape)) {
-        TrackerLogo(tracker, LOGO, Modifier.graphicsLayer { alpha = shown })
+        TrackerLogo(tracker, size, Modifier.graphicsLayer { alpha = shown })
     }
 }
 
