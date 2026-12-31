@@ -87,7 +87,7 @@ fun ReaderAppBars(
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
 ) {
-    val look = neiro.look.lookReaderBars(
+    val look = neiro.reader.lookReaderBars(
         visible, mangaTitle, chapterTitle, navigateUp, onClickTopAppBar, bookmarked, onToggleBookmarked,
         onOpenInWebView, onOpenInBrowser, onShare, chapterNavigatorType, verticalNavigatorHeight, onNextChapter,
         enabledNext, onPreviousChapter, enabledPrevious, currentPage, totalPages, onPageIndexChange,

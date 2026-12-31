@@ -76,14 +76,12 @@ import mihon.icons.materialsymbols.rounded.Crop
 import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.SkipNext
 import mihon.icons.materialsymbols.rounded.SkipPrevious
-import neiro.bgm.readerBgmBarAnchor
 import neiro.look.CoverColors
 import neiro.look.LookEasing
 import neiro.look.LookReaderBars
 import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.look.movingCoverColors
-import neiro.reader.titleTouch
 import neiro.ui.messagesOverThis
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -107,8 +105,7 @@ internal fun LineReaderBars(bars: LookReaderBars) {
             ReaderTopBar(
                 modifier = Modifier
                     .background(colors.bg)
-                    .then(titleTouch(bars.onClickTopAppBar))
-                    .readerBgmBarAnchor(),
+                    .then(bars.topBar()),
                 mangaTitle = bars.mangaTitle,
                 chapterTitle = bars.chapterTitle,
                 navigateUp = bars.navigateUp,

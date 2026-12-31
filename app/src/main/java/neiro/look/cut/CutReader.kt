@@ -74,13 +74,11 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Crop
 import mihon.icons.materialsymbols.rounded.SkipNext
 import mihon.icons.materialsymbols.rounded.SkipPrevious
-import neiro.bgm.readerBgmBarAnchor
 import neiro.look.LookEasing
 import neiro.look.LookReaderBars
 import neiro.look.fromStart
 import neiro.look.localDigits
 import neiro.look.lookColors
-import neiro.reader.titleTouch
 import neiro.ui.messagesOverThis
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -100,8 +98,7 @@ internal fun CutReaderBars(bars: LookReaderBars) {
             ReaderTopBar(
                 modifier = Modifier
                     .background(colors.bg)
-                    .then(titleTouch(bars.onClickTopAppBar))
-                    .readerBgmBarAnchor(),
+                    .then(bars.topBar()),
                 mangaTitle = bars.mangaTitle,
                 chapterTitle = bars.chapterTitle,
                 navigateUp = bars.navigateUp,
