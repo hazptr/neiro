@@ -21,7 +21,7 @@ class Bangumi(
     private val json: Json,
 ) : BaseTracker(5L, "Bangumi", dependencies) {
 
-    private val interceptor by lazy { BangumiInterceptor(this, json) }
+    internal val interceptor by lazy { BangumiInterceptor(this, json) }
 
     private val api by lazy { BangumiApi(id, client, interceptor, json) }
 

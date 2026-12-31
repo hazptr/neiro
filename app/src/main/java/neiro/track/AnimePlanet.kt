@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import org.jsoup.nodes.Document
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import java.io.IOException
@@ -98,6 +99,9 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
     }
 
     override suspend fun search(query: String): List<TrackSearch> = api.search(query)
+
+    /** The site's page of the series at [url], null when there is none. */
+    suspend fun page(url: String): Document? = api.page(url)
 
     override suspend fun listed(track: Track): Track? =
         api.getEntry(track.remote_id).takeIf { it.status != 0L }?.copyTo(track)

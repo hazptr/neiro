@@ -23,7 +23,7 @@ class Comick(
 ) : BaseTracker(12L, "Comick", dependencies),
     DeletableTracker {
 
-    private val interceptor by lazy { ComickInterceptor(this, json) }
+    internal val interceptor by lazy { ComickInterceptor(this, json) }
     private val api by lazy { ComickApi(id, client, interceptor, json) }
 
     override fun getLogo() = R.drawable.brand_comick
