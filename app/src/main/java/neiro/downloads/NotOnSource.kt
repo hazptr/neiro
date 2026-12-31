@@ -318,7 +318,7 @@ object NotOnSource {
         if (deferred) logcat(LogPriority.WARN) { "Downloads not indexed, removed chapters wait: ${manga.title}" }
         val rows = dbChapters.associateBy { it.url }
         val names = graph.downloadCache.chapterDirNames(manga.title, manga.source).orEmpty()
-        dividing(manga, names, removed, graph)
+        if (!deferred) dividing(manga, names, removed, graph)
         val filesOf = graph.chapterFiles.filesOf(manga, names)
         val downloaded = removed.filterTo(HashSet()) { filesOf(it).isNotEmpty() }
 
@@ -381,8 +381,9 @@ object NotOnSource {
     }
 
     /**
-     * Gives each unclear file whose chapters all are in [removed], what [manga]'s source drops now, to one of them, with
-     * the state of the others: else none of them would have a file, and all their marks would go.
+     * Gives each unclear file whose chapters all are in [removed], what [manga]'s source drops now, to one of them, one with
+     * marks if there is, with the state of those of the same number: else none of them would have a file, and all their
+     * marks would go.
      */
     private suspend fun dividing(manga: Manga, names: Set<String>, removed: List<Chapter>, graph: NotOnSourceGraph) {
         val files = graph.chapterFiles.look(manga, names)
@@ -392,9 +393,14 @@ object NotOnSource {
             val rows = removed.filter { manga.address(it) in chapters }
             if (rows.isEmpty() || rows.size < chapters.size) return@forEach
             val without = rows.filter { files.of(manga.address(it), names).isEmpty() }
-            val onto = without.firstOrNull() ?: rows.first()
+            val onto = without.firstOrNull { it.read || it.bookmark || it.lastPageRead > 0 }
+                ?: without.firstOrNull() ?: rows.first()
             graph.chapterFiles.give(manga, file.name, onto, Known.NAME)
-            (without - onto).forEach { carry(manga, it, onto, graph) }
+            val ofNumber = (without - onto).filter {
+                onto.isRecognizedNumber && it.chapterNumber == onto.chapterNumber &&
+                    ChapterIdentity.sameVolume(it, onto)
+            }
+            ofNumber.forEach { carry(manga, it, onto, graph) }
         }
     }
 
@@ -434,13 +440,13 @@ object NotOnSource {
      */
     suspend fun onIndexRebuilt(cache: DownloadCache, scope: CoroutineScope, changed: () -> Unit) = guarded(Unit) {
         val graph = graph()
+        graph.chapterFiles.onRebuilt()
         // Apart, as nothing is to wait for it; each folder something works with is looked at then
         val _ = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             guarded(Unit) { if (graph.chapterFiles.lookAtAll()) changed() }
         }
         graph.keptChapters.all().keys.forEach { title ->
             guarded(Unit) {
-        graph.chapterFiles.onRebuilt()
                 // Records go with their title (the table's triggers), so one without it is a restore still running
                 val manga = graph.mangaRepository.getMangaByUrlAndSourceId(title.url, title.source) ?: return@guarded
                 val idle = ifIdle(manga) {
