@@ -535,6 +535,7 @@ listOf("pictures", "flows").filter { providers.gradleProperty("neiro.$it").isPre
         testImplementation(neiro.robolectric)
         testImplementation(neiro.junit4)
         if (kind == "flows") testImplementation(neiro.bundles.server)
+        if (kind == "flows") testImplementation(libs.androidx.webkit)
     }
     val name = "neiro${kind.replaceFirstChar { it.uppercase() }}"
     val androidJarDir = layout.buildDirectory.dir("neiro/robolectric")

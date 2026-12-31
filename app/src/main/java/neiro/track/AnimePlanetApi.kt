@@ -44,6 +44,8 @@ class AnimePlanetApi(
     private val json: Json,
     private val context: Context,
     private val time: TimeSource = TimeSource.Monotonic,
+    /** Whether a check in the way of the request made now would be shown to the user. */
+    private val canAsk: () -> Boolean = { false },
 ) {
 
     private val apiHeaders = Headers.Builder()
@@ -199,14 +201,19 @@ class AnimePlanetApi(
 
     /**
      * After a check that wasn't passed nothing is asked for a while, unless the user [isOnPage]: then the check is his,
-     * and a WebView beside it would throw away what he gets for it.
+     * and a WebView beside it would throw away what he gets for it. Nor does that hold for what he does himself, as long as
+     * he can be shown the check: once he passed it there, what waited goes too.
      */
     private suspend fun fetch(request: Request, isOnPage: Boolean = false): String = asking.withLock {
-        if (!isOnPage && stoppedAt?.let { it.elapsedNow() < REST } == true) throw checkNeeded()
+        val canAsk = canAsk()
+        if (!isOnPage && !canAsk && stoppedAt?.let { it.elapsedNow() < REST } == true) throw checkNeeded()
+        val wasStopped = tracker.isStopped.get()
         val call = (if (isOnPage && tracker.isStopped.get()) plainClient else client).newCall(request)
         asked = call
         try {
             withContext(Dispatchers.IO) { call.await().use(::read) }
+                // Not for a worker's request, which this would stop and start anew
+                .also { if (wasStopped && canAsk && !isOnPage) tracker.sendWaiting() }
         } catch (e: IOException) {
             if (e.message != context.stringResource(MR.strings.information_cloudflare_bypass_failure)) throw e
             throw stopped()

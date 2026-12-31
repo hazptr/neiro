@@ -10,6 +10,7 @@ import eu.kanade.domain.track.store.DelayedTrackingStore
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.timeZoneContext
+import eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeQueue
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -28,6 +29,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import neiro.network.AsksUser
+import neiro.network.askingUser
+import neiro.network.followAsker
 import neiro.series.FakeSharedPreferences
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -60,6 +64,11 @@ class AnimePlanetCheckTest {
     /** The app's own tries at a check, each in a WebView. */
     private var webViews = 0
 
+    /** What was shown to him, and whether he passes it. */
+    private var dialogs = 0
+    private var passes = false
+    private val checks = CloudflareChallengeQueue(mockk { every { showCloudflareChallenges.get() } returns true })
+
     private val context = mockk<Context>(relaxed = true)
     private val cookies = mockk<CookieManager>(relaxed = true)
 
@@ -68,11 +77,19 @@ class AnimePlanetCheckTest {
             val chain = firstArg<Interceptor.Chain>()
             val response = chain.proceed(chain.request())
             if (response.header("cf-mitigated") == null) return@answers response
+            if (AsksUser.of(chain.call())?.isTurnedDown == false) {
+                dialogs++
+                if (passes) {
+                    isChecked = false
+                    return@answers chain.proceed(chain.request())
+                }
+                AsksUser.of(chain.call())?.turnDown()
+            }
             webViews++
             throw IOException(context.stringResource(MR.strings.information_cloudflare_bypass_failure))
         }
     }
-    private val client = OkHttpClient.Builder().addInterceptor(cloudflare).addInterceptor { chain ->
+    private val client = OkHttpClient.Builder().followAsker().addInterceptor(cloudflare).addInterceptor { chain ->
         val path = chain.request().url.encodedPath
         synchronized(asked) { asked += path }
         val answer = Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("")
@@ -91,7 +108,7 @@ class AnimePlanetCheckTest {
         upsertTrack = lazy { mockk() },
         timeZoneContext = timeZoneContext("Asia/Tokyo"),
     )
-    private val tracker = AnimePlanet(dependencies, Json).apply { saveCredentials("me", "abc1") }
+    private val tracker = AnimePlanet(dependencies, Json, checks).apply { saveCredentials("me", "abc1") }
 
     private var link: Track = entry().apply { id = 5 }.toDomainTrack(idRequired = true)!!
     private val queue = DelayedTrackingStore(
@@ -251,6 +268,32 @@ class AnimePlanetCheckTest {
         time += 16.minutes
         api.getEntry(7).chapters shouldBe 3
         tracker.needsCheck shouldBe false
+    }
+
+    @Test
+    fun `he passes a check where he is, and what waited goes at once`() = runBlocking<Unit> {
+        isChecked = true
+        read(4)
+        dialogs shouldBe 0
+        // The app is in front
+        val screen = launch(Dispatchers.Unconfined) { checks.challenges.collect {} }
+        // Though it was tried just now. He cancels, then thinks better of it
+        tries { askingUser { tracker.update(entry()) } }
+        dialogs shouldBe 1
+        // In the background nothing more is tried
+        read(4)
+        webViews shouldBe 2
+        passes = true
+        askingUser { tracker.refresh(entry()) }.last_chapter_read shouldBe 3.0
+        dialogs shouldBe 2
+        tracker.needsCheck shouldBe false
+        // Twice for a chapter that failed, and now
+        verify(exactly = 3) { DelayedTrackingUpdateWorker.setupTask(context) }
+        askingUser { tracker.refresh(entry()) }.last_chapter_read shouldBe 3.0
+        verify(exactly = 3) { DelayedTrackingUpdateWorker.setupTask(context) }
+        sendQueue()
+        progress shouldBe 4
+        screen.cancel()
     }
 
     @Test

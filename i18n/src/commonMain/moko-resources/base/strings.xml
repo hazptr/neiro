@@ -616,6 +616,8 @@
     <string name="neiro_tracking_failed">Not tracked on %s</string>
     <string name="neiro_tracking_not_changed">Not changed on %1$s</string>
     <string name="neiro_tracking_check">Cloudflare check needed</string>
+    <string name="neiro_check_message">%1$s wants to check you\'re human.</string>
+    <string name="neiro_check_full">Full screen</string>
     <string name="neiro_track_progress">%1$d of %2$d</string>
     <string name="neiro_track_finished">Finished</string>
     <string name="neiro_story_up_to_date">Up to date</string>

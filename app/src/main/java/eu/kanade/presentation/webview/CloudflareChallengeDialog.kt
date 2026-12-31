@@ -33,6 +33,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun CloudflareChallengeDialog() {
+    if (neiro.network.checkDialog()) return
     val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
     // The queue takes its subscribers as the app being in the foreground
     val challenges by queue.challenges.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)

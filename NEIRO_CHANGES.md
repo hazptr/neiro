@@ -6,6 +6,9 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
 ## Next 23
+### Added
+- A Cloudflare check that needs a tap shows in a dialog where you are, also in full screen. Turn it off in Settings > Advanced. By AwkwardPeak7.
+
 ### Fixed
 - Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once you pass it, from Settings > Tracking.
 - Tracking: a status or score that couldn't be set says so again.

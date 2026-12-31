@@ -11,12 +11,14 @@ import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeQueue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import neiro.network.AsksUser
 import neiro.network.CheckNeeded
 import org.jsoup.nodes.Document
 import tachiyomi.core.common.i18n.stringResource
@@ -31,7 +33,7 @@ import tachiyomi.domain.track.model.Track as DomainTrack
  */
 @Inject
 @SingleIn(AppScope::class)
-class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
+class AnimePlanet(dependencies: TrackerDependencies, json: Json, checks: CloudflareChallengeQueue) :
     BaseTracker(ID, "Anime-Planet", dependencies),
     DeletableTracker {
 
@@ -53,7 +55,7 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
 
     private val context = dependencies.context
 
-    private val api by lazy { AnimePlanetApi(this, client, json, context) }
+    private val api by lazy { AnimePlanetApi(this, client, json, context, canAsk = { checks.canAsk(AsksUser.here()) }) }
 
     /** The site had a check that the app couldn't pass, and hasn't answered since. */
     internal val isStopped = trackPreferences.trackAuthExpired(this)
@@ -156,10 +158,15 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
     @IgnorableReturnValue
     suspend fun signIn(): String {
         val username = api.refreshSession(isOnPage = true)
+        sendWaiting()
+        return username
+    }
+
+    /** The site answers again: what waited for that goes there now. */
+    internal fun sendWaiting() {
         isToTell.value = false
         DelayedTrackingUpdateWorker.setupTask(context)
         AutoTrackingWorker.start(context)
-        return username
     }
 
     override suspend fun updateUserConfig() {

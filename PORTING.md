@@ -437,6 +437,22 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Chapters wait in Mihon's `DelayedTrackingStore`, and `AnimePlanet.signIn` has them sent. Hooks: the user's name in
   `TrackingPreferenceWidget` is `neiro.track.checkWords(tracker) ?: ...`, and a tap on the row (`logout` in
   `SettingsTrackingScreen`) asks `neiro.track.openCheck` first.
+  A tap that may show the check (below) doesn't wait the 15 minutes; passed there, `AnimePlanet.sendWaiting` has the
+  chapters sent at once.
+- **Cloudflare check in a dialog:** Mihon's open pull request `mihonapp/mihon#4351` by AwkwardPeak7, picked in two commits
+  under his name. **Once Mihon has merged it, take Mihon's version of all he touched** (`CloudflareInterceptor`,
+  `CloudflareChallengeQueue`, `CloudflareChallengeDialog`, the switch in `SettingsAdvancedScreen`, the `cloudflare_challenge_*`
+  strings) and put back only ours, which is:
+  - `neiro.network.checkDialog()`, the first line of `CloudflareChallengeDialog`: always true, so his dialog after it is
+    unused. Shows nothing while the app is locked or not in front; the queue then refuses.
+  - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
+    check that wasn't passed. Unmarked requests (updates, downloads, scans, covers) fail as before. `followAsker()` in
+    `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
+    `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),
+    `neiro.track.SeriesTracking`, and the reader: `ReaderViewModel.asker` goes through `ChapterLoader` to `HttpPageLoader`,
+    `again()` on another chapter or Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s).
+  - `CloudflareInterceptor`: `latch.awaitUser(call)` in place of `latch.await` (ends with the request, and OkHttp's time
+    limit stands still), `turnDown` when it wasn't passed, and a WebView without isolated worlds isn't put in the queue.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused
   (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into

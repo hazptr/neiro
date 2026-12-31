@@ -21,6 +21,9 @@ import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import logcat.LogPriority
+import neiro.network.AsksUser
+import neiro.network.awaitUser
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Request
@@ -31,7 +34,6 @@ import tachiyomi.i18n.MR
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -107,7 +109,7 @@ class CloudflareInterceptor(
                     throw bypassFailure(CloudflareBypassException())
                 }
                 if (!prepareWebView()) return response
-                solve(request, response, clearance)
+                solve(chain.call(), request, response, clearance)
             }
         }
 
@@ -115,7 +117,7 @@ class CloudflareInterceptor(
     }
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
-        solve(request, response, clearance(request.url))
+        solve(chain.call(), request, response, clearance(request.url))
         return chain.proceed(request)
     }
 
@@ -128,11 +130,11 @@ class CloudflareInterceptor(
         return !clearance.isNullOrBlank() && clearance != previousClearance
     }
 
-    private fun solve(request: Request, response: Response, clearance: String?) {
+    private fun solve(call: Call, request: Request, response: Response, clearance: String?) {
         try {
             response.close()
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
-            resolveWithWebView(request, clearance)
+            resolveWithWebView(call, request, clearance)
         }
         // Because OkHttp's enqueue only handles IOExceptions, wrap the exception so that
         // we don't crash the entire app
@@ -148,7 +150,7 @@ class CloudflareInterceptor(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun resolveWithWebView(originalRequest: Request, originalClearance: String?) {
+    private fun resolveWithWebView(call: Call, originalRequest: Request, originalClearance: String?) {
         // We need to lock this thread until the WebView finds the challenge solution url, because
         // OkHttp doesn't support asynchronous interceptors.
         val latch = CountDownLatch(1)
@@ -183,11 +185,16 @@ class CloudflareInterceptor(
                     "interactiveBegin" -> {
                         if (challenge != null) return
                         val host = originalRequest.url.host
-                        val interactive = CloudflareChallenge(host, webview) {
+                        val interactive = CloudflareChallenge(host, webview, AsksUser.of(call)) {
                             hostCancels.merge(host, 1, Int::plus)
                             latch.countDown()
                         }
-                        if (challengeQueue.add(interactive)) challenge = interactive else latch.countDown()
+                        // Without a world of its own the check isn't found on the page, and would only fail
+                        if (useIsolatedWorld && challengeQueue.add(interactive)) {
+                            challenge = interactive
+                        } else {
+                            latch.countDown()
+                        }
                     }
                     "fail" -> {
                         challengeFailed = true
@@ -276,7 +283,14 @@ class CloudflareInterceptor(
         }
 
         latch.awaitFor30Seconds()
-        if (challenge != null) latch.await(3, TimeUnit.MINUTES)
+        challenge?.let {
+            latch.awaitUser(call)
+            // Neither those that wait nor the next ones ask at once again
+            if (!cloudflareBypassed) {
+                it.asker?.turnDown()
+                val _ = hostCancels.merge(it.host, 1, Int::plus)
+            }
+        }
 
         executor.execute {
             challenge?.let(challengeQueue::remove)

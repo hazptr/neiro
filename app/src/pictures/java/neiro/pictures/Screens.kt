@@ -440,6 +440,10 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "edit-covers-loading" to { Sheet { EditorPictures(PictureKind.COVER, isLoading = true) } },
     "edit-banners" to { Sheet { EditorPictures(PictureKind.BANNER) } },
     *trackPages,
+    "check" to { Check("harbour.example", isFound = true) },
+    "check-long" to { Check("a-very-long-name-of-a-site-that-goes-on.example.invalid", isFound = true) },
+    "check-unfound" to { Check("harbour.example", isFound = false) },
+    "check-full" to { CheckInFull() },
 )
 
 /** [content] in the sheet it has in the app, which opens it in a window of its own. */

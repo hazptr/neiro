@@ -992,6 +992,12 @@ class ReaderActivity : BaseActivity() {
         lifecycleScope.launch(Dispatchers.IO) { viewModel.preload(chapter) }
     }
 
+    /** Neiro: [requestPreloadChapter] as the user asks for it, who may be shown a site's check again. */
+    fun retryChapter(chapter: ReaderChapter) {
+        viewModel.asker.again()
+        requestPreloadChapter(chapter)
+    }
+
     /**
      * Called from the viewer to toggle the visibility of the menu. It's implemented on the
      * viewer because each one implements its own touch and key events.
