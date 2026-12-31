@@ -88,7 +88,6 @@ import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Sync
 import neiro.home.HomeMenuBox
 import neiro.home.HomeMenuItem
-import neiro.look.SeriesOpening
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.look.localDigits
@@ -98,6 +97,7 @@ import neiro.look.lookMotion
 import neiro.look.uncovered
 import neiro.network.OnReturn
 import neiro.story.HEADER_COVER
+import neiro.story.SeriesOpening
 import neiro.story.Story
 import neiro.story.StoryView
 import neiro.story.Word

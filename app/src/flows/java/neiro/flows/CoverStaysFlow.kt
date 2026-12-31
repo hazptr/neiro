@@ -1,6 +1,6 @@
 package neiro.flows
 
-import neiro.look.SeriesOpening
+import neiro.story.SeriesOpening
 import org.junit.Assert.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds

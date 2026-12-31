@@ -1,4 +1,4 @@
-package neiro.look
+package neiro.story
 
 import android.os.SystemClock
 import androidx.compose.animation.EnterExitState

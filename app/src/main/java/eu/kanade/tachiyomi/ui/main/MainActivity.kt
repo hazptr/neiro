@@ -260,7 +260,7 @@ class MainActivity : BaseActivity() {
                     navigationBarStyle = if (isSystemInDarkTheme) darkStyle else lightStyle,
                 )
             }
-            neiro.look.ClockOnBanner(
+            neiro.story.ClockOnBanner(
                 window,
                 statusBarBackgroundColor,
                 isSystemInDarkTheme,
@@ -321,19 +321,19 @@ class MainActivity : BaseActivity() {
                                 neiro.home.rememberBesideStrategy(navigator),
                             ),
                             transitionSpec = {
-                                neiro.look.openingTransition() ?: pages.open()
+                                neiro.story.openingTransition() ?: pages.open()
                             },
                             popTransitionSpec = {
-                                neiro.look.openingTransition() ?: pages.close()
+                                neiro.story.openingTransition() ?: pages.close()
                             },
                             predictivePopTransitionSpec = { predictiveBackPop() },
                             entryDecorators = listOf(
-                                neiro.look.rememberOpeningNavEntryDecorator(),
+                                neiro.story.rememberOpeningNavEntryDecorator(),
                                 rememberSaveableStateHolderNavEntryDecorator(),
                                 rememberViewModelStoreNavEntryDecorator(),
                                 resultEventBusNavEntryDecorator,
                                 rememberPredictiveBackNavEntryDecorator(navigator) {
-                                    !neiro.look.opensByGesture(navigator)
+                                    !neiro.story.opensByGesture(navigator)
                                 },
                             ),
                             entryProvider = entryProvider {
@@ -346,7 +346,7 @@ class MainActivity : BaseActivity() {
                                 .waitsForWindow()
                                 .clipToBounds(),
                         )
-                        neiro.look.CoverFlightHost(navigator)
+                        neiro.story.CoverFlightHost(navigator)
                         neiro.setup.RestoreHost(
                             navigator,
                             resultEventBus,

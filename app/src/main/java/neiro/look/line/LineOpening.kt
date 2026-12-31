@@ -20,7 +20,7 @@ import androidx.compose.ui.util.lerp
 import neiro.look.LookColors
 import neiro.look.OpeningPart
 import neiro.look.OpeningPlaces
-import neiro.look.SeriesOpening
+import neiro.story.SeriesOpening
 import kotlin.math.PI
 import kotlin.math.sin
 

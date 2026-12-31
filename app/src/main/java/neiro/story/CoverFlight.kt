@@ -1,4 +1,4 @@
-package neiro.look
+package neiro.story
 
 import android.app.Application
 import androidx.compose.foundation.layout.Spacer
@@ -59,13 +59,14 @@ import mihon.core.navigation.TrackInfoDialogRoute
 import neiro.home.HomeGraph
 import neiro.home.HomePreferences
 import neiro.home.rememberIsBeside
+import neiro.look.CoverNode
+import neiro.look.Widths
+import neiro.look.appLook
+import neiro.look.hasColumns
+import neiro.look.lookColors
+import neiro.look.rememberStill
+import neiro.look.wholeWindow
 import neiro.preview.Banner
-import neiro.story.COVER_TOP
-import neiro.story.SeriesModels
-import neiro.story.StoryView
-import neiro.story.clockHeight
-import neiro.story.landing
-import neiro.story.seriesStart
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get

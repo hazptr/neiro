@@ -55,7 +55,6 @@ import mihon.icons.materialsymbols.rounded.Sync
 import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
 import neiro.home.ClockVeil
-import neiro.look.CoverLands
 import neiro.look.LocalPaneWidth
 import neiro.look.PictureEdge
 import neiro.look.appLook

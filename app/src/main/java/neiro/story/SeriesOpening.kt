@@ -1,4 +1,4 @@
-package neiro.look
+package neiro.story
 
 import android.os.SystemClock
 import android.view.View
@@ -32,9 +32,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
-import neiro.story.Arrival
-import neiro.story.SeriesModels
-import neiro.story.StoryView
+import neiro.look.CoverNode
+import neiro.look.LookEasing
+import neiro.look.OpeningPart
+import neiro.look.OpeningPlaces
 import kotlin.math.abs
 
 /**

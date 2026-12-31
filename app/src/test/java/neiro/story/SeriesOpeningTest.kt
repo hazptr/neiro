@@ -1,4 +1,4 @@
-package neiro.look
+package neiro.story
 
 import android.view.View
 import androidx.compose.runtime.MonotonicFrameClock
@@ -23,6 +23,8 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
+import neiro.look.MaterialOpening
+import neiro.look.OpeningPart
 import neiro.look.cut.CutOpening
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test

@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import neiro.look.PictureColors
-import neiro.look.SeriesOpening
+import neiro.story.SeriesOpening
 
 /**
  * The series page's (and Browse's) pull to refresh, in place of Mihon's `PullRefresh`: the same gesture and indicator, but the

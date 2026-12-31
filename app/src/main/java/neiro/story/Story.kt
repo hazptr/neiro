@@ -35,7 +35,6 @@ import neiro.home.HomePreferences
 import neiro.look.BarScroll
 import neiro.look.FoldPart
 import neiro.look.ListUnfolds
-import neiro.look.SeriesOpening
 import neiro.look.UnfoldPlace
 import neiro.look.hasColumns
 import neiro.look.isLow

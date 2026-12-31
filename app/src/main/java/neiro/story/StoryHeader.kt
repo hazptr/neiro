@@ -94,7 +94,6 @@ import neiro.look.HeaderTitle
 import neiro.look.ListUnfolds
 import neiro.look.LocalCoversFly
 import neiro.look.appLook
-import neiro.look.coverLands
 import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.look.rememberStill

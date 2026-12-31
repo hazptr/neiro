@@ -30,12 +30,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import neiro.look.PictureEdge
 import neiro.look.Rail
-import neiro.look.SeriesOpening
-import neiro.look.SeriesOpening.SLOW_FRAME_MS
 import neiro.look.appLook
 import neiro.look.fromStart
 import neiro.look.hasColumns
 import neiro.look.rememberStill
+import neiro.story.SeriesOpening.SLOW_FRAME_MS
 import neiro.uploads.RAIL
 import tachiyomi.presentation.core.components.TwoPanelBox
 
