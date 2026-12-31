@@ -440,6 +440,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `SettingsTrackingScreen`, whose login starts `neiro.track.AnimePlanetLoginActivity` (the site's login page in Mihon's
   `WebViewScreenContent`; declared in `AndroidManifest.xml` after `WebViewActivity`, with the same `configChanges`). Also
   `brand_animeplanet` and the `neiro_animeplanet_*` strings.
+  A Cloudflare check that the app can't pass throws `CheckNeeded` and leaves the login: only a page of the site with an
+  empty `TOKEN` logs out. Mihon's `trackAuthExpired` keeps that there is one; the app then asks again every 15 minutes at most.
+  Chapters wait in Mihon's `DelayedTrackingStore`, and `AnimePlanet.signIn` has them sent. Hooks: the user's name in
+  `TrackingPreferenceWidget` is `neiro.track.checkWords(tracker) ?: ...`, and a tap on the row (`logout` in
+  `SettingsTrackingScreen`) asks `neiro.track.openCheck` first.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused
   (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into

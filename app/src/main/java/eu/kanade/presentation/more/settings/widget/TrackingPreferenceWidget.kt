@@ -70,7 +70,7 @@ fun TrackingPreferenceWidget(
                         fontSize = TitleFontSize,
                         fontWeight = FontWeight.Medium,
                     )
-                    val displayName = tracker.getDisplayUsername()
+                    val displayName = neiro.track.checkWords(tracker) ?: tracker.getDisplayUsername()
                     if (isLoggedIn && displayName.isNotBlank()) {
                         Text(
                             text = displayName,

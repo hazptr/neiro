@@ -188,7 +188,11 @@ data object SettingsTrackingScreen : SearchableSettings {
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.animePlanet,
                         login = { context.startActivity(neiro.track.AnimePlanetLoginActivity.newIntent(context)) },
-                        logout = { dialog = LogoutDialog(trackerManager.animePlanet) },
+                        logout = {
+                            if (!neiro.track.openCheck(context, trackerManager.animePlanet)) {
+                                dialog = LogoutDialog(trackerManager.animePlanet)
+                            }
+                        },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.comick,

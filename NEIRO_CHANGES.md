@@ -10,6 +10,9 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Backups: a cover from a tracker, MangaBaka, another source or a link comes back after a restore. One from an older version has to be set again first.
 - Backups: details and covers edited in Komikku or TachiyomiSY come along, and go back there.
 
+### Fixed
+- Anime-Planet: a Cloudflare check no longer logs you out. Chapters you read meanwhile are sent once you pass it, from Settings > Tracking.
+
 ## Next 22
 ### Added
 - Scan library, in Settings > Tracking: tracks your series on the trackers you said yes for. Leave the app, it goes on. Refresh metadata is part of it now.

@@ -6,7 +6,8 @@ import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
-import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.network.await
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,18 +18,24 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import neiro.network.CheckNeeded
 import neiro.network.Refused
+import okhttp3.Call
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import java.io.IOException
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** The site's own list calls, as its series page makes them. */
 class AnimePlanetApi(
@@ -36,6 +43,7 @@ class AnimePlanetApi(
     private val client: OkHttpClient,
     private val json: Json,
     private val context: Context,
+    private val time: TimeSource = TimeSource.Monotonic,
 ) {
 
     private val apiHeaders = Headers.Builder()
@@ -48,6 +56,21 @@ class AnimePlanetApi(
     // Bumped by each logout, so a session read that was already under way doesn't sign the user back in
     @Volatile
     private var sessionGeneration = 0
+
+    /** Doesn't try to pass a check in a WebView of its own. */
+    private val plainClient by lazy {
+        client.newBuilder().apply { interceptors().removeAll { it is CloudflareInterceptor } }.build()
+    }
+
+    // One request at a time: the others would each open a WebView for the same check
+    private val asking = Mutex()
+
+    @Volatile
+    private var asked: Call? = null
+
+    /** When the last check wasn't passed, null once the site answered again. */
+    @Volatile
+    private var stoppedAt: TimeMark? = null
 
     /** The user's entry for the series [id]: status 0 when it isn't on their list. */
     suspend fun getEntry(id: Long): Entry = Entry.parse(withToken { api("/api/list/get/manga/$id/$it") })
@@ -108,37 +131,39 @@ class AnimePlanetApi(
 
     /**
      * Reads the signed in user's name and list token from a page of the site and keeps both, or throws [SignedOut].
-     * A caller whose token went stale passes it as [staleToken], so concurrent callers read the page once.
+     * A caller whose token went stale passes it as [staleToken], so concurrent callers read the page once. [isOnPage]:
+     * the user has the site open to log in or to pass its check.
      */
     @IgnorableReturnValue
-    suspend fun refreshSession(staleToken: String? = null): String = sessionLock.withLock {
+    suspend fun refreshSession(staleToken: String? = null, isOnPage: Boolean = false): String = sessionLock.withLock {
         if (staleToken != null && tracker.getPassword().let { it.isNotEmpty() && it != staleToken }) {
             return@withLock tracker.getUsername()
         }
         val generation = sessionGeneration
-        val html = fetch(GET(BASE_URL))
+        val html = fetch(GET(BASE_URL), isOnPage)
+        // Logged out meanwhile, and maybe logged in anew: this says nothing of that
+        if (generation != sessionGeneration) throw noAnswer()
         val username = USERNAME.find(html)?.groupValues?.get(1)
         val token = TOKEN.find(html)?.groupValues?.get(1)
-        if (!LOGGED_IN.containsMatchIn(html) || username.isNullOrEmpty() || token.isNullOrEmpty()) {
+        // Each page of the site has it, empty for one who isn't signed in
+        if (token?.isEmpty() == true) {
+            tracker.saveCredentials("", "")
             throw signedOut()
         }
-        if (generation != sessionGeneration) {
-            // Logged out meanwhile: the response may have brought a session cookie back
-            clearCookies()
-            throw signedOut()
-        }
+        if (!LOGGED_IN.containsMatchIn(html) || username.isNullOrEmpty() || token == null) throw noAnswer()
         tracker.saveCredentials(username, token)
         tracker.saveDisplayUsername(username)
+        // The page may have renewed the session. Its cookies are written out by themselves only some time later, and the
+        // app may be gone by then
+        withContext(Dispatchers.IO) { CookieManager.getInstance().flush() }
         username
     }
 
     /** Forgets the site's session, so the next sign in starts from the login page. */
     fun clearSession() {
         sessionGeneration++
-        clearCookies()
-    }
-
-    private fun clearCookies() {
+        // Its answer could bring the session back
+        asked?.cancel()
         // Mihon's cookie jar only matches the first name of a cookie header when removing by name
         val cookies = CookieManager.getInstance()
         SESSION_COOKIES.forEach { cookies.setCookie(BASE_URL, "$it=; Max-Age=0; Path=/; Secure; HttpOnly") }
@@ -166,36 +191,53 @@ class AnimePlanetApi(
         if (body.trim() != FORBIDDEN) return body
         refreshSession(staleToken = token)
         val retried = call(tracker.getPassword())
-        if (retried.trim() == FORBIDDEN) throw signedOut()
+        if (retried.trim() == FORBIDDEN) throw noAnswer()
         return retried
     }
 
     private suspend fun api(path: String): String = fetch(GET(BASE_URL + path, apiHeaders))
 
-    private suspend fun fetch(request: Request): String = withContext(Dispatchers.IO) {
+    /**
+     * After a check that wasn't passed nothing is asked for a while, unless the user [isOnPage]: then the check is his,
+     * and a WebView beside it would throw away what he gets for it.
+     */
+    private suspend fun fetch(request: Request, isOnPage: Boolean = false): String = asking.withLock {
+        if (!isOnPage && stoppedAt?.let { it.elapsedNow() < REST } == true) throw checkNeeded()
+        val call = (if (isOnPage && tracker.isStopped.get()) plainClient else client).newCall(request)
+        asked = call
         try {
-            client.newCall(request).awaitSuccess().use { it.body.string() }
+            withContext(Dispatchers.IO) { call.await().use(::read) }
         } catch (e: IOException) {
-            // Cloudflare wants a click the app can't give: the user passes it on the login page
-            if (e.message == context.stringResource(MR.strings.information_cloudflare_bypass_failure)) {
-                throw signedOut()
-            }
-            throw e
+            if (e.message != context.stringResource(MR.strings.information_cloudflare_bypass_failure)) throw e
+            throw stopped()
+        } finally {
+            asked = null
         }
     }
 
-    private suspend fun document(request: Request): Document = Jsoup.parse(fetch(request), request.url.toString())
-
-    /**
-     * The session can't be used without the user, so the tracker shows as logged out and its Login opens the site,
-     * where the WebView still holds any cookies that are good.
-     */
-    private fun signedOut(): SignedOut {
-        tracker.saveCredentials("", "")
-        return SignedOut(context.stringResource(MR.strings.login_title, tracker.name))
+    private fun read(response: Response): String {
+        if (response.header("cf-mitigated") == "challenge") throw stopped()
+        stoppedAt = null
+        if (tracker.isStopped.get()) tracker.isStopped.set(false)
+        if (!response.isSuccessful) throw HttpException(response.code)
+        return response.body.string()
     }
 
-    /** The site needs the user to log in again, or to pass a check on its pages. */
+    private fun stopped(): CheckNeeded {
+        stoppedAt = time.markNow()
+        tracker.isStopped.set(true)
+        return checkNeeded()
+    }
+
+    private fun checkNeeded() = CheckNeeded(context.stringResource(MR.strings.neiro_tracking_check))
+
+    private fun noAnswer() = IOException(context.stringResource(MR.strings.exception_unknown_host, tracker.name))
+
+    private suspend fun document(request: Request): Document = Jsoup.parse(fetch(request), request.url.toString())
+
+    private fun signedOut() = SignedOut(context.stringResource(MR.strings.login_title, tracker.name))
+
+    /** The site says that the user isn't signed in. */
     class SignedOut(message: String) : IOException(message)
 
     /** The series a series page is about, or null for any other page. */
@@ -291,6 +333,9 @@ class AnimePlanetApi(
 
         private const val FORBIDDEN = "Forbidden"
         private const val NOT_FOUND = 404
+
+        /** How long the app doesn't try a check again by itself. */
+        private val REST = 15.minutes
 
         // The site's and its forum's: a forum session left behind keeps the login page from showing its form
         private val SESSION_COOKIES = listOf("ap", "REMEMBERME", "patreon", "xf_session", "xf_user")

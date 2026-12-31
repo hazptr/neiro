@@ -1,19 +1,23 @@
 package neiro.track
 
-import android.webkit.CookieManager
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.track.service.DelayedTrackingUpdateWorker
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import neiro.network.CheckNeeded
 import org.jsoup.nodes.Document
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -51,6 +55,26 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
 
     private val api by lazy { AnimePlanetApi(this, client, json, context) }
 
+    /** The site had a check that the app couldn't pass, and hasn't answered since. */
+    internal val isStopped = trackPreferences.trackAuthExpired(this)
+
+    /** Whether the user, who is logged in, has to pass that check. */
+    val needsCheck: Boolean get() = isLoggedIn && isStopped.get()
+    val needsCheckFlow: Flow<Boolean> =
+        combine(isLoggedInFlow, isStopped.changes()) { isLoggedIn, isStopped -> isLoggedIn && isStopped }
+
+    /** A change he made himself failed for that, and he wasn't told yet. */
+    private val isToTell = MutableStateFlow(false)
+
+    /** Each time he is to be told, to one of those who collect it. */
+    val tellsOfCheck: Flow<Unit> = isToTell.filter {
+        it && isToTell.compareAndSet(expect = true, update = false)
+    }.map {}
+
+    fun tellOfCheck() {
+        isToTell.value = true
+    }
+
     override fun getLogo(): Int = R.drawable.brand_animeplanet
 
     override fun getStatusList(): List<Long> = listOf(READING, READ, STALLED, DROPPED, WANT_TO_READ, WONT_READ)
@@ -87,7 +111,13 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
                 READING
             }
         }
-        return api.update(track)
+        return try {
+            api.update(track)
+        } catch (e: CheckNeeded) {
+            // A chapter read is sent later by itself
+            if (!didReadChapter) tellOfCheck()
+            throw e
+        }
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
@@ -119,12 +149,16 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
     /** Not used: signing in happens on the site's own page, see [AnimePlanetLoginActivity]. */
     override suspend fun login(username: String, password: String) = saveCredentials(username, password)
 
-    /** Takes the session the site's pages hold, or throws [AnimePlanetApi.SignedOut]. */
+    /**
+     * Takes the session the site's pages hold and sends what waited for it, or throws [AnimePlanetApi.SignedOut] or
+     * [CheckNeeded]. For the site's page only.
+     */
     @IgnorableReturnValue
     suspend fun signIn(): String {
-        val username = api.refreshSession()
-        // They are written out by themselves only some time later, and the app may be gone by then
-        withContext(Dispatchers.IO) { CookieManager.getInstance().flush() }
+        val username = api.refreshSession(isOnPage = true)
+        isToTell.value = false
+        DelayedTrackingUpdateWorker.setupTask(context)
+        AutoTrackingWorker.start(context)
         return username
     }
 

@@ -42,6 +42,18 @@ internal class Home(private val folder: File) {
         asksMangaBaka?.let { set("pref_neiro_match_mangabaka", it) }
     }
 
+    /** Logged in to Anime-Planet, and nowhere else. */
+    fun isLoggedInToAnimePlanet() {
+        login(ANIMEPLANET, "")
+        set(privateKey("pref_mangasync_password_$ANIMEPLANET"), "abc1")
+        set("pref_neiro_track_library", """{"$ANIMEPLANET":false}""")
+        set("pref_neiro_match_mangabaka", false)
+    }
+
+    /** The [series], by its place in the library, is tracked there as [entry]. */
+    fun isOnAnimePlanet(series: Long, entry: Long, comic: Comic) =
+        onDatabase { track(it, series, ANIMEPLANET, entry, comic) }
+
     /** He turned off that series ask by themselves whether to be tracked. */
     fun neverAsksToTrack() = set("pref_neiro_ask_to_track", false)
 
@@ -141,7 +153,7 @@ internal class Home(private val folder: File) {
         entry,
         entry,
         comic.title,
-        comic.listed,
+        comic.listed ?: 0,
     )
 
     /** An extension store at [Sites.STORE], which can't be reached. */
@@ -164,5 +176,6 @@ internal class Home(private val folder: File) {
     companion object {
         const val MYANIMELIST = 1L
         const val ANILIST = 2L
+        const val ANIMEPLANET = 1001L
     }
 }

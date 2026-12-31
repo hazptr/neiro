@@ -1,5 +1,6 @@
 package neiro.track
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -108,6 +109,21 @@ fun trackingPreferences(): Array<Preference> {
             MatchMangaBakaRow()
         },
     )
+}
+
+/** What the row of [tracker] says in place of the user's name while its site has a check for him, null without one. */
+@Composable
+fun checkWords(tracker: Tracker): String? {
+    if (tracker !is AnimePlanet) return null
+    val needsCheck by remember(tracker) { tracker.needsCheckFlow }.collectAsState(tracker.needsCheck)
+    return if (needsCheck) stringResource(MR.strings.neiro_tracking_check) else null
+}
+
+/** Opens the site of [tracker] if that has a check for the user, and returns whether it has. */
+fun openCheck(context: Context, tracker: AnimePlanet): Boolean {
+    if (!tracker.needsCheck) return false
+    context.startActivity(AnimePlanetLoginActivity.newIntent(context))
+    return true
 }
 
 /** The user's [own] trackers, whether something is to be asked about them, and whether he is asked about each series. */

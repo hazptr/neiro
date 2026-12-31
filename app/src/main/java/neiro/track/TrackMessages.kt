@@ -36,7 +36,8 @@ internal fun failuresOf(picks: List<AutoTracking.Pick>): Map<Failure, List<Long>
     }
 
 /**
- * Says in [snackbars] what of the series [mangaId] couldn't be linked; [onTracking] opens its trackers.
+ * Says in [snackbars] what of the series [mangaId] couldn't be linked; [onTracking] opens its trackers. Also that a change
+ * of the user's failed as a site has a check for him, and opens that.
  */
 @Composable
 fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long, onTracking: () -> Unit) {
@@ -51,6 +52,15 @@ fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long, onTracking: () ->
             if (snackbars.showSnackbar(message, action) == SnackbarResult.ActionPerformed) onAction()
         }
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            launch {
+                val tracker = trackers.animePlanet
+                tracker.tellsOfCheck.collect {
+                    val message = "${tracker.name}: ${context.stringResource(MR.strings.neiro_tracking_check)}"
+                    say(message, context.stringResource(MR.strings.neiro_explorer_open)) {
+                        val _ = openCheck(context, tracker)
+                    }
+                }
+            }
             graph.autoTracking.picks(mangaId).collect { picks ->
                 val lines = failuresOf(picks).map { (what, ids) ->
                     val names = ids.joinToString { trackers.get(it)?.name.orEmpty() }
