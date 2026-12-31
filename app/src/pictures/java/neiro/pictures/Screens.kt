@@ -135,7 +135,7 @@ import neiro.library.LibraryViews
 import neiro.library.SeriesKey
 import neiro.library.ViewLock
 import neiro.library.ViewLocks
-import neiro.look.CoverFlight
+import neiro.look.CoverNode
 import neiro.look.OpeningPlaces
 import neiro.look.TabMark
 import neiro.look.appLook
@@ -765,7 +765,7 @@ private fun Opening(p: Float, hasBanner: Boolean = true) {
     val foot = with(LocalDensity.current) { (clockHeight() + COVER_TOP + appLook.headerPicture).toPx() }
     val hasColumns = hasColumns()
     fun DrawScope.places() = OpeningPlaces(
-        from = CoverFlight.coverOf(center)?.place(),
+        from = coverNear(center)?.place(),
         cover = cover,
         bannerFoot = foot,
         hasBanner = hasBanner,
@@ -781,7 +781,7 @@ private fun Opening(p: Float, hasBanner: Boolean = true) {
 }
 
 /** The cover in a list that is nearest to [at]. */
-private fun CoverFlight.Companion.coverOf(at: Offset) = covers.filter { !it.isHeader && it.place() != null }
+private fun coverNear(at: Offset) = CoverNode.all.filter { it.place() != null }
     .minByOrNull { (it.place()!!.center - at).getDistanceSquared() }
 
 /** [content] with a series at the end and its chapters first. */

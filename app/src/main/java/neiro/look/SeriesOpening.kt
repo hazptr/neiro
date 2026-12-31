@@ -151,7 +151,7 @@ internal object SeriesOpening {
             next.isMoving = false
             return
         }
-        next.flight = cover?.let { CoverFlight(it, isOpening = true) }
+        next.flight = cover?.let { CoverFlight(it) }
         next.isBannerKnown = false
         scope.launch {
             val hasBanner = setting.hasBanner(page.mangaId)
@@ -183,7 +183,7 @@ internal object SeriesOpening {
         next.hasBanner = headerOf(page.mangaId)?.run { hasBanner && gone() == 0f } == true
         // Its cover isn't there to fly once it is scrolled: the list has its own
         if (trip?.from != null && headerOf(page.mangaId)?.scrolled() == 0f) {
-            next.flight = CoverFlight.headerOf(page.mangaId)?.let { CoverFlight(it, isOpening = false) }
+            next.flight = CoverFlight.headerOf(page.mangaId)?.let { CoverFlight(it) }
         }
         return next
     }

@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,14 +31,12 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.node.requireView
@@ -51,11 +48,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import coil3.SingletonImageLoader
-import coil3.request.Options
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.core.metro.metroGraph
@@ -72,21 +66,28 @@ import neiro.story.StoryView
 import neiro.story.clockHeight
 import neiro.story.landing
 import neiro.story.seriesStart
-import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 /** A cover on its way between its place in a list and the top of its series page: the picture that was tapped itself. */
-internal class CoverFlight(private val source: CoverNode, private val isOpening: Boolean) {
-    private val layer: GraphicsLayer = source.requireGraphicsContext().createGraphicsLayer()
-    private val context = source.requireGraphicsContext()
-
+internal class CoverFlight private constructor(
+    private val source: DelegatableNode,
+    private val mangaId: Long,
+    place: Rect?,
     /** The one in the list, which isn't drawn meanwhile. */
-    private var inList: CoverNode? = source.takeIf { isOpening }
-    private val mangaId = source.mangaId
-    private val size = source.place()?.size ?: Size.Zero
+    private var inList: CoverNode?,
+) {
+    /** Out of the list. */
+    constructor(cover: CoverNode) : this(cover, cover.mangaId, cover.place(), inList = cover)
+
+    /** Off the page, before it is known where in the list it goes. */
+    constructor(header: HeaderCover) : this(header, header.mangaId, header.place(), inList = null)
+
+    private val isOpening = inList != null
+    private val context = source.requireGraphicsContext()
+    private val layer: GraphicsLayer = context.createGraphicsLayer()
+    private val size = place?.size ?: Size.Zero
     private var alpha by mutableFloatStateOf(1f)
     private var isLanded = false
     var isOver = false
@@ -100,12 +101,9 @@ internal class CoverFlight(private val source: CoverNode, private val isOpening:
 
     /** Null when there is no such cover any more: then the one it left stays. */
     fun goesTo(cover: CoverNode?) {
+        inList?.drawnBy = null
         inList = cover
-        if (cover != null) {
-            cover.invalidateDraw()
-        } else if (!isOpening) {
-            end()
-        }
+        if (cover != null) redraw() else if (!isOpening) end()
     }
 
     /** The real one is under it, and it goes. */
@@ -133,15 +131,15 @@ internal class CoverFlight(private val source: CoverNode, private val isOpening:
     }
 
     private fun redraw() {
-        for (cover in listOfNotNull(inList, headerOf(mangaId))) if (cover.isAttached) cover.invalidateDraw()
+        inList?.let { cover -> cover.drawnBy = if (isLanded) null else ({ take(cover) }) }
+        headerOf(mangaId)?.invalidateDraw()
     }
 
-    /** Whether [cover] is the one in the air, or where that goes. */
-    fun hides(cover: CoverNode): Boolean =
-        !isLanded && (cover === inList || (cover.isHeader && cover.mangaId == mangaId))
+    /** Whether [header] is the one in the air, or where that goes. */
+    fun hides(header: HeaderCover): Boolean = !isLanded && header.mangaId == mangaId
 
     /** Takes the picture along from where it was drawn last. */
-    fun ContentDrawScope.take(cover: CoverNode) {
+    fun ContentDrawScope.take(cover: DelegatableNode) {
         if (cover !== source) return
         layer.record { this@take.drawContent() }
     }
@@ -170,20 +168,21 @@ internal class CoverFlight(private val source: CoverNode, private val isOpening:
     companion object {
         private const val LAND_MS = 100
 
-        /** All covers there are, whatever screen they are on. */
-        val covers = mutableSetOf<CoverNode>()
+        /** The covers on the pages there are. */
+        val headers = mutableSetOf<HeaderCover>()
 
         /** The one of [mangaId] on screen, whole or nearly, that is nearest to [at]. */
-        fun coverOf(mangaId: Long, at: Offset): CoverNode? = covers
-            .filter { it.mangaId == mangaId && !it.isHeader && it.isSeen() }
+        fun coverOf(mangaId: Long, at: Offset): CoverNode? = CoverNode.all
+            .filter { it.mangaId == mangaId && it.isSeen() && SeriesOpening.isIn(it.requireView()) }
             .minByOrNull { cover -> cover.place()?.let { distance(it, at) } ?: Float.MAX_VALUE }
 
         /** The one a finger at [at] is on. */
         fun coverAt(at: Offset): CoverNode? =
-            covers.firstOrNull { !it.isHeader && it.place()?.contains(at) == true && it.isSeen() }
+            CoverNode.all.firstOrNull {
+                it.place()?.contains(at) == true && it.isSeen() && SeriesOpening.isIn(it.requireView())
+            }
 
-        fun headerOf(mangaId: Long): CoverNode? =
-            covers.firstOrNull { it.isHeader && it.mangaId == mangaId && it.place() != null }
+        fun headerOf(mangaId: Long): HeaderCover? = headers.firstOrNull { it.mangaId == mangaId && it.place() != null }
 
         private fun distance(rect: Rect, at: Offset): Float {
             val nearest = Offset(at.x.coerceIn(rect.left, rect.right), at.y.coerceIn(rect.top, rect.bottom))
@@ -192,47 +191,33 @@ internal class CoverFlight(private val source: CoverNode, private val isOpening:
     }
 }
 
-/** Off where a cover is of the series that is open. */
-internal val LocalCoversFly = compositionLocalOf { true }
-
-/** A cover its series page opens from, if [data] is one. */
-internal fun Modifier.coverFlies(data: Any?): Modifier = when (data) {
-    is MangaCover -> then(CoverElement(data.mangaId, data, isHeader = false))
-    is Manga -> then(CoverElement(data.id, data, isHeader = false))
-    else -> this
-}
-
 /** The cover on the page of [mangaId], where those land. */
-internal fun Modifier.coverLands(mangaId: Long): Modifier = then(CoverElement(mangaId, null, isHeader = true))
+internal fun Modifier.coverLands(mangaId: Long): Modifier = then(HeaderElement(mangaId))
 
-private data class CoverElement(val mangaId: Long, val data: Any?, val isHeader: Boolean) :
-    ModifierNodeElement<CoverNode>() {
-    override fun create() = CoverNode(mangaId, data, isHeader)
+private data class HeaderElement(val mangaId: Long) : ModifierNodeElement<HeaderCover>() {
+    override fun create() = HeaderCover(mangaId)
 
-    override fun update(node: CoverNode) {
+    override fun update(node: HeaderCover) {
         node.mangaId = mangaId
-        node.data = data
     }
 
     override fun InspectorInfo.inspectableProperties() {
-        name = "coverFlies"
+        name = "coverLands"
     }
 }
 
-internal class CoverNode(var mangaId: Long, var data: Any?, val isHeader: Boolean) :
+internal class HeaderCover(var mangaId: Long) :
     Modifier.Node(),
     DrawModifierNode,
-    LayoutAwareModifierNode,
-    CompositionLocalConsumerModifierNode {
-    // They stay good while it scrolls
+    LayoutAwareModifierNode {
     private var coordinates: LayoutCoordinates? = null
 
     override fun onAttach() {
-        CoverFlight.covers += this
+        CoverFlight.headers += this
     }
 
     override fun onDetach() {
-        CoverFlight.covers -= this
+        CoverFlight.headers -= this
         coordinates = null
     }
 
@@ -242,28 +227,12 @@ internal class CoverNode(var mangaId: Long, var data: Any?, val isHeader: Boolea
 
     override fun ContentDrawScope.draw() {
         val flight = SeriesOpening.move?.flight
-        if (flight == null || !flight.hides(this@CoverNode)) return drawContent()
-        with(flight) { take(this@CoverNode) }
+        if (flight == null || !flight.hides(this@HeaderCover)) return drawContent()
+        with(flight) { take(this@HeaderCover) }
     }
 
     /** In root pixels. */
     fun place(): Rect? = coordinates?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
-
-    /** Whether nearly all of it is on the screen its series would open over. */
-    fun isSeen(): Boolean {
-        val whole = place()?.takeUnless { it.isEmpty } ?: return false
-        val seen = coordinates?.boundsInRoot() ?: return false
-        return seen.height >= whole.height * 0.6f && seen.width >= whole.width * 0.6f &&
-            currentValueOf(LocalCoversFly) && SeriesOpening.isIn(requireView())
-    }
-
-    /** Whether its picture has been loaded, in any size. */
-    fun isLoaded(): Boolean {
-        val context = currentValueOf(LocalContext)
-        val loader = SingletonImageLoader.get(context)
-        val key = loader.components.key(data ?: return false, Options(context)) ?: return false
-        return loader.memoryCache?.keys?.any { it.key == key } == true
-    }
 }
 
 /** Tells the opening about the series page's header while it's there. */
