@@ -9,12 +9,9 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.home.HomeRoute
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import mihon.core.metro.metroGraph
-import neiro.place.PlaceReader
-import neiro.story.SeriesModels
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
-import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -127,7 +124,7 @@ class HomePreferences(private val preferenceStore: PreferenceStore) {
 
         /** For what nothing is injected into: composables and code Mihon calls. */
         val instance: HomePreferences by lazy {
-            Injekt.get<Application>().metroGraph<HomeGraph>().homePreferences
+            Injekt.get<Application>().metroGraph<HomePreferencesGraph>().homePreferences
         }
     }
 }
@@ -148,11 +145,6 @@ enum class SideCategories(val title: StringResource) {
 enum class TabBarSize { DEFAULT, LARGE }
 
 @ContributesTo(AppScope::class)
-interface HomeGraph {
+interface HomePreferencesGraph {
     val homePreferences: HomePreferences
-    val homeData: HomeData
-    val savedPages: SavedPages
-    val getManga: GetManga
-    val placeReader: PlaceReader
-    val seriesModels: SeriesModels
 }

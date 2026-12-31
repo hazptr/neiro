@@ -29,8 +29,9 @@ areas series thumbnails
 areas series uploads
 areas setup track
 areas story uploads
+circle neiro/downloads/ChapterFiles.kt 25  # was part of the one with tracking, which HomePreferences held together
 circle neiro/series/SeriesSettings.kt 11
-circle neiro/track/AutoTracking.kt 60  # a fix for renamed series in Next 23 joined it; step 1c splits it
+circle neiro/track/AutoTracking.kt 22
 draws neiro/chapters/ChapterSheetModel.kt neiro.story.ChapterWork
 draws neiro/discover/DiscoverFetch.kt neiro.updates.UpdateSchedule
 draws neiro/downloads/NotOnSource.kt neiro.migration.migrationGraph
@@ -103,7 +104,7 @@ fetches neiro/gestures/TabHolds.kt HomeGraph
 fetches neiro/history/HistoryFind.kt HistoryFindGraph
 fetches neiro/history/HistoryFind.kt SeriesLists
 fetches neiro/home/BesideScene.kt HomePreferences.instance
-fetches neiro/home/HomePreferences.kt HomeGraph
+fetches neiro/home/HomePreferences.kt HomePreferencesGraph  # was HomeGraph, which names the series page and tracking
 fetches neiro/home/HomeTab.kt HomePreferences.instance
 fetches neiro/home/HomeTab.kt HomeUiGraph
 fetches neiro/home/LoadAhead.kt NotOnSource
