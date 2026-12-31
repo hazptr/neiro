@@ -19,6 +19,51 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 - Migrating: when the library couldn't be changed after the downloads moved, the next start finishes it.
 - Material look, light: a series opened from a link, shortcut or notification has a light clock over its dark banner.
 
+## 0.21.3.48
+### Added
+- Track automatically: after you log in to a tracker, Neiro asks once if it should track your library there. Also in Settings > Tracking.
+- Look up series on MangaBaka, for series whose source has no tracker links. It shows you the match before anything is tracked, and one link is enough to fill in your other trackers.
+- Refresh metadata, for series added before their source had tracker links. Neiro recommends it once when it helps, also in Settings > Tracking.
+- Hold Track to track privately, on trackers that have private entries.
+- Trackers that keep times: pick the time of a start or finish date, not only the day.
+- Locked filter in the chapter list.
+- Download queue: "Use mobile data" when it waits for Wi-Fi.
+
+### Changed
+- Line look: a new logo, and its line runs out to both edges of the screen when the app opens.
+- Each look has its own animations for pages, sheets, menus, tabs and lists. Switching tabs and opening the library's filters is smoother.
+- Series page: tracking is one row under the cover, with your trackers, status and score.
+- "Match other trackers" is now "Look up series on MangaBaka", in Settings > Tracking.
+- Menus and the messages at the bottom are in the app's own look.
+- Download queue: shows what it waits for, and continues after a lost connection or a full disk.
+- Failed downloads are in their own group with the reason. Retry all or Remove all, Resume leaves them alone.
+- A paused download queue stays paused after a library update or a restart.
+- High quality reader: shaders can measure a whole page first, for example its brightness.
+- New translations from Mihon.
+
+### Fixed
+- Library: covers jumped when you selected one or had a tray open.
+- Library: empty after going back while a series was still opening.
+- What didn't load without a connection loads by itself once it's back.
+- "Next chapter around" on series that are on hiatus, cancelled or finished.
+- One per chapter: a number written in two ways, like 5 and 5.0 or 19a and 19.1, counts once in the unread badge and in Updates.
+- Series page: every chapter you started says its page, none a percentage.
+- Reader: animated pages kept using battery after you left the app or turned the screen off.
+- Reading a chapter set your tracker back when you were further along there.
+- Trackers: start and finish dates are set when you begin and finish, the ones you picked stay, and they no longer move by a day in another time zone.
+- Trackers: chapters read offline get the day you read them, not the day you were back online.
+- AniList and MyAnimeList: dates you changed on the site were overwritten. MyAnimeList: series you removed from your list came back.
+- MangaUpdates, Hikka and Anime-Planet: some updates lost your progress, note or volumes there.
+- Mark as read on a notification didn't update your trackers.
+- Deleting a download could take the whole series or source when the storage failed to answer for a moment.
+- Downloads you deleted could download again, or leave unfinished and empty folders behind.
+- Migrating: read marks, categories and trackers move together or not at all, and it says so when it doesn't work.
+- After a series moved to another source, its queued chapters still came from the old one.
+- The app could hang at the start after it was closed during a migration.
+- Local source: some EPUB files showed the date of the file, not their own.
+- WebView: sites that need a computer or a tablet no longer see a phone.
+- The back gesture's animation works on ColorOS 17.
+
 ## Next 21
 ### Changed
 - Line look: a new logo with a smoother line, in the app icon, the launch, About and notifications.
