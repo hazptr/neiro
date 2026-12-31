@@ -408,9 +408,12 @@ fun ExplorerSeriesScreen(route: ExplorerSeriesRoute) {
                                     MaterialSymbols.Rounded.SelectAll,
                                 ) {
                                     scope.launch {
-                                        selected = withContext(Dispatchers.Default) {
-                                            chapters?.keysBut(busy).orEmpty()
+                                        val keys = withContext(Dispatchers.Default) {
+                                            ExplorerModel.allOf(chapters?.rows.orEmpty())
+                                                .mapTo(HashSet()) { collisionKey(it.file) } - busy
                                         }
+                                        // An unclear one the user picked stays picked
+                                        selected = selected + keys
                                     }
                                 },
                             ),

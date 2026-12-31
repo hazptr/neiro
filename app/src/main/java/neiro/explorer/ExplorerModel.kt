@@ -160,6 +160,9 @@ object ExplorerModel {
     fun before(chapters: List<Chapter>, at: Int): Chapter? = chapters.subList(at + 1, chapters.size)
         .firstOrNull { it.isRecognizedNumber && it.chapterNumber != chapters[at].chapterNumber }
 
+    /** What Select all picks of a series' [chapters]: an unclear one may be another's, so only by itself. */
+    fun allOf(chapters: List<ExplorerChapter>): List<ExplorerChapter> = chapters.filter { it.unclear == null }
+
     /** The unclear files of [series] to ask about, by series and name. */
     fun unclear(series: List<ExplorerSeries>): List<Pair<ExplorerSeries, ExplorerChapter>> =
         sorted(series, ExplorerSort.NAME).flatMap { one ->

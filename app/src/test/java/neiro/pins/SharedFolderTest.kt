@@ -172,6 +172,18 @@ class SharedFolderTest {
     }
 
     @Test
+    fun `Select all in the list of a row leaves it, for Delete and Move to`() =
+        listOf(true, false).forEach { isDelete ->
+            pinned {
+                renamed()
+                val row = load().single { it.manga?.id == OLD }
+                val all = listOf(ExplorerSelection(row, ExplorerModel.allOf(row.chapters)))
+                if (isDelete) now.explorer.delete(all) else now.explorer.moveTo(all, now.manga(3))
+                storage.names(OLD_FOLDER) shouldBe listOf("Chapter 2", "Chapter 7")
+            }
+        }
+
+    @Test
     fun `picked itself it goes`() = pinned {
         renamed()
         val row = load().single { it.manga?.id == OLD }
