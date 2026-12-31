@@ -9,6 +9,8 @@ import neiro.downloads.FakeStorage
 import neiro.downloads.KeptChapterBackup
 import neiro.downloads.validNames
 import neiro.downloads.withoutCbz
+import neiro.explorer.ExplorerChapter
+import neiro.explorer.ExplorerSelection
 import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -20,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Random runs of all that touches download files, by the app and by hand, with the app killed and the storage gone at
  * any point: a file the app has made is known as its chapter's for good, none is shown for a chapter it isn't, and a
- * delete takes what it was asked to and nothing else.
+ * delete takes what it was asked to and nothing else. No chapter loses its read mark or gets one of another number.
  *
  * `-Pneiro.proof=1 -Pneiro.runs=20000 -Pneiro.first=1` runs more, `-Pneiro.seed=5` one.
  */
@@ -83,6 +85,18 @@ class DownloadIndexWalkTest {
 
         /** The series one step may have moved the files of, onto the other. */
         private var moving: Pair<Long, Long>? = null
+
+        /** The files that had a chapter in a list: it stays there with them, whatever the source lists. */
+        private val shownOnce = HashSet<String>()
+
+        /** The numbers read in each series so far. */
+        private val read = HashMap<Long, MutableSet<Double>>()
+
+        /** The rows that were read at the last check, with their urls: an id comes again. */
+        private var marked = emptySet<Pair<Long, String>>()
+
+        /** The series this step may bring marks to from another. */
+        private var markedByMove: Long? = null
 
         private val library = listOf(OLD, NEW, 3L)
 
@@ -174,6 +188,7 @@ class DownloadIndexWalkTest {
             isRough = false
             may = emptySet()
             moving = null
+            markedByMove = null
             var must = emptySet<String>()
             val id = all.random(random)
             val mode = random.nextInt(10)
@@ -184,6 +199,13 @@ class DownloadIndexWalkTest {
                 app.now.index.awaitIndex()
                 app.storage.failList.clear()
             }
+            if (random.nextInt(4) == 0) {
+                val row = app.now.chaptersOf(id).random(random)
+                log("  read $id ${row.url}")
+                app.data.exec("UPDATE chapter SET user_read = 1 WHERE id = ?", row.id)
+                read.getOrPut(id, ::HashSet) += row.chapterNumber
+            }
+            if (random.nextInt(12) == 0) readsAsEmpty(id)
             // Quiet, killed before or after a change of the storage, or the storage gone from one on
             if (mode == 0) app.storage.crashAt = app.storage.ops + random.nextInt(6)
             if (mode == 0) app.storage.diesAfter = random.nextBoolean()
@@ -229,15 +251,7 @@ class DownloadIndexWalkTest {
                                 files().filter { it.folder == folder && it.content !in truths }.map { it.content }
                             app.now.deleteAllFromSeries(id)
                         } else {
-                            val file = files().randomOrNull(random)
-                            log("${how}Manage deletes ${file?.folder} ${file?.name}")
-                            if (file != null) {
-                                // An archive beside a folder is one with it
-                                may = stored.filter { it.folder == file.folder }
-                                    .filter { it.name.withoutCbz == file.name.withoutCbz }.map { it.content }.toSet()
-                                // It lists what the cache has
-                                if (manage(file)) must = may
-                            }
+                            must = files().randomOrNull(random)?.let { manage(it, stored, how) }.orEmpty()
                         }
 
                         8 -> {
@@ -253,6 +267,7 @@ class DownloadIndexWalkTest {
                             val to = (library - from).random(random)
                             log("${how}migrate $from to $to")
                             moving = from to to
+                            markedByMove = to
                             app.now.migrate(from, to)
                         }
 
@@ -341,25 +356,97 @@ class DownloadIndexWalkTest {
             val list = lists.getValue(id).toMutableList()
             repeat(random.nextInt(1, 4)) {
                 val at = list.indices.randomOrNull(random) ?: return@repeat
-                when (random.nextInt(6)) {
+                when (random.nextInt(7)) {
                     0, 1 -> list += new(id)
+
                     2 -> if (list.size > 1) list.removeAt(at)
+
                     3 -> list[at] = list[at].copy(name = new(id).name)
+
                     4 -> list[at] = list[at].copy(url = url(id))
+
                     5 -> list[at] = list[at].copy(group = new(id).group)
+
+                    6 -> list[at].name.let { name ->
+                        if (list.any { it.name != name }) list.removeAll { it.name == name }
+                    }
                 }
             }
             lists[id] = list
         }
 
-        private suspend fun manage(file: OnDisk): Boolean {
+        /** Deletes or moves [file], or all of its row, in Manage downloads; what must be gone then. */
+        private suspend fun manage(file: OnDisk, stored: List<OnDisk>, how: String): Set<String> {
             app.now.explorer.scan()
-            val series = app.now.explorer.load(emptySet())
-                .singleOrNull { "/${it.ref.source}/${it.ref.series}" == file.folder } ?: return false
+            val hidden = if (random.nextInt(4) == 0) setOf(all.random(random)) else emptySet()
+            val rows = app.now.explorer.load(hidden).filter { "/${it.ref.source}/${it.ref.series}" == file.folder }
+
+            // An archive beside a folder is one with it
+            fun List<OnDisk>.of(chapters: List<ExplorerChapter>) = filter { one ->
+                one.folder == file.folder && chapters.any { it.file.withoutCbz == one.name.withoutCbz }
+            }
+            withClue("Hidden $hidden") {
+                rows.flatMap { stored.of(it.chapters) }.count { truths[it.content]?.series in hidden } shouldBe 0
+            }
+            // It lists what the cache has
+            val series = rows.singleOrNull { stored.of(it.chapters).any { one -> one.content == file.content } }
+                ?: return emptySet()
             val picked = series.chapters.filter { it.file.withoutCbz == file.name.withoutCbz }
-            if (picked.isEmpty()) return false
-            app.now.explorer.delete(listOf(neiro.explorer.ExplorerSelection(series, picked)))
-            return true
+            val isWhole = random.nextBoolean()
+            val selection = ExplorerSelection(series, picked.takeUnless { isWhole })
+            val taken = stored.of(selection.items)
+            val owner = series.manga?.id
+            withClue("In the row of $owner: ${taken.map { it.name to truths[it.content] }}") {
+                taken.all {
+                    truths[it.content]?.series.let { of -> of == null || owner == null || of == owner }
+                } shouldBe
+                    true
+            }
+            val contents = taken.map { it.content }.toSet()
+            if (random.nextInt(3) > 0) {
+                log("${how}Manage deletes ${file.folder} $owner ${selection.items.map { it.file }}")
+                may = contents
+                app.now.explorer.delete(listOf(selection))
+                return contents
+            }
+            val target = (library - setOfNotNull(owner)).random(random)
+            log("${how}Manage moves ${file.folder} $owner ${selection.items.map { it.file }} to $target")
+            moving = owner?.let { it to target }
+            // Of two files of a chapter one goes by its name there
+            val twice = contents.mapNotNull { truths[it] }.groupBy { it.series to it.url }.filterValues { it.size > 1 }
+            contents.filter { content -> owner == null || truths[content]?.let { it.series to it.url } in twice }
+                .forEach { truths.remove(it) }
+            markedByMove = target
+            app.now.explorer.moveTo(listOf(selection), app.now.manga(target))
+            return emptySet()
+        }
+
+        /** The downloads folder reads as empty for a while, in which the source has other chapters and [id] migrates. */
+        private suspend fun readsAsEmpty(id: Long) {
+            val folder = folder(id)
+            val has = files().any { it.folder == folder && truths[it.content]?.series == id }
+            val root = app.storage.dir("")!!.children
+            val away = root.toMap()
+            root.clear()
+            app.now.index.rebuild()
+            change(id)
+            log("  reads as empty: refresh $id ${lists[id]}")
+            refresh(id)
+            if (id in library && random.nextBoolean()) {
+                val to = (library - id).random(random)
+                log("  and migrate $id to $to")
+                moving = id to to
+                markedByMove = to
+                app.now.migrate(id, to)
+                if (has) withClue("Left behind") { app.now.manga(id).favorite shouldBe true }
+                ownLibrary()
+            }
+            root.clear()
+            root += away
+            app.now.index.rebuild()
+            check()
+            moving = null
+            markedByMove = null
         }
 
         private suspend fun byHand() {
@@ -472,6 +559,7 @@ class DownloadIndexWalkTest {
             val now = app.now
             val shown = all.associateWith { id -> now.downloaded(id) }
             val rows = all.associateWith { id -> now.chaptersOf(id) }
+            checkMarks(rows)
             val keys = all.associateBy { SeriesKey.of(now.manga(it)) }
             val stored = files()
             val found = all.associateWith { HashSet<Long>() }
@@ -493,13 +581,32 @@ class DownloadIndexWalkTest {
 
                         truth != null && !isSame(truth, told, row) -> error("Another's")
 
+                        truth != null && row == null && told?.url == truth.url && file.content in shownOnce &&
+                            file.folder == folder(truth.series) -> error("No chapter")
+
                         truth != null -> truths[file.content] =
                             Truth(told!!.series, told.url, listed(told.series, told.url) ?: truth.last)
                     }
                 }
+                if (row != null) shownOnce += file.content
                 if (row != null && file.folder == folder(told.series)) found.getValue(told.series) += row.id
             }
             withClue("Shown as downloaded") { shown shouldBe found }
+        }
+
+        private fun checkMarks(rows: Map<Long, List<Chapter>>) {
+            rows.forEach { (id, chapters) ->
+                val numbers = read.getOrPut(id, ::HashSet)
+                val (isRead, isUnread) = chapters.partition { it.read }
+                if (id == markedByMove) numbers += isRead.map { it.chapterNumber }
+                withClue("Marked read in $id") {
+                    isRead.filter { it.chapterNumber !in numbers }.map { it.url } shouldBe emptyList()
+                }
+                withClue("No longer read in $id") {
+                    isUnread.filter { it.id to it.url in marked }.map { it.url } shouldBe emptyList()
+                }
+            }
+            marked = rows.values.flatten().filter { it.read }.mapTo(HashSet()) { it.id to it.url }
         }
 
         /** Whether the chapter [told] is the one of [truth]: as it was, or as what a refresh or a migration made of it. */

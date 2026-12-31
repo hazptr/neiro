@@ -315,6 +315,8 @@ class FilesByNameTest {
         chapter(23, NEW, 3)
         downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2", "Chapter 3")
         now.index.awaitIndex()
+        // The one in the background may still go on, and see the new title before the rename
+        val _ = now.chapterFiles.lookAtAll()
         renameSeries(OLD, "Lantern Bay")
         storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1", "Chapter 3")
         storage.names("/Northwind (EN)/Lantern Bay") shouldBe listOf("Chapter 2")
