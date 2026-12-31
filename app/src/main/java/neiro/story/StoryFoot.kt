@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DownloadDropdownMenu
-import eu.kanade.presentation.util.formatChapterNumber
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Favorite
@@ -218,6 +217,3 @@ internal fun notDownloadedButton(): MainButton {
         enabled = false,
     )
 }
-
-internal fun numberOf(chapter: Chapter): String? =
-    chapter.chapterNumber.takeIf { chapter.isRecognizedNumber }?.let(::formatChapterNumber)
