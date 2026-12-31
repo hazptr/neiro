@@ -1,29 +1,51 @@
 #!/usr/bin/env python3
-"""Who may import whom in Neiro's own code (PORTING.md, "Boundaries"). Reads the imports, and who fetches from the static
-door `SeriesLists.graph`, which its own package needs no import for: no Gradle, a second.
+"""Who may use what in Neiro's own code (PORTING.md, "Boundaries"). Reads the files as text: no Gradle, about a second.
 
-  scripts/check-boundaries
+  scripts/check-boundaries [commit]
 
-It also reads who names a download folder after the title that shows.
-
-scripts/boundaries.txt has today's exceptions, "<rule> <file> <import>". A run takes the lines out that no longer hold
-and never adds one. Only `chapters` and `files`, the lists of who writes those, may get a line by hand.
+scripts/boundaries.txt has today's exceptions, "<rule> <what>". A run takes the lines out that no longer hold and never
+adds one. A line added by hand since the commit (HEAD if none is named) needs its reason: "<rule> <what>  # <why>".
 """
+import collections
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST = ROOT / "scripts/boundaries.txt"
-MODULES = ("app", "core/common", "data", "domain", "presentation-core", "neiro/series", "neiro/testing")
+# What stands below every area. The modules in neiro/ don't: they have areas of their own
+BELOW = ("core/common", "data", "domain", "presentation-core")
 RULES = {
     "draws": "a file that doesn't draw imports one that does: give the setting, word or helper a file of its own",
     "looks": "the looks are below the features: hand it in",
     "statics": "a class that fetches what it needs: take it through the constructor",
     "series": ":neiro:series knows no Android, app, graph, words or threads: hand it in",
-    "chapters": "a new writer of chapters: if there has to be one, add it to scripts/boundaries.txt",
+    "chapters": "a new writer of chapters: use one of those there are",
     "folders": "the user may have given the series another title, its folder keeps the source's: pass sourceTitle",
-    "files": "a new place that touches download files: if there has to be one, add it to scripts/boundaries.txt",
+    "files": "a new place that touches download files: ask SeriesFiles",
+    "areas": "the first didn't need the second before: take a small function through the constructor, or give a type "
+    "both need a file below them",
+    "circle": "it has joined files that all need each other, more than ten: take the new link out",
+    "fetches": "an object fetched from anywhere: a page makes its view model with it, all else is handed it",
+    "tables": "SQL on a table stands in its store alone: add a function there",
+    "parts": "PARTS in this script says what each part of tracking may use: ask one of those",
+}
+# What stands only where the list says, wherever it is in a file, SQL too. A step that closes a door adds its line
+DOORS = {
+    "chapters": re.compile(r"(?<=^import )tachiyomi\.domain\.chapter\.model\.ChapterUpdate$", re.M),
+    "files": re.compile(r"(?<=^import )com\.hippo\.unifile\.UniFile$", re.M),
+}
+# The parts of tracking, each a file of that name, and the parts it may use. Counts from the day the file is there
+STORES = "Logins Wishes Line Journal Findings"
+PARTS = {
+    **dict.fromkeys(STORES.split(), ""),
+    "Gate": "",
+    "Identity": "Wishes",
+    "Facts": "Logins Wishes Line Findings Identity Gate",
+    "Lists": "Logins",
+    "Linker": f"Facts Identity Lists {STORES}",
+    "Scan": f"Facts Identity Linker {STORES}",
 }
 # A call that names a series' download folder with the title that shows
 FOLDERS = re.compile(
@@ -33,70 +55,202 @@ FOLDERS = re.compile(
 )
 COMPOSE = re.compile(r"androidx\.compose\.(?!runtime\.(Immutable|Stable)$)")
 STATICS = re.compile(r"uy\.kohesive\.injekt\.|mihon\.core\.metro\.metroGraph$|neiro\.uploads\.SeriesLists\.graph$")
+INSTANCE = re.compile(r"\b[A-Z]\w*\.instance\b")
+GRAPH = re.compile(r"\bmetroGraph\b(?:<\w+>)?|\b[a-z]\w*Graph\(\)")
+VIEW_MODEL = re.compile(r"\bviewModel\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}")
 LOOKS = {"look", "gestures", "scroll", "selection", "ui"}
 OUTSIDE = re.compile(
     r"android\.|androidx\.(?!compose\.runtime\.(Immutable|Stable)$)|eu\.kanade\.|uy\.kohesive\.|dev\.zacsweers\.|"
     r"mihon\.core\.metro\.|tachiyomi\.(i18n|presentation)\.|kotlinx\.coroutines\.Dispatchers$",
 )
+# A declaration outside any class: its kind, what it extends and its name
 DECLARED = re.compile(
     r"^(?:@\w+\s+)*(?:(?:public|internal|data|sealed|enum|value|abstract|open|annotation|inline|suspend|const|operator|"
-    r"infix|tailrec|fun)\s+)*(?:class|object|interface|typealias|fun|va[lr])\s+(?:<.*?>\s+)?(?:[\w.<>?, *]*\.)?`?(\w+)",
+    r"infix|tailrec|fun)\s+)*(class|object|interface|typealias|fun|va[lr])\s+(?:<.*?>\s+)?([\w.<>?, *]*\.)?`?(\w+)",
     re.M,
+)
+# A function, value or parameter of the file, which hides one of the package with the same name
+LOCAL = re.compile(r"\b(?:fun|va[lr])\s+(?:<.*?>\s+)?(?:[\w<>?]+\.)?(\w+)|\b(\w+):\s")
+COMMENT_OR_STRING = re.compile(
+    r'/\*[\s\S]*?\*/|//.*|"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|' r"'(?:\\.|[^'\\\n])'",
 )
 
 
 class File:
     def __init__(self, path):
         text = path.read_text()
-        self.name = path.as_posix().split("/src/main/", 1)[1].split("/", 1)[1]
-        self.module = path.relative_to(ROOT).as_posix().split("/src/main/")[0]
+        self.path = path.relative_to(ROOT).as_posix()
+        self.module, name = self.path.split("/src/main/")
+        self.name = name.split("/", 1)[1]
         self.package = re.search(r"^package (\S+)", text, re.M)[1]
+        self.area = (self.package.split(".") + [""])[1]
         self.imports = re.findall(r"^import (\S+)", text, re.M)
-        if re.search(r"\bSeriesLists\.graph\b", text):
-            self.imports.append("neiro.uploads.SeriesLists.graph")
-        self.declares = {f"{self.package}.{name}" for name in DECLARED.findall(text)}
         self.draws = any(map(COMPOSE.match, self.imports))
+        # Without comments, and `code` without the words of strings too, only the code in them
+        self.text = COMMENT_OR_STRING.sub(lambda it: "\n" * it[0].count("\n") if it[0][0] == "/" else it[0], text)
+        self.code = COMMENT_OR_STRING.sub(lambda it: " ".join(re.findall(r"\$\{.*?\}|\$\w+", it[0])), self.text)
+        self.code = re.sub(r"^(?:package|import) .*", "", self.code, flags=re.M)
+        # Named in full, without an import
+        self.imports += set(re.findall(r"(?<![\w.])neiro(?:\.[a-z]\w*)+(?:\.[A-Z]\w*)?", self.code))
+        if re.search(r"\bSeriesLists\.graph\b", self.code):
+            self.imports.append("neiro.uploads.SeriesLists.graph")
+        self.declared = DECLARED.findall(self.code)
+        self.declares = {f"{self.package}.{name}" for _, _, name in self.declared}
+
+    def line(self, name):
+        """Where [name] stands first, as "path:line"."""
+        name = name if name in self.text else name.rsplit(".", 1)[-1]
+        found = re.search(rf"^(?!package ).*?(?<!\w){re.escape(name)}(?!\w)", self.text, re.M)
+        return f"{self.path}:{self.text.count(chr(10), 0, found.end()) + 1}" if found else self.path
+
+
+def links_of(files):
+    """The files each file uses, with the name it does so by: from its imports, and from the words of its package."""
+    declares, package = collections.defaultdict(list), collections.defaultdict(list)
+    for file in files:
+        for kind, extends, name in file.declared:
+            declares[f"{file.package}.{name}"].append(file)
+            package[file.package].append((kind, extends, name, file))
+    links = {file: {} for file in files}
+    for file in files:
+        for name in file.imports:
+            # A nested name counts as the one it is in
+            for outer in (name.rsplit(".", up)[0] for up in range(3)):
+                links[file].update((other, name) for other in declares.get(outer, ()) if other is not file)
+        local = {name for names in LOCAL.findall(file.code) for name in names}
+        alone, dotted = (set(re.findall(rf"{before}\w+", file.code)) for before in (r"(?<![\w.])", r"(?<=\.)"))
+        for kind, extends, name, other in package[file.package]:
+            is_type = kind in ("class", "object", "interface", "typealias")
+            is_seen = other is not file and (other.module != "app" or file.module == "app")
+            if is_seen and name in (dotted if extends else alone) and (is_type or name not in local):
+                links[file].setdefault(other, name)
+    return links
 
 
 def broken(file, drawn):
-    """The rules [file] breaks, each with the import that does; [drawn] is every name only files that draw declare."""
-    area = (file.package.split(".") + [""])[1]
+    """The rules [file] breaks by what it names, each with that; [drawn] is every name only files that draw declare."""
     for name in file.imports:
         # A nested name counts as the one it is in
         inside = [name.rsplit(".", up)[0] for up in range(3)]
         # NeiroEntries lists the app's screens
-        if not file.draws and area != "navigation" and drawn.intersection(inside):
+        if not file.draws and file.area != "navigation" and drawn.intersection(inside):
             yield "draws", name
-        if area in LOOKS and re.match(r"neiro\.(\w+)\.", name) and name.split(".")[1] not in LOOKS:
+        if file.area in LOOKS and re.match(r"neiro\.(\w+)\.", name) and name.split(".")[1] not in LOOKS:
             yield "looks", name
         if not file.draws and STATICS.match(name):
             yield "statics", name
         if file.module == "neiro/series" and OUTSIDE.match(name):
             yield "series", name
-        if name == "tachiyomi.domain.chapter.model.ChapterUpdate":
-            yield "chapters", name
-        if name == "com.hippo.unifile.UniFile":
-            yield "files", name
+    for rule, door in DOORS.items():
+        for name in door.findall(file.text):
+            yield rule, name
+    # `statics` has the graphs of files that don't draw
+    code = VIEW_MODEL.sub("", file.code)
+    for name in INSTANCE.findall(code) + (GRAPH.findall(code) if file.draws else []):
+        yield "fetches", name
+
+
+def linked(links):
+    """The links between areas and between the parts of tracking that aren't allowed, and who is in a large circle."""
+    for file, others in links.items():
+        part = pathlib.Path(file.name).stem
+        for other, name in others.items():
+            # Both of these name all the others: where the app starts, and the list of its screens
+            is_area = file.package.startswith("neiro.") and file.area not in ("app", "navigation", other.area)
+            if is_area and other.module not in BELOW and other.area not in LOOKS:
+                yield "areas", f"{file.area} {other.area}", file, name
+            used = pathlib.Path(other.name).stem
+            if file.package == other.package == "neiro.track" and part in PARTS and used in PARTS:
+                if used not in PARTS[part].split():
+                    yield "parts", f"{part} {used}", file, name
+    links = {file: [other for other in others if not other.draws] for file, others in links.items() if not file.draws}
+    reached = {}
+    for file in links:
+        reached[file], ahead = set(), [file]
+        while ahead:
+            new = set(links[ahead.pop()]) - reached[file]
+            reached[file] |= new
+            ahead += new
+    for file in links:
+        circle = {other for other in reached[file] if file in reached[other]}
+        if len(circle) > 10:
+            yield "circle", file.name, file, circle
+
+
+def shared_tables(files):
+    """Who has SQL on a table of another store. The store is the one that tells of its changes, or names it most."""
+    tables = next(file for file in files if file.name == "neiro/data/db/NeiroTables.kt")
+    named = {
+        file: collections.Counter(re.findall(r"\bNeiroTables\.\w+(?:\.name\b)?|\bneiro_\w+", file.text))
+        for file in files if file is not tables and file.module != "neiro/testing"
+    }
+    for key, table in re.findall(r'val (\w+) = NeiroTable\(\s*name = "(\w+)"', tables.text):
+        key = f"NeiroTables.{key}"
+        sql = {file: names[table] + names[f"{key}.name"] for file, names in named.items()}
+        users = sorted((file for file in sql if sql[file]), key=lambda file: (named[file][key], sql[file], file.name))
+        for file in users[:-1]:
+            yield table, file, table if named[file][table] else f"{key}.name"
+
+
+def read(commit, path):
+    """[path] as it was at [commit], empty if it wasn't there."""
+    return subprocess.run(
+        ["git", "show", f"{commit}:{path}"], cwd=ROOT, capture_output=True, text=True,
+    ).stdout
+
+
+def lines_of(text):
+    """Each line of the list with its reason, if it has one."""
+    return {line.split("#")[0].strip(): line.partition("#")[2].strip() for line in text.splitlines() if line.strip()}
 
 
 def main():
-    paths = [path for module in MODULES for path in (ROOT / module / "src/main").glob("*/neiro/**/*.kt")]
-    files = [File(path) for path in paths]
+    folders = [ROOT / module / "src/main" for module in ("app", *BELOW)] + sorted(ROOT.glob("neiro/*/src/main"))
+    files = [File(path) for folder in folders for path in folder.glob("*/neiro/**/*.kt")]
     drawn = {name for file in files if file.draws for name in file.declares}
     drawn -= {name for file in files if not file.draws for name in file.declares}
-    hits = {f"{rule} {file.name} {name}": rule for file in files for rule, name in broken(file, drawn)}
+    links = links_of(files)
+    # Each line that belongs on the list, and where to look
+    hits = {f"{rule} {file.name} {name}": (file, name) for file in files for rule, name in broken(file, drawn)}
+    for rule, what, file, name in linked(links):
+        hits.setdefault(f"{rule} {what}", (file, name))
+    for table, file, name in shared_tables(files):
+        hits[f"tables {file.name} {table}"] = (file, name)
     # Mihon's files too: most of the folders are named there
     for path in (ROOT / "app/src/main").glob("**/*.kt"):
-        for call in FOLDERS.findall(path.read_text()):
-            hits[f"folders {path.relative_to(ROOT)} {call.split('(')[0]}"] = "folders"
-    known = LIST.read_text().splitlines()
-    kept = sorted(line for line in known if line in hits)
+        text, name = path.read_text(), path.relative_to(ROOT).as_posix()
+        for call in FOLDERS.finditer(text):
+            line = text.count("\n", 0, call.start()) + 1
+            hits[f"folders {name} {call[0].split('(')[0]}"] = (None, f"{name}:{line}")
+
+    known = lines_of(LIST.read_text())
+    kept = {line: why for line, why in sorted(known.items()) if line in hits}
     if kept != known:
-        LIST.write_text("".join(f"{line}\n" for line in kept))
-    new = sorted(set(hits) - set(known))
-    for line in new:
-        print(f"{line}\n    {RULES[hits[line]]}")
-    sys.exit(bool(new))
+        LIST.write_text("".join(f"{line}  # {why}\n" if why else f"{line}\n" for line, why in kept.items()))
+    failed = False
+    for line in sorted(set(hits) - set(known)):
+        failed = True
+        rule, (file, name) = line.split()[0], hits[line]
+        where = file.line(name) if file and rule != "circle" else name
+        if rule == "circle":
+            # Rather one that was in it before
+            other = min((it for it in links[file] if it in name), key=lambda it: f"circle {it.name}" not in known)
+            where = f"{file.line(links[file][other])} needs {other.name}"
+        print(f"{line}\n    {where}\n    {RULES[rule]}")
+    commit = (sys.argv[1:] or ["HEAD"])[0]
+    before, rules = lines_of(read(commit, "scripts/boundaries.txt")), read(commit, "scripts/check-boundaries")
+    for line, why in kept.items():
+        rule, *what = line.split()
+        # A new rule brings what it finds on its first day
+        if not before or line in before or f'"{rule}": ' not in rules:
+            continue
+        if not why:
+            failed = True
+            print(f"{line}\n    scripts/boundaries.txt\n    added to the list: change the code, or say why after a #")
+        elif rule == "areas" and f"areas {what[1]} {what[0]}" in hits:
+            failed = True
+            print(f"{line}\n    scripts/boundaries.txt\n    {what[1]} needs {what[0]} already: no reason is good enough")
+    sys.exit(failed)
 
 
 main()

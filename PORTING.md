@@ -97,17 +97,32 @@ After the merge:
 - **Modules:** `:neiro:series` has the rules for a series' chapters and uploads, what counts and lists them and where the series stands, `:neiro:testing` what tests share
   (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). Both are lines in
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
-  the `strict` task's list there and in `MODULES` of `scripts/check-boundaries`. `build.yml` uploads the test reports of all. No module for each feature.
+  the `strict` task's list there; `scripts/check-boundaries` finds it by itself. `build.yml` uploads the test reports of all. No module for each feature.
 - **Boundaries:** `scripts/check-boundaries` takes a second and needs no Gradle, so run it before each commit (CI: **Strict checks**).
-  It reads imports, who asks `SeriesLists.graph`, and who names a download folder after the title that shows, in Mihon's files too. Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
-  By hand only the new path of a file that moved goes in, and the writers below.
-  - A file that doesn't draw (no Compose) imports none that does. A setting, word or helper both need gets its own file.
-  - The looks (`look`, `gestures`, `scroll`, `selection`, `ui`) import no feature.
-  - What a class needs comes through its constructor, the time and what it asks of the app (as a function) too: no `Injekt`
-    or `metroGraph`, nor `SeriesLists.graph`. `:neiro:series` has no Android, app, words or dispatchers at all.
-  - New rules and stores for series, chapters and downloaded files start in `:neiro:series`, their tables in `:data`.
-    What needs the app (hooks, backups, screens) is a thin file in `app`.
-  - A new writer of chapters (`chapters`) or place that touches download files (`files`) is a line added by hand.
+  It names the rule, the line and what to do instead. It also sees what a file uses of its own package, plain functions too.
+  Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
+  A line there is a debt. One added by hand needs its reason after a `#` (`# moved`, for a file that did), and the review names it.
+  - `draws`: a file that doesn't draw (no Compose) imports none that does. A setting, word or helper both need gets its own file.
+  - `looks`: the looks (`look`, `gestures`, `scroll`, `selection`, `ui`) use no feature.
+  - `statics`, `fetches`: what a class needs comes through its constructor, the time and what it asks of the app (as a function) too: no `Injekt`,
+    `metroGraph`, `SeriesLists.graph` or `.instance`. A page may use them to make its view model (`viewModel { }`), nowhere else.
+  - `series`: `:neiro:series` has no Android, app, words or dispatchers at all.
+  - `areas`: an area is a package under `neiro`. One uses no other it didn't use before. Free are the looks, what is in Mihon's lower modules,
+    and `app` and `navigation`, which name all others. Two that would need each other are refused even with a reason.
+  - `circle`: no file joins one of the circles of more than ten files that don't draw and all need each other.
+  - `tables`: SQL on a `neiro_` table stands in its store alone.
+  - `parts`: a part of tracking uses only those `PARTS` in the script gives it. Its row counts once `neiro.track` has a file of its name.
+  - `chapters`, `files`, `folders`: who writes chapters, who touches download files, and that a series' folder is named after its source's title.
+    A door that is closed later is a line in `DOORS`.
+- **Before you write: which part owns this?** Say it in the first line of your notes.
+  - One question, one place. About to write `isX && !isY` about where a series may go, whose a file is or which source a chapter has? Ask
+    the part that knows (`SeriesFiles` for files). If its answer is wrong, change it there.
+  - One writer for each table, setting and file: its store.
+  - Rules are plain functions in a module: facts in, answer out, without clock, network, database or `Context`. New ones for series,
+    chapters and downloaded files start in `:neiro:series`, their tables in `:data`. What needs the app (hooks, backups, screens) is a thin file in `app`.
+  - A screen draws one state made by its view model. A view model turns taps into calls and has no rules.
+  - Test a rule in its module, as a table. If that needs `mockk` or a whole world, the rule is in the wrong place.
+  - A review finding that takes more than three files with rules in them to fix means the boundary is wrong. Say so in the notes.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
 
