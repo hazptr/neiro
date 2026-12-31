@@ -731,7 +731,8 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
     }
 
     override fun close() {
-        now.scope.cancel()
+        // What still runs uses the database, and what the next app has in the objects there is one of
+        if (isStuck) now.scope.cancel() else runBlocking { now.scope.coroutineContext.job.cancelAndJoin() }
         if (!isStuck) data.close()
         HiddenSeries.reset()
         Dispatchers.resetMain()

@@ -75,6 +75,8 @@ class ReviewMoreTest {
         chapter(13, OLD, 3)
         downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2")
         now.index.rebuild()
+        // Else the next one can come before the files were looked at, and nothing is known of them
+        val _ = now.chapterFiles.lookAtAll()
         val root = storage.dir("")!!.children
         val files = root.toMap()
         root.clear()
