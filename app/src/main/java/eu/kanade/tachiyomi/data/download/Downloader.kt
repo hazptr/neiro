@@ -271,8 +271,10 @@ class Downloader(
 
                 // A source runs several of its chapters at once, so a removed one is stopped by itself
                 launch {
-                    queueState.collect { queue ->
-                        downloadJobs.keys.filter { it !in queue }.forEach { downloadJobs.remove(it)?.cancel() }
+                    queueState.collect {
+                        // As it is now: one queued since this value may already have been started
+                        downloadJobs.keys.filter { it !in queueState.value }
+                            .forEach { downloadJobs.remove(it)?.cancel() }
                     }
                 }
 
