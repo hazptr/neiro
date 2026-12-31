@@ -17,10 +17,10 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import neiro.look.Foot
 import neiro.look.LookColors
 import neiro.look.OpeningPart
 import neiro.look.OpeningPlaces
-import neiro.story.SeriesOpening
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -137,21 +137,17 @@ internal object LineJoint {
         foot?.takeIf { it.isAttached }?.let { lastHeight = it.size.height }
         return if (lastHeight > 0) lastHeight.toFloat() else with(density) { 96.dp.toPx() }
     }
-
-    /** How far the mark is on its way to the button, null while it isn't. */
-    fun share(): Float? {
-        val move = SeriesOpening.move ?: return null
-        val isJoined = move.isMoving && !move.isBeside && !SeriesOpening.setting.hasColumns && mark() != null
-        return if (isJoined) SeriesOpening.p else null
-    }
 }
 
+/** How far the mark of the bar that stood there is on its way to the button, null while it isn't. */
+internal fun Foot.joined(): Float? = opening()?.takeIf { LineJoint.mark() != null }
+
 /**
- * What is new in the bar at the foot: it comes in while the mark becomes the button, and goes while that becomes the mark.
+ * What is new in the bar at the [foot]: it comes in while the mark becomes the button, and goes while that becomes the mark.
  * Drawn so, not a layer's alpha: that one doesn't change in the picture a page leaves from.
  */
-internal fun Modifier.comesWithButton(): Modifier = drawWithContent {
-    faded(LineJoint.share()?.let { ((it - 0.35f) / 0.4f).coerceIn(0f, 1f) } ?: 1f) { drawContent() }
+internal fun Modifier.comesWithButton(foot: Foot): Modifier = drawWithContent {
+    faded(foot.joined()?.let { ((it - 0.35f) / 0.4f).coerceIn(0f, 1f) } ?: 1f) { drawContent() }
 }
 
 private inline fun DrawScope.faded(alpha: Float, draw: () -> Unit) = when (alpha) {

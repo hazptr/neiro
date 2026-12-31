@@ -19,21 +19,21 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import neiro.look.FootRail
 import neiro.look.footGround
 import neiro.look.fromStart
 import neiro.look.lookColors
-import neiro.uploads.RAIL
 import kotlin.math.round
 
 /**
- * Goes on a bar at the foot of the series' side: the chapters' line beside it, at their [rail], curves into the bar's,
- * [cy] from its top. The rows know nothing of it: what they draw is covered from the curve on, and narrows to the thin
+ * Goes on a bar at the foot of the series' side: the chapters' line beside it, at their [rail] and [railStart] from its
+ * side, curves into the bar's, [cy] from its top. The rows know nothing of it: what they draw is covered from the curve on, and narrows to the thin
  * line over it. [isTurned]: the chapters are at the bar's start.
  */
 @Composable
-internal fun Modifier.curvesInto(rail: FootRail, isTurned: Boolean, cy: Density.() -> Float): Modifier {
+internal fun Modifier.curvesInto(rail: FootRail, railStart: Dp, isTurned: Boolean, cy: Density.() -> Float): Modifier {
     val colors = lookColors
     val density = LocalDensity.current
     var height by remember { mutableFloatStateOf(0f) }
@@ -50,7 +50,7 @@ internal fun Modifier.curvesInto(rail: FootRail, isTurned: Boolean, cy: Density.
         val thin = LineThin.toPx()
         // On whole pixels, so that no seam shows where its parts meet
         val turn = round(middle - High.toPx())
-        val x = size.width + (LineMargin + RAIL).toPx()
+        val x = size.width + railStart.toPx()
         val end = round(x - Wide.toPx())
         val cover = Path().apply {
             narrowTo(x, turn, -Before.toPx(), size.height, this@drawWithCache)

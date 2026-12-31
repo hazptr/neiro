@@ -54,7 +54,8 @@ fun StoryBanner(story: Story) {
         view.hasBanner = story.banner != null
         view.color = color
     }
-    val edge = appLook.pictureEdge(PictureEdge.HEADER, 0f, color, seriesStart(story.isAtEnd))
+    val cover = seriesStart(story.isAtEnd) + appLook.margin + HEADER_COVER / 2
+    val edge = appLook.pictureEdge(PictureEdge.HEADER, 0f, color, cover)
     // Wide and low it shows about half of the picture: heads are over the middle
     val part = if (hasColumns()) BiasAlignment(0f, -0.33f) else Alignment.Center
     Crossfade(

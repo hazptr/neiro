@@ -124,7 +124,7 @@ internal fun LineButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = if (before == null) inside else inside.comesWithButton(),
+            modifier = inside,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -162,9 +162,8 @@ private fun DrawScope.sinking(picking: Float, side: Dp, colors: LookColors): Bea
     return BeadBefore(1 - picking, left, size.width - left, LineThin.toPx(), run, colors.rule)
 }
 
-/** The mark of the bar that stood there, else a piece of the line until the button has [grown] out of it. */
-private fun DrawScope.beadBefore(isWide: Boolean, grown: Float, colors: LookColors): BeadBefore? {
-    val share = if (isWide) LineJoint.share() else null
+/** The mark of the bar that stood there, [share] of the way, else a piece of the line until the button has [grown] out of it. */
+private fun DrawScope.beadBefore(share: Float?, grown: Float, colors: LookColors): BeadBefore? {
     val mark = LineJoint.mark()
     return when {
         share != null && mark != null ->
@@ -298,14 +297,14 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
     LaunchedEffect(button != null) {
         when {
             button == null -> grown.snapTo(0f)
-            still || LineJoint.share() != null -> grown.snapTo(1f)
+            still || foot.joined() != null -> grown.snapTo(1f)
             else -> grown.animateTo(1f, tween(240, easing = LookEasing))
         }
     }
     var high by remember { mutableIntStateOf(0) }
     val since = rememberSince(foot.start.active, RING_MS)
     val ground = if (rail != null) {
-        Modifier.curvesInto(rail, foot.isAtEnd) { FootTop.toPx() + high / 2f }
+        Modifier.curvesInto(rail, foot.railStart, foot.isAtEnd) { FootTop.toPx() + high / 2f }
     } else {
         Modifier
             .background(colors.bg)
@@ -367,17 +366,18 @@ internal fun LineFoot(foot: Foot, modifier: Modifier) {
                 hold = button.hold,
                 isTurned = foot.isStartInside,
                 before = {
-                    sinking(foot.picking(), side + run, colors) ?: beadBefore(rail == null, grown.value, colors)
+                    sinking(foot.picking(), side + run, colors)
+                        ?: beadBefore(foot.takeIf { rail == null }?.joined(), grown.value, colors)
                 },
-                inside = things,
+                inside = things.comesWithButton(foot),
             )
         }
         val under = if (button == null && rail == null) Color.Unspecified else colors.bg
         val style = MaterialTheme.typography.labelMedium
         // The library's stays on the thick end of the line
         val (first, last) = if (foot.isStartInside) foot.end to foot.start else foot.start to foot.end
-        val start = Modifier.align(Alignment.TopStart).then(things).comesWithButton()
-        val end = Modifier.align(Alignment.TopEnd).then(things).comesWithButton()
+        val start = Modifier.align(Alignment.TopStart).then(things).comesWithButton(foot)
+        val end = Modifier.align(Alignment.TopEnd).then(things).comesWithButton(foot)
         FootAction(foot, false, FOOT_SIDE, colors.accent, style, start, under, side = first)
         FootAction(foot, true, FOOT_SIDE, colors.accent, style, end, under, side = last)
     }

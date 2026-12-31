@@ -191,7 +191,7 @@ internal object MaterialParts : AppLookParts() {
         Spacer(modifier.height(4.dp).coverageBar(runs, lookColors.ink, MaterialTheme.colorScheme.outlineVariant, 4.dp))
 
     @Composable
-    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier {
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, cover: Dp): Modifier {
         if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 16.dp))
         val background = MaterialTheme.colorScheme.background
         return Modifier.drawWithContent {

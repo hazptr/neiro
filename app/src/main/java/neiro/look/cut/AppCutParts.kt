@@ -195,7 +195,7 @@ internal object AppCutParts : AppLookParts() {
     override val coverProgressHeight: Dp = 6.dp + SplitGap
 
     @Composable
-    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier = Modifier.clip(
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, cover: Dp): Modifier = Modifier.clip(
         when (edge) {
             PictureEdge.FOOT, PictureEdge.HEADER -> LongCutShape
             PictureEdge.END -> remember { PanelShape(start = false) }

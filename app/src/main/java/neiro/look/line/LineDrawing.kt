@@ -44,7 +44,6 @@ import neiro.look.lookMotion
 import neiro.look.onSpot
 import neiro.look.rememberTurning
 import neiro.selection.LocalTabsPlace
-import neiro.story.HEADER_COVER
 
 // The places the one line goes in Line's parts
 
@@ -53,14 +52,14 @@ import neiro.story.HEADER_COVER
  * inner corner is round.
  */
 @Composable
-internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp): Modifier {
+internal fun linePictureEdge(edge: PictureEdge, share: Float, color: Color, cover: Dp): Modifier {
     if (edge == PictureEdge.END) return Modifier.clip(RoundedCornerShape(bottomEnd = 10.dp))
     val rule = lookColors.rule
     if (edge == PictureEdge.HEADER) {
         return Modifier.drawWithContent {
             drawContent()
             fromStart {
-                headerLine(color, rule, (side + LineMargin + HEADER_COVER / 2).toPx(), size.height)
+                headerLine(color, rule, cover.toPx(), size.height)
             }
         }
     }

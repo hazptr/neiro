@@ -173,8 +173,8 @@ internal object AppLineParts : AppLookParts() {
     override val coverProgressHeight: Dp = CoverLine + LineThin
 
     @Composable
-    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp) =
-        linePictureEdge(edge, share, color, side)
+    override fun pictureEdge(edge: PictureEdge, share: Float, color: Color, cover: Dp) =
+        linePictureEdge(edge, share, color, cover)
 
     @Composable
     override fun stripMark(place: Density.() -> Rect) = lineStripMark(place)

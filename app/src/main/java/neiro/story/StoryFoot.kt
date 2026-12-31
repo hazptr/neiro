@@ -45,6 +45,7 @@ import neiro.place.SeriesStand
 import neiro.selection.rememberPicking
 import neiro.selection.untouched
 import neiro.uploads.ChapterUploads
+import neiro.uploads.RAIL
 import neiro.uploads.SameChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.MangaCover
@@ -99,8 +100,10 @@ fun StoryFoot(story: Story) {
         },
         corner = cornerRoom(),
         rail = if (hasColumns()) story.view::rail else null,
+        railStart = appLook.margin + RAIL,
         isAtEnd = story.isAtEnd,
         picking = picking::value,
+        opening = SeriesOpening::overList,
     )
     // Beside the chapters it leaves them their side down to the screen's foot, all but dimmed under three buttons
     val sides = if (hasColumns()) {

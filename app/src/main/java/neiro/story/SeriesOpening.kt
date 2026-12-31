@@ -245,6 +245,12 @@ internal object SeriesOpening {
         if (move.isBeside || screens.none { it.shows(move.goal(1 - to)) }) end()
     }
 
+    /** How far the page is over the list on all of the screen, null while it stands. */
+    fun overList(): Float? {
+        val move = move ?: return null
+        return if (move.isMoving && !move.isBeside && !setting.hasColumns) p else null
+    }
+
     /** Where the cover is on the page now, in root pixels. */
     fun landing(move: Move): Rect {
         val page = headerOf(move.page.mangaId)

@@ -120,10 +120,10 @@ internal abstract class Parts {
 
     /**
      * Goes on a picture that starts at the screen's top corner: its [edge] to the page, [share] of it read. The cover on
-     * a [PictureEdge.HEADER] is at the start of what begins at [side].
+     * a [PictureEdge.HEADER] has its middle at [cover], from the start.
      */
     @Composable
-    abstract fun pictureEdge(edge: PictureEdge, share: Float, color: Color, side: Dp = 0.dp): Modifier
+    abstract fun pictureEdge(edge: PictureEdge, share: Float, color: Color, cover: Dp = 0.dp): Modifier
 
     /** Goes round a [pictureEdge] whose picture is still being drawn, where the edge can't be seen without it. */
     @Composable
@@ -343,8 +343,9 @@ internal class TraySpots(val cover: Float, val button: Float?, val share: Float 
 /**
  * [button] is null where there's nothing to press, and [text] says why. Without an [end] its side stays empty. [corner]
  * is what the screen's round corners take of each side. [rail] is null where no chapters are beside it; they are at its
- * end, or at its start when the series [isAtEnd]. How far the actions for what is picked have its place, [picking] says
- * while drawing.
+ * end, or at its start when the series [isAtEnd], with their line [railStart] from its side. Read while drawing:
+ * [picking], how far the actions for what is picked have its place, and [opening], how far its page is over the list it
+ * comes from, null while it stands.
  */
 internal class Foot(
     val start: FootSide,
@@ -353,8 +354,10 @@ internal class Foot(
     val end: FootSide?,
     val corner: Dp = 0.dp,
     val rail: FootRail? = null,
+    val railStart: Dp = 0.dp,
     val isAtEnd: Boolean = false,
     val picking: () -> Float = { 0f },
+    val opening: () -> Float? = { null },
 ) {
     /** At the foot of the series' side, one of its own sides within the page. */
     val isBeside: Boolean get() = rail != null
