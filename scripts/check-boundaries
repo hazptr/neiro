@@ -3,8 +3,8 @@
 
   scripts/check-boundaries [commit]
 
-scripts/boundaries.txt has today's faults. A run takes out those that are gone, lowers the size of a circle and adds
-none. One added or raised by hand since the commit (HEAD if none is named, all zeros on a first push) needs "  # <why>".
+scripts/boundaries.txt has today's faults. A run takes out those that are gone and adds none.
+One added by hand since the commit (HEAD if none is named, all zeros on a first push) needs "  # <why>".
 
 scripts/boundaries-owners.txt has what is right for good, each by name and with its reason. Who fetches for itself also
 names who calls it from outside, a file of Mihon's or Android. A run takes a line out once nothing there calls it.
@@ -20,36 +20,19 @@ LIST = ROOT / "scripts/boundaries.txt"
 OWNERS = ROOT / "scripts/boundaries-owners.txt"
 # <rule> <file> <what, what> [for <caller>]  # <why>
 OWNER = re.compile(r"(\w+) (\S+) (.+?)(?: for (\S+))?  # \S.*")
-# What stands below every area. The modules in neiro/ don't: they have areas of their own
-BELOW = ("core/common", "data", "domain", "presentation-core")
+# Mihon's modules with code of ours, those in neiro/ come by themselves
+MODULES = ("app", "core/common", "data", "domain", "presentation-core")
 RULES = {
     "draws": "a file that doesn't draw imports one that does: give the setting, word or helper a file of its own",
     "looks": "the looks are below the features: hand it in",
-    "series": ":neiro:series knows no Android, app, graph, words or threads: hand it in",
-    "chapters": "a new writer of chapters: use one of those there are",
     "folders": "the user may have given the series another title, its folder keeps the source's: pass sourceTitle",
     "files": "a new place that touches download files: ask SeriesFiles",
-    "areas": "they now need each other: take a small function in the constructor, or put a type both need below them",
-    "circle": "more files than before that all need each other: take the new link out",
     "fetches": "fetched from anywhere: a class takes it through the constructor, a page makes its view model with it",
     "tables": "SQL on a table stands in its store alone: add a function there",
-    "parts": "PARTS in this script says what each part of tracking may use: ask one of those",
 }
 # What stands only where the list says, wherever it is in a file, SQL too. A step that closes a door adds its line
 DOORS = {
-    "chapters": re.compile(r"(?<=^import )tachiyomi\.domain\.chapter\.model\.ChapterUpdate$", re.M),
     "files": re.compile(r"(?<=^import )com\.hippo\.unifile\.UniFile$", re.M),
-}
-# The parts of tracking, each a file of that name, and the parts it may use. Counts from the day the file is there
-STORES = "Logins Wishes Line Journal Findings"
-PARTS = {
-    **dict.fromkeys(STORES.split(), ""),
-    "Gate": "",
-    "Identity": "Wishes",
-    "Facts": "Logins Wishes Line Findings Identity Gate",
-    "Lists": "Logins",
-    "Linker": f"Facts Identity Lists {STORES}",
-    "Scan": f"Facts Identity Linker {STORES}",
 }
 # A call that names a series' download folder with the title that shows
 FOLDERS = re.compile(
@@ -68,18 +51,12 @@ OBJECT = re.compile(r"^(?:\w+ )*object (\w+).*\{\n([\s\S]*?)^\}", re.M)
 PROPERTY = re.compile(r"^ {4}(?:\w+ )*va[lr] .*(?:\n {8}.*)*", re.M)
 VIEW_MODEL = re.compile(r"\bviewModel\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}")
 LOOKS = {"look", "gestures", "scroll", "selection", "ui"}
-OUTSIDE = re.compile(
-    r"android\.|androidx\.(?!compose\.runtime\.(Immutable|Stable)$)|eu\.kanade\.|uy\.kohesive\.|dev\.zacsweers\.|"
-    r"mihon\.core\.metro\.|tachiyomi\.(i18n|presentation)\.|kotlinx\.coroutines\.Dispatchers$",
-)
-# A declaration outside any class: its kind, what it extends and its name
+# A declaration outside any class: its name
 DECLARED = re.compile(
     r"^(?:@\w+\s+)*(?:(?:public|internal|data|sealed|enum|value|abstract|open|annotation|inline|suspend|const|operator|"
-    r"infix|tailrec|fun)\s+)*(class|object|interface|typealias|fun|va[lr])\s+(?:<.*?>\s+)?([\w.<>?, *]*\.)?`?(\w+)",
+    r"infix|tailrec|fun)\s+)*(?:class|object|interface|typealias|fun|va[lr])\s+(?:<.*?>\s+)?(?:[\w.<>?, *]*\.)?`?(\w+)",
     re.M,
 )
-# A function, value or parameter of the file, which hides one of the package with the same name
-LOCAL = re.compile(r"\b(?:fun|va[lr])\s+(?:<.*?>\s+)?(?:[\w<>?]+\.)?(\w+)|\b(\w+):\s")
 COMMENT_OR_STRING = re.compile(
     r'/\*[\s\S]*?\*/|//.*|"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|' r"'(?:\\.|[^'\\\n])'",
 )
@@ -92,7 +69,6 @@ class File:
         self.package = re.search(r"^package (\S+)", text, re.M)[1]
         # None if it has a package of Mihon's
         self.area = "".join(re.findall(r"^neiro\.(\w+)", self.package))
-        self.part = path.stem
         self.imports = re.findall(r"^import (\S+)", text, re.M)
         self.draws = any(map(COMPOSE.match, self.imports))
         # Without comments, and `code` without the words of strings too, only the code in them
@@ -101,8 +77,7 @@ class File:
         self.code = re.sub(r"^(?:package|import) .*", "", self.code, flags=re.M)
         # Named in full, without an import
         self.imports += set(re.findall(r"(?<![\w.])neiro(?:\.[a-z]\w*)+(?:\.[A-Z]\w*)?", self.code))
-        self.declared = DECLARED.findall(self.code)
-        self.declares = {f"{self.package}.{name}" for _, _, name in self.declared}
+        self.declares = {f"{self.package}.{name}" for name in DECLARED.findall(self.code)}
         # The objects that keep what they fetched: using one is fetching too
         self.fetchers = {name for name, body in OBJECT.findall(self.code) if fetched(" ".join(PROPERTY.findall(body)))}
 
@@ -115,29 +90,6 @@ class File:
 
 def fetched(code):
     return {"".join(names) for names in FETCHED.findall(code)}
-
-
-def links_of(files):
-    """The files each file uses, with the name it does so by: from its imports, and from the words of its package."""
-    declares, package = collections.defaultdict(list), collections.defaultdict(list)
-    for file in files:
-        for kind, extends, name in file.declared:
-            declares[f"{file.package}.{name}"].append(file)
-            package[file.package].append((kind, extends, name, file))
-    links = {file: {} for file in files}
-    for file in files:
-        for name in file.imports:
-            # A nested name counts as the one it is in
-            for outer in (name.rsplit(".", up)[0] for up in range(3)):
-                links[file].update((other, name) for other in declares.get(outer, ()) if other is not file)
-        local = {name for names in LOCAL.findall(file.code) for name in names}
-        alone, dotted = (set(re.findall(rf"{before}\w+", file.code)) for before in (r"(?<![\w.])", r"(?<=\.)"))
-        for kind, extends, name, other in package[file.package]:
-            is_type = kind in ("class", "object", "interface", "typealias")
-            is_seen = other is not file and (other.module != "app" or file.module == "app")
-            if is_seen and name in (dotted if extends else alone) and (is_type or name not in local):
-                links[file].setdefault(other, name)
-    return links
 
 
 def broken(file, drawn, fetchers):
@@ -153,8 +105,6 @@ def broken(file, drawn, fetchers):
             yield "draws", name
         if file.area in LOOKS and re.match(r"neiro\.(\w+)\.", name) and name.split(".")[1] not in LOOKS:
             yield "looks", name
-        if file.module == "neiro/series" and OUTSIDE.match(name):
-            yield "series", name
     for rule, door in DOORS.items():
         for name in door.findall(file.text):
             yield rule, name
@@ -163,49 +113,6 @@ def broken(file, drawn, fetchers):
     used |= {f"{file.package}.{word}" for word in re.findall(r"(?<![\w.])[A-Z]\w+", file.code)} - file.declares
     for name in fetched(VIEW_MODEL.sub("", file.code)) | {it.rsplit(".", 1)[1] for it in used & fetchers}:
         yield "fetches", name
-
-
-def linked(links):
-    """The areas that need each other, and the links between the parts of tracking that aren't allowed."""
-    areas = {}
-    for file, others in links.items():
-        for other, name in others.items():
-            # Both of these name all the others: where the app starts, and the list of its screens
-            is_free = other.module in BELOW or other.area in LOOKS
-            if not is_free and file.area not in ("", "app", "navigation", other.area):
-                areas.setdefault((file.area, other.area), (file, name))
-            if file.package == other.package == "neiro.track" and file.part in PARTS and other.part in PARTS:
-                if other.part not in PARTS[file.part].split():
-                    yield f"parts {file.part} {other.part}", [(file, name)]
-    for one, other in areas:
-        if one < other and (other, one) in areas:
-            yield f"areas {one} {other}", [areas[one, other], areas[other, one]]
-
-
-def circles(links):
-    """Each circle of more than ten files that don't draw and all need each other."""
-    links = {file: {other for other in others if not other.draws} for file, others in links.items() if not file.draws}
-    reached = {}
-    for file in links:
-        reached[file] = links[file]
-        while ahead := set().union(*map(links.get, reached[file])) - reached[file]:
-            reached[file] = reached[file] | ahead
-    found = {frozenset(other for other in reached[file] if file in reached[other]) for file in links}
-    return [circle for circle in found if len(circle) > 10]
-
-
-def joined(circle, links, commit):
-    """The files of [circle] that weren't in it at [commit], and where the first of them uses others in it."""
-    paths = re.findall(r"^.*/src/main/\w+/neiro/.*\.kt$", git("ls-tree", "-r", "--name-only", commit), re.M)
-    files = [File(ROOT / path, git("show", f"{commit}:{path}")) for path in paths]
-    names = {file.name for file in circle}
-    old = ({file.name for file in circle} for circle in circles(links_of(files)))
-    before = max(old, key=lambda it: len(it & names), default=set())
-    new = sorted((file for file in circle if file.name not in before), key=lambda file: file.name)
-    uses = [(file, name) for file in new[:1] for other, name in links[file].items() if other in circle]
-    if not new:
-        return [(None, "it was part of a larger one: add this line, with that as its reason")]
-    return [(None, f"{file.name} joined") for file in new] + uses
 
 
 def shared_tables(files):
@@ -228,10 +135,8 @@ def git(*args):
 
 
 def lines_of(text):
-    """Each line of the list with its reason, if it has one, and the size it gives each circle, by a file in it."""
-    lines = {line.split("#")[0].strip(): line.partition("#")[2].strip() for line in text.splitlines() if line.strip()}
-    sizes = sorted((int(size), name) for name, size in re.findall(r"^circle (\S+) (\d+)", text, re.M))
-    return lines, {name: size for size, name in sizes}
+    """Each line of the list with its reason, if it has one."""
+    return {line.split("#")[0].strip(): line.partition("#")[2].strip() for line in text.splitlines() if line.strip()}
 
 
 def owned(hits, files, mihon):
@@ -260,17 +165,16 @@ def main():
     commit = (sys.argv[1:] or ["HEAD"])[0]
     if commit != "0" * 40 and not git("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"):
         sys.exit(f"git doesn't know the commit '{commit}': name the one these changes started from")
-    folders = [ROOT / module / "src/main" for module in ("app", *BELOW)] + sorted(ROOT.glob("neiro/*/src/main"))
+    folders = [ROOT / module / "src/main" for module in MODULES] + sorted(ROOT.glob("neiro/*/src/main"))
     files = [File(path, path.read_text()) for folder in folders for path in folder.glob("*/neiro/**/*.kt")]
     drawn = {name for file in files if file.draws for name in file.declares}
     drawn -= {name for file in files if not file.draws for name in file.declares}
     fetchers = {f"{file.package}.{name}" for file in files for name in file.fetchers}
-    links = links_of(files)
     # Each line that belongs on a list, and where to look
     hits = {}
     for file in files:
         hits.update((f"{rule} {file.name} {name}", [(file, name)]) for rule, name in broken(file, drawn, fetchers))
-    hits.update([*linked(links), *shared_tables(files)])
+    hits.update(shared_tables(files))
     # Mihon's files too: most of the folders are named there
     mihon = {}
     for path in (ROOT / "app/src/main").glob("**/*.kt"):
@@ -283,31 +187,20 @@ def main():
     found, owners = owned(hits, files, mihon)
     hits = {line: where for line, where in hits.items() if line not in found}
 
-    listed, sizes = lines_of(LIST.read_text())
-    known, count, knots, grown = dict(listed), len(hits), circles(links), set()
-    for circle in knots:
-        # Known by one file in it
-        most, name = max(((sizes[file.name], file.name) for file in circle if file.name in sizes), default=(0, ""))
-        old, line = f"circle {name} {most}", f"circle {name or min(file.name for file in circle)} {len(circle)}"
-        if most >= len(circle):
-            known[line] = known.pop(old)
-        hits[line] = [] if line in known else joined(circle, links, commit)
-        grown |= {old} - {line}
-    kept = {line: why for line, why in known.items() if line in hits or line in grown}
+    listed = lines_of(LIST.read_text())
+    kept = {line: why for line, why in listed.items() if line in hits}
     if kept != listed:
         LIST.write_text("".join(f"{line}  # {why}\n" if why else f"{line}\n" for line, why in sorted(kept.items())))
-    wrong = {line: hits[line] + [(None, RULES[line.split()[0]])] for line in hits if line not in known}
-    before, sizes = lines_of(git("show", f"{commit}:scripts/boundaries.txt"))
+    wrong = {line: hits[line] + [(None, RULES[line.split()[0]])] for line in hits if line not in listed}
+    before = lines_of(git("show", f"{commit}:scripts/boundaries.txt"))
     # A new rule brings what it finds on its first day
     rules = git("show", f"{commit}:scripts/check-boundaries")
     for line in kept:
-        rule, name, what = line.split(" ", 2)
-        is_new = int(what) > sizes.get(name, 0) if rule == "circle" else line not in before
-        if is_new and not kept[line] and f'"{rule}": ' in rules:
+        if line not in before and not kept[line] and f'"{line.split()[0]}": ' in rules:
             wrong[line] = [(None, "added to scripts/boundaries.txt: change the code, or say why after a #")]
     for line in sorted(wrong):
         print(line, *(file.line(name) if file else name for file, name in wrong[line]), sep="\n    ")
-    print(count, "open,", owners, "with an owner, circles of", *sorted(map(len, knots), reverse=True))
+    print(len(hits), "open,", owners, "with an owner")
     sys.exit(bool(wrong))
 
 

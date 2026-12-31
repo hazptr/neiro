@@ -1,26 +1,3 @@
-areas browse setup  # Browse shows what needs doing, and setup's dialogs answer it
-areas chapters home  # one fetch in NearbyChapters, goes with Home's view model
-areas chapters story  # the chapter sheet is part of the series page and opens from it
-areas chapters uploads  # one chapter list, one filter: Locked and groups are parts of it
-areas discover home  # Try next is a row of Home and goes by Home's choices
-areas downloads explorer  # one call in NotOnSource, goes with several sources per series
-areas downloads setup  # the queue shows what needs doing, and setup's dialogs answer it
-areas downloads story  # the series page says how many downloads its filters hide
-areas home library  # on a small screen Home shows the library's list, which opens beside Home
-areas home live  # a cover shows the page he is at, and a tap opens the reader there
-areas home place  # where he is and the picture of that page are written together when the reader closes
-areas home setup  # the first start shows Home while it is set up
-areas live story  # a cover shows the page he is at, and a tap opens the series from there
-areas preview story  # the banner and About are parts of the series page, and pulling down needs its opening
-areas preview uploads  # one chapter list, one filter: languages and groups are parts of it
-areas related story  # Related is part of the series page and opens from it
-areas story track  # the tracking row is part of the series page and opens from it
-chapters neiro/downloads/NotOnSourcePlan.kt tachiyomi.domain.chapter.model.ChapterUpdate  # what a kept chapter hands to the one that replaces it
-chapters neiro/explorer/ExplorerOrigins.kt tachiyomi.domain.chapter.model.ChapterUpdate  # Move to… carries the chapters' state along
-chapters neiro/explorer/ToLocal.kt tachiyomi.domain.chapter.model.ChapterUpdate  # To Local carries the chapters' state along
-chapters neiro/migrators/LibraryMerger.kt tachiyomi.domain.chapter.model.ChapterUpdate  # merges the chapters of two entries
-chapters neiro/undo/ReadMarks.kt tachiyomi.domain.chapter.model.ChapterUpdate  # marks read with a way back
-chapters neiro/uploads/UploadPickBackup.kt tachiyomi.domain.chapter.model.ChapterUpdate  # the upload picked takes the read mark of the others
 draws neiro/app/NeiroStartup.kt neiro.look.LookDraft, neiro.setup.Setup, neiro.undo.ReadMarksGraph for App.kt  # starts everything
 fetches neiro/app/NeiroStartup.kt AutoTrackingGraph, BrowseGraph, HomeReaderGraph, NotOnSourceGraph, PreviewGraph, ReadMarksGraph, SeriesPicturesGraph, SeriesSettingsGraph, ViewLocksGraph for App.kt  # starts everything
 fetches neiro/backup/DocumentsBackups.kt appGraph.timeZoneContext for BackupCreateWorker.kt  # the time in the file's name

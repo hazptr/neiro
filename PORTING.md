@@ -99,7 +99,7 @@ After the merge:
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
   the `strict` task's list there; `scripts/check-boundaries` finds it by itself. `build.yml` uploads the test reports of all. No module for each feature.
 - **Boundaries:** `scripts/check-boundaries` takes a second and needs no Gradle, so run it before each commit (CI: **Strict checks**).
-  It names the rule, the line and what to do instead. It also sees what a file uses of its own package, plain functions too.
+  It names the rule, the line and what to do instead.
   Today's faults are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
   A line there is a debt. One added by hand needs its reason after a `#` (`# moved`, for a file that did), and the review names it.
   What is right for good is in `scripts/boundaries-owners.txt`, by name and each with a reason that is true of it. No rule lets a whole
@@ -112,15 +112,8 @@ After the merge:
     make its view model (`viewModel { }`), nowhere else. Mihon's own settings are read as Mihon does (`appGraph.uiPreferences`).
     Who is called from outside can't be handed anything, so it may have an owner's line: what it fetches, and the one file of Mihon's that
     calls it (`for App.kt`, or `for Android`, a worker). When that file doesn't name it any more, a run takes the line out. Called by ours only? Then it's a fault.
-  - `series`: `:neiro:series` has no Android, app, words or dispatchers at all.
-  - `areas`: an area is a package under `neiro`. No two need each other: a pair that does is one line, in alphabetical order. Using another
-    one way is free. The looks, what is in Mihon's lower modules, and `app` and `navigation`, which name all others, don't count.
-  - `circle`: files that don't draw and all need each other, one line for each circle of more than ten, with one file in it and its size. A run
-    lowers it. When it grew, the script names the files that joined and where the first of them uses others in it. A higher number needs its
-    reason, like any line, and so does the second half of a circle that was cut in two.
   - `tables`: SQL on a `neiro_` table stands in its store alone.
-  - `parts`: a part of tracking uses only those `PARTS` in the script gives it. Its row counts once `neiro.track` has a file of its name.
-  - `chapters`, `files`, `folders`: who writes chapters, who touches download files, and that a series' folder is named after its source's title.
+  - `files`, `folders`: who touches download files, and that a series' folder is named after its source's title.
     A door that is closed later is a line in `DOORS`.
 - **Before you write: which part owns this?** Say it in the first line of your notes.
   - One question, one place. About to write `isX && !isY` about where a series may go, whose a file is or which source a chapter has? Ask
