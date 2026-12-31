@@ -16,6 +16,7 @@ import mihon.data.cache.ChapterCache
 import neiro.browse.BrowseGraph
 import neiro.covers.LinkedCoversWorker
 import neiro.details.SeriesPicturesGraph
+import neiro.downloads.NotOnSource
 import neiro.downloads.NotOnSourceGraph
 import neiro.home.HomePreferences
 import neiro.home.HomeReaderGraph
@@ -79,7 +80,8 @@ object NeiroStartup {
      * the two answers of now. Loads the series settings and the kept rows in the background, and when the
      * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
      * there are any. Stores the colors picked and not stored yet ([LookDraft]). Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
-     * Finishes the marks the app was closed under. Keeps every language enabled while All languages is on. Keeps Home's saved pages to what may be kept. Gives a new install
+     * Finishes the marks the app was closed under. Finds out whose the downloads may be that an older version left unclear.
+     * Keeps every language enabled while All languages is on. Keeps Home's saved pages to what may be kept. Gives a new install
      * its own defaults ([Setup.onAppStart]).
      * Keeps activities behind the system bars ([EdgeToEdge]), and the launcher icon the one picked ([LauncherIconSwitch]), and says what toasts would ([Messages]). Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
      */
@@ -105,6 +107,9 @@ object NeiroStartup {
         val seriesSettings = lazy { app.metroGraph<SeriesSettingsGraph>().seriesSettings }
         scope.launch(Dispatchers.IO) { seriesSettings.value.preload() }
         scope.launch(Dispatchers.IO) { app.metroGraph<NotOnSourceGraph>().keptChapters.preload() }
+        scope.launch(Dispatchers.IO) {
+            NotOnSource.guarded(Unit) { app.metroGraph<NotOnSourceGraph>().chapterFiles.findSeries() }
+        }
         scope.launch(Dispatchers.IO) { app.metroGraph<SeriesPicturesGraph>().seriesPictures.sweepBanners() }
         scope.launch(Dispatchers.IO) { LinkedCoversWorker.goOn(app) }
         scope.launch(Dispatchers.IO) { app.metroGraph<ReadMarksGraph>().readMarks.finishLeft() }
