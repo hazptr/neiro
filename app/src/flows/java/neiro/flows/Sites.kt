@@ -68,6 +68,8 @@ class Comic(
     val started: String? = null,
     val finished: String? = null,
     val banner: String? = null,
+    /** How wide its cover is, null without one. */
+    val cover: Int? = null,
     val told: Map<String, Told> = emptyMap(),
 )
 
@@ -269,7 +271,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             .body(Buffer().write(bytes.toByteArray())).build()
     }
 
-    private fun coverOf(told: Told) = "https://$SHELF/covers/${told.cover}"
+    private fun coverOf(told: Told) = coverOf(told.cover)
 
     /** What it says of one series, by its own number or the one on [ANILIST]. */
     private fun mangaBaka(request: RecordedRequest): JsonElement? {
@@ -517,12 +519,15 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         private val ALL = setOf(MANGABAKA, ANILIST, MYANIMELIST, ANIMEPLANET, SHELF)
 
         /** One dot. */
-        private val PAGE = Base64.decode(
+        val PAGE = Base64.decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOYsGDDfwAGhALgwaQy5AAAAABJRU5ErkJggg==",
         )
         private val LOCAL = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
 
         /** Where the sites seem to be, as some of the app asks nothing at a local address. [ToServer] doesn't go there. */
         private val PUBLIC = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
+
+        /** Where a cover so many pixels [wide] is, a black one. */
+        fun coverOf(wide: Int) = "https://$SHELF/covers/$wide"
     }
 }

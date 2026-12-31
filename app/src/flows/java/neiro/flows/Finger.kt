@@ -82,19 +82,22 @@ internal class Finger(private val clock: AppClock) {
 
     /** Where what says [words] and takes [action] is, once it holds still. */
     private fun place(words: String, action: SemanticsPropertyKey<*>): Pair<View, Offset> {
-        // One that TalkBack reads with what is round it still takes a touch by itself
-        // What says just that comes before what says more
-        fun find() = (nodes(isMerged = false) + nodes())
-            .filter { (_, node) -> words in node.words && action in node.config }
-            .minByOrNull { (_, node) -> if (node.words == words) 0 else 1 }
         clock.until(what = { "\"$words\" to touch. The screen says:\n${screen()}" }) {
-            val at = find()?.second?.boundsInWindow ?: return@until false
+            val at = item(words, action)?.second?.boundsInWindow ?: return@until false
             clock.pass(STILL)
-            at == find()?.second?.boundsInWindow
+            at == item(words, action)?.second?.boundsInWindow
         }
-        val (root, node) = find()!!
+        val (root, node) = item(words, action)!!
         return (root as View).rootView to node.boundsInWindow.center
     }
+
+    /** What says [words] and takes [action]. */
+    private fun item(words: String, action: SemanticsPropertyKey<*>): Pair<RootForTest, SemanticsNode>? =
+        // One that TalkBack reads with what is round it still takes a touch by itself
+        // What says just that comes before what says more
+        (nodes(isMerged = false) + nodes())
+            .filter { (_, node) -> words in node.words && action in node.config }
+            .minByOrNull { (_, node) -> if (node.words == words) 0 else 1 }
 
     /** Writes [text] in the field that says [into], or the one there is. */
     fun write(text: String, into: String) {
@@ -138,6 +141,10 @@ internal class Finger(private val clock: AppClock) {
 
     /** Where what says [words] first begins. */
     fun corner(words: String): Offset = find(words).first().second.boundsInWindow.topLeft
+
+    /** The middle of the cover in a list that says [title]. */
+    fun cover(title: String): Offset = item(title, SemanticsActions.OnClick)!!.second.boundsInWindow
+        .run { Offset(center.x, top + width * 0.7f) }
 
     /** Waits until the screen says [words]. */
     fun see(words: String) = clock.until(what = { "\"$words\". The screen says:\n${screen()}" }) { find(words).any() }

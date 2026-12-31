@@ -4,11 +4,19 @@ import android.Manifest
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.res.Configuration.ORIENTATION_LANDSCAPE
+import android.graphics.ImageDecoder
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.view.PixelCopy
 import androidx.compose.ui.geometry.Offset
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
+import androidx.core.graphics.luminance
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.runner.lifecycle.ApplicationLifecycleCallback
 import androidx.test.runner.lifecycle.ApplicationLifecycleMonitorRegistry
@@ -101,6 +109,9 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app.packageManager).setInstallSourceInfo(app.packageName, null, null)
         startAppLifecycle(app)
+        // Android's own code gets ready with the first picture, and here falls over if several come at once
+        val dot = File(notes, "dot").apply { writeBytes(Sites.PAGE) }
+        val _ = ImageDecoder.decodeBitmap(ImageDecoder.createSource(dot))
         ShelfSource.install(app)
         sites.answerFor(app.appGraph.networkHelper)
         connect(app, !offline.exists())
@@ -134,6 +145,27 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         clock.pass(1.seconds)
         window = Robolectric.buildActivity(MainActivity::class.java).setup(kept)
         clock.settle()
+    }
+
+    /** The user turns the phone, for which Android makes a new window. */
+    fun turn() {
+        val isWide = app.resources.configuration.orientation == ORIENTATION_LANDSCAPE
+        RuntimeEnvironment.setQualifiers(if (isWide) "+port" else "+land")
+        val _ = window.configurationChange().visible()
+        clock.settle()
+        // Gives the new window the focus
+        finger.screen()
+        clock.pass(1.seconds)
+    }
+
+    /** Whether the cover of [title] is drawn in the list on the screen: all there are are black. */
+    fun hasCover(title: String): Boolean {
+        val screen = window.get().window
+        val picture = createBitmap(screen.decorView.width, screen.decorView.height)
+        PixelCopy.request(screen, picture, { check(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper()))
+        clock.settle()
+        val (x, y) = finger.cover(title)
+        return picture[x.toInt(), y.toInt()].luminance < DARK
     }
 
     /** The user leaves the app and comes back by a notification or shortcut with [action]. */
@@ -270,6 +302,9 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         const val FOLDER = "${BuildConfig.APPLICATION_ID}-dataDir"
 
         private const val CHAPTERS = "${BuildConfig.APPLICATION_ID}.NotificationReceiver.EXTRA_CHAPTER_URL"
+
+        /** Black, also with the last of a tap's ripple on it, which runs in real time. */
+        private const val DARK = 0.05f
         private val NOISE = setOf("OverlayConfig", "PackageInfo", "WindowOnBackDispatcher")
 
         /** The app's time starts at the real one, or after what the part before it came to. */
