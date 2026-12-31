@@ -83,6 +83,14 @@ class BackupManga(
     @ProtoNumber(9600) var neiroFiles: List<neiro.downloads.BackupFile> = emptyList(),
     // Neiro: what the user changed of its details, above are the source's (neiro.details.SeriesEditBackup)
     @ProtoNumber(9700) var neiroEdits: String? = null,
+    // Neiro: the same as far as TachiyomiSY and Komikku know it, in their fields (neiro.details.SyEdits)
+    @ProtoNumber(602) var customStatus: Int = 0,
+    @ProtoNumber(603) var customThumbnailUrl: String? = null,
+    @ProtoNumber(800) var customTitle: String? = null,
+    @ProtoNumber(801) var customArtist: String? = null,
+    @ProtoNumber(802) var customAuthor: String? = null,
+    @ProtoNumber(804) var customDescription: String? = null,
+    @ProtoNumber(805) var customGenre: List<String>? = null,
 ) {
     fun getMangaImpl(): Manga {
         return Manga.create().copy(

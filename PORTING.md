@@ -54,7 +54,10 @@ After the merge:
   Mihon's future ones, a block of 100 per feature. In use: 9100 BackupManga.neiroPreview (read-only), 9200
   BackupManga.neiroKeptChapters, 9400 BackupManga.neiroUploadPicks, 9500 Backup.neiroReadingLog,
   9600 BackupManga.neiroFiles, 9700 BackupManga.neiroEdits,
-  9300 BackupCategory.neiroParent (9302 neiroLock; 9301 was the category's picture, not to be used again). Neiro's settings travel as ordinary preferences under
+  9300 BackupCategory.neiroParent (9302 neiroLock; 9301 was the category's picture, not to be used again). The one exception are the edits of a series
+  as TachiyomiSY and Komikku write them, for backups to go both ways, with their numbers and types: 602 customStatus, 603
+  customThumbnailUrl, 800 customTitle, 801 customArtist, 802 customAuthor, 804 customDescription, 805 customGenre, all in
+  BackupManga. Should Mihon ever take one of these numbers, ours goes. Neiro's settings travel as ordinary preferences under
   `pref_neiro_*` keys.
   `scripts/check-backup-compat.sh` checks the models against the last Mihon commit merged (CI: **Backup
   compatibility**).
@@ -292,7 +295,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `DownloadPendingDeleter.toEntry`, `ReaderViewModel` (three), `TransitionDownloadState`, `ChapterFilter`, `ChapterFilterDownloaded` and `SyncChaptersWithSource`. After a merge `scripts/check-boundaries` names those that are missing.
     A copy of a series under another title of its source's is `manga.asGiven().copy(title = ...)`: with its edits on, `sourceTitle` stays the old one.
   - Backups: `BackupManga.neiroEdits` (proto 9700) through `neiro.details.SeriesEditBackup`, one line each at the end of
-    `MangaBackupCreator.backupMangas` and `MangaRestorer.restore`; both get it in their constructors.
+    `MangaBackupCreator.backupMangas` and `MangaRestorer.restore`; both get it in their constructors. `SyEdits` also fills
+    TachiyomiSY's and Komikku's fields (Backups, above) and reads them when 9700 isn't there.
   - The editor: `EditDetailsSheet` on `EditDetailsViewModel`; `EditSession` has the steps, `EditWriter` stores what is typed once it pauses, is left or the
     app is, and only the fields that changed, so two editors of one series keep each other's. Hooks: `rememberDetailsEditor()` in `ui/manga/MangaScreen.kt` and `LibraryTab`, `onEditDetailsClicked` in `presentation/manga/MangaScreen.kt`
     and `LibraryBottomActionMenu`.

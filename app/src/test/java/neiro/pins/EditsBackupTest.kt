@@ -20,6 +20,7 @@ import tachiyomi.data.category.CategoryRepositoryImpl
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.interactor.FetchInterval
+import tachiyomi.domain.manga.model.MangaStatus
 
 /** The user's edits in Mihon's backup of a series: beside the source's values, which are all Mihon knows. */
 @ExtendWith(PinnedApp.Phone::class)
@@ -146,5 +147,146 @@ class EditsBackupTest {
             now.chaptersOf(manga.id).filter { it.id in files }.map { it.url } shouldBe listOf("/c12")
             now.downloads.getDownloadCount(manga) shouldBe 1
         }
+    }
+
+    private fun BackupManga.asKomikku(): KomikkuBackup = ProtoBuf.decodeFromByteArray(
+        KomikkuBackup.serializer(),
+        ProtoBuf.encodeToByteArray(BackupManga.serializer(), this),
+    )
+
+    private fun KomikkuBackup.asOurs(): BackupManga = ProtoBuf.decodeFromByteArray(
+        BackupManga.serializer(),
+        ProtoBuf.encodeToByteArray(KomikkuBackup.serializer(), this),
+    )
+
+    private suspend fun PinnedApp.givenTags() {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        data.exec(
+            "UPDATE manga SET remote_author = 'A. Writer', remote_genre = '[\"Drama\",\"Slow\"]', remote_status = 1, " +
+                "remote_description = 'A peak.'",
+        )
+    }
+
+    @Test
+    fun `edits made in Komikku or TachiyomiSY are edits here, and go back as they came`() = pinned {
+        givenTags()
+        data.exec("DELETE FROM neiro_series_edit")
+        val given = given()
+        val theirs = KomikkuBackup(
+            source = OLD_SOURCE, url = "/$OLD", title = "Ember Peak", author = "A. Writer", description = "A peak.",
+            genre = listOf("Drama", "Slow"), status = 1,
+            customStatus = 2, customThumbnailUrl = "https://pictures.example/cover.png", customTitle = "Lamp Road",
+            customArtist = "B. Painter", customAuthor = "C. Writer", customDescription = "A road.",
+            customGenre = listOf("Slow", "Night", "Drama"),
+        )
+        restore(theirs.asOurs())
+        given() shouldBe given
+        now.manga(OLD).run {
+            listOf(title, author, artist, description, status, genre?.toSet()) shouldBe listOf(
+                "Lamp Road",
+                "C. Writer",
+                "B. Painter",
+                "A road.",
+                MangaStatus.Completed,
+                setOf("Slow", "Night", "Drama"),
+            )
+            sourceTitle shouldBe "Ember Peak"
+        }
+        data.edits.cover(OLD) shouldBe Edit("https://pictures.example/cover.png")
+
+        val back = backup().asKomikku()
+        back.shown() shouldBe theirs.shown()
+        back.run { listOf(title, author, description, genre, status) } shouldBe
+            theirs.run { listOf(title, author, description, genre, status) }
+        back.customArtist shouldBe "B. Painter"
+    }
+
+    @Test
+    fun `one without edits brings none, and an odd one only what is right`() = pinned {
+        givenTags()
+        data.exec("DELETE FROM neiro_series_edit")
+        fun theirs(change: KomikkuBackup.() -> Unit) = KomikkuBackup(
+            source = OLD_SOURCE,
+            url = "/$OLD",
+            title = "Ember Peak",
+            author = "A. Writer",
+            description = "A peak.",
+            genre = listOf("Drama", "Slow"),
+            status = 1,
+        ).apply(change).asOurs()
+        restore(theirs {})
+        stored() shouldBe null
+        // The source's own values
+        restore(
+            theirs {
+                customTitle = " "
+                customAuthor = "A. Writer"
+                customStatus = 1
+            },
+        )
+        stored() shouldBe null
+        restore(
+            theirs {
+                customStatus = 99
+                customThumbnailUrl = "content://pictures/1"
+                customAuthor = "Me"
+            },
+        )
+        stored() shouldBe SeriesEdits(author = Edit("Me")).encoded()
+    }
+
+    @Test
+    fun `Neiro's own field wins, and edits made here stay over theirs`() = pinned {
+        givenTags()
+        data.exec("DELETE FROM neiro_series_edit")
+        restore(
+            backup().also {
+                it.neiroEdits = SeriesEdits(author = Edit("Ours")).encoded()
+                it.customAuthor = "Theirs"
+                it.customTitle = "Theirs"
+            },
+        )
+        now.manga(OLD).run { title to author } shouldBe ("Ember Peak" to "Ours")
+        restore(
+            backup().also {
+                it.neiroEdits = null
+                it.customAuthor = "Theirs"
+                it.customTitle = "Theirs"
+            },
+        )
+        now.manga(OLD).run { title to author } shouldBe ("Theirs" to "Ours")
+    }
+
+    @Test
+    fun `Komikku shows what can be edited there, the rest is only in Neiro's field`() = pinned {
+        givenTags()
+        val all = SeriesEdits(
+            title = Edit("Lamp Road"),
+            author = Edit(""),
+            status = Edit(MangaStatus.Dropped),
+            genre = ListEdit(own = listOf(Edit("Night")), out = setOf("slow")),
+            altTitles = ListEdit(own = listOf(Edit("Other"))),
+            score = Edit(85),
+        )
+        data.edits.change(OLD) { all }
+        val backup = backup()
+        backup.neiroEdits shouldBe all.encoded()
+        backup.asKomikku().shown() shouldBe KomikkuBackup.Shown(
+            title = "Lamp Road",
+            author = "",
+            artist = null,
+            thumbnailUrl = null,
+            description = "A peak.",
+            genre = listOf("Night", "Drama"),
+            status = 1,
+        )
+        backup.altTitles shouldBe emptyList()
+        backup.score shouldBe null
+        // They have no "no tags"
+        data.edits.change(OLD) { SeriesEdits(genre = ListEdit(onlyMine = true)) }
+        backup().run { customGenre to asKomikku().shown().genre } shouldBe (null to listOf("Drama", "Slow"))
+        data.edits.change(OLD) { SeriesEdits.NONE }
+        backup().asKomikku().run { shown().title } shouldBe "Ember Peak"
     }
 }

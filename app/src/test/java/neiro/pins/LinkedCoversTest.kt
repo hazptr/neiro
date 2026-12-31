@@ -319,6 +319,9 @@ class LinkedCoversTest {
             linked().load() shouldBe true
             shown(OLD) shouldBe null
             asked.shouldBeEmpty()
+            onAnotherPhone()
+            restore(backup(OLD).also { it.customThumbnailUrl = cover })
+            link(OLD) shouldBe null
         }
     }
 

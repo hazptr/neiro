@@ -8,6 +8,7 @@ Keep each bullet on one line: the update screen renders a wrapped line's indent 
 ## Next 23
 ### Added
 - Backups: a cover from a tracker, MangaBaka, another source or a link comes back after a restore. One from an older version has to be set again first.
+- Backups: details and covers edited in Komikku or TachiyomiSY come along, and go back there.
 
 ## Next 22
 ### Added
