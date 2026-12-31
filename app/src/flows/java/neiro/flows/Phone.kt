@@ -207,6 +207,10 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         .filter { it.isDirectory && !it.name.endsWith("_tmp") && File(it, "ComicInfo.xml").exists() }
         .map { it.name.substringBefore('_') }.sorted().toList()
 
+    /** The series folders those are in. */
+    fun downloadedSeries(): Set<String> = app.getExternalFilesDir(null)!!.walk()
+        .filter { File(it, "ComicInfo.xml").exists() }.map { it.parentFile!!.name }.toSet()
+
     /** A [chapter] was read just now, as the reader says once it is left: its pages can't be shown here. */
     fun read(chapter: Long) = runBlocking {
         app.metroGraph<NotOnSourceGraph>().historyRepository.upsertHistory(
