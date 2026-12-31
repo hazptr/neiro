@@ -543,7 +543,7 @@ internal class PinnedApp(
             db = data.db,
             context = context,
         )
-        private val sync = SyncChaptersWithSource(
+        val sync = SyncChaptersWithSource(
             timeZoneContext = TimeZoneContext.System,
             downloadManager = downloads,
             downloadProvider = provider,

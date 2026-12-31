@@ -211,7 +211,7 @@ class DownloadManager(
         autoStart: Boolean = true,
         isAsked: Boolean = autoStart,
     ) {
-        val isStarted = downloader.queueChapters(manga, chapters, autoStart)
+        val isStarted = downloader.queueChapters(getManga.await(manga.id) ?: manga, chapters, autoStart)
         if (isStarted) {
             startDownloads()
         }

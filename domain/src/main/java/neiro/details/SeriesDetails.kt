@@ -9,6 +9,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaRating
 import tachiyomi.domain.manga.model.MangaStats
 import tachiyomi.domain.manga.model.MangaStatus
+import tachiyomi.domain.manga.repository.MangaRepository
 
 /** The details of a series a user can edit, all but its cover. */
 @Serializable
@@ -57,6 +58,10 @@ val Manga.sourceTitle: String
 
 /** This series as its source has it, for whatever goes back to the source or into its columns. */
 fun Manga.asGiven(): Manga = given?.let { with(it).copy(given = null) } ?: this
+
+/** [manga], read before its source's news were stored, as it had it then; by its title now, which its folder has. */
+suspend fun MangaRepository.asGiven(manga: Manga): Manga =
+    manga.asGiven().copy(title = getMangaById(manga.id).sourceTitle)
 
 /** This series with the user's [edits], which show only while it is in the library. */
 fun Manga.edited(edits: SeriesEdits?): Manga {

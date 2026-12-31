@@ -177,7 +177,7 @@ class DownloadQueueTest {
             provider = provider,
             cache = mockk(relaxed = true),
             getCategories = mockk(relaxed = true),
-            getManga = mockk(relaxed = true),
+            getManga = mockk { coEvery { await(any()) } returns manga },
             getChapter = mockk(relaxed = true),
             sourceManager = sources,
             downloadPreferences = DownloadPreferences(store),

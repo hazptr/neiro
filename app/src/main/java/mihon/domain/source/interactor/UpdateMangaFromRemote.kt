@@ -93,7 +93,7 @@ class UpdateMangaFromRemote(
                 if (isAsGiven) return@coroutineScope emptyList()
                 syncChaptersWithSource.await(
                     rawSourceChapters = sourceChapters.await(),
-                    manga = manga.asGiven().copy(language = language),
+                    manga = mangaRepository.asGiven(manga).copy(language = language),
                     source = source,
                     manualFetch = manualFetch,
                     fetchWindow = fetchWindow,

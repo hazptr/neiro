@@ -284,7 +284,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `UpdatesRepositoryImpl` (`seriesEdits.titled`; the rows gain `sourceTitle`). `history` in `historyView.sq` and `getDuplicateLibraryManga` in `manga.sq`
     gain `:editedIds`, the series with an edited title that fits. Neiro's own SQL on these columns asks the store itself.
   - Taken off: `Manga.toSManga()`, `insertNetworkManga`, `RestoreRepositoryImpl.restore`, `MangaBackupCreator`, and the `manga` that `UpdateMangaFromRemote` hands to
-    `SyncChaptersWithSource`.
+    `SyncChaptersWithSource`: `mangaRepository.asGiven(manga)`, under the title the update has just stored, as the folder is renamed by then.
+    `DownloadManager.downloadChapters` queues the series as the database has it for the same reason (`getManga.await(manga.id) ?: manga`): the library
+    update hands on the one from before.
   - Folders: `sourceTitle` for `title` (`mangaTitle` in `UpdatesViewModel`) in `DownloadCache`, `DownloadProvider`, `DownloadManager`, `Downloader`,
     `DownloadPendingDeleter.toEntry`, `ReaderViewModel` (three), `TransitionDownloadState`, `ChapterFilter`, `ChapterFilterDownloaded` and `SyncChaptersWithSource`. After a merge `scripts/check-boundaries` names those that are missing.
     A copy of a series under another title of its source's is `manga.asGiven().copy(title = ...)`: with its edits on, `sourceTitle` stays the old one.
