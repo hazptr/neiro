@@ -81,7 +81,7 @@ internal fun SideBySide(
     val width = maxWidth
     val look = appLook
     val series = remember(reading) { reading.map(RowSizes::withPageThatFits) }
-    val shapes = series.map { RowSizes.shape(it, Banner.isThere(it.cover.sourceId, it.banner)) }
+    val shapes = series.map { RowSizes.shape(it, Banner.isThere(it.bannerSource, it.banner)) }
     val room = width - look.margin * 2
     val names = look.rowNames * LocalDensity.current.fontScale
     val tallest = RowSizes.height(shapes, height, width, room, look.gap)

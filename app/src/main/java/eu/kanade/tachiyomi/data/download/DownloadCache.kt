@@ -45,6 +45,7 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import neiro.details.sourceTitle
 import neiro.downloads.listed
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.storage.nameWithoutExtension
@@ -238,7 +239,7 @@ class DownloadCache(
 
         val sourceDir = rootDownloadsDir.sourceDirs[manga.source]
         if (sourceDir != null) {
-            val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.title)]
+            val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.sourceTitle)]
             if (mangaDir != null) {
                 return mangaDir.chapterDirs.size
             }
@@ -261,7 +262,7 @@ class DownloadCache(
             val mangaDir = if (mangaDirs.isNullOrEmpty()) {
                 null
             } else {
-                mangaDirs[provider.getMangaDirName(it.title)]
+                mangaDirs[provider.getMangaDirName(it.sourceTitle)]
             }
             it.id to (mangaDir?.chapterDirs?.size ?: 0)
         }
@@ -286,7 +287,7 @@ class DownloadCache(
             }
 
             // Retrieve the cached manga directory or cache a new one
-            val mangaDirName = provider.getMangaDirName(manga.title)
+            val mangaDirName = provider.getMangaDirName(manga.sourceTitle)
             var mangaDir = sourceDir.mangaDirs[mangaDirName]
             if (mangaDir == null) {
                 mangaDir = MangaDirectory(mangaUniFile)
@@ -309,7 +310,7 @@ class DownloadCache(
     suspend fun removeChapter(chapter: Chapter, manga: Manga) {
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
-            val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.title)] ?: return
+            val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.sourceTitle)] ?: return
             mangaDir.chapterDirs -=
                 provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url).toSet()
         }
@@ -326,7 +327,7 @@ class DownloadCache(
     suspend fun removeChapters(chapters: List<Chapter>, manga: Manga) {
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
-            val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.title)] ?: return
+            val mangaDir = sourceDir.mangaDirs[provider.getMangaDirName(manga.sourceTitle)] ?: return
             mangaDir.chapterDirs -= chapters
                 .flatMap { provider.getValidChapterDirNames(it.name, it.scanlator, it.url) }
                 .toSet()
@@ -343,7 +344,7 @@ class DownloadCache(
     suspend fun removeManga(manga: Manga) {
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
-            val mangaDirName = provider.getMangaDirName(manga.title)
+            val mangaDirName = provider.getMangaDirName(manga.sourceTitle)
             if (sourceDir.mangaDirs.containsKey(mangaDirName)) {
                 sourceDir.mangaDirs -= mangaDirName
             }
@@ -362,7 +363,7 @@ class DownloadCache(
     suspend fun renameManga(manga: Manga, mangaUniFile: UniFile, newTitle: String) {
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[manga.source] ?: return
-            val oldMangaDirName = provider.getMangaDirName(manga.title)
+            val oldMangaDirName = provider.getMangaDirName(manga.sourceTitle)
             var oldChapterDirs: Set<String>? = null
             // Save the old name's cached chapter dirs
             if (sourceDir.mangaDirs.containsKey(oldMangaDirName)) {

@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import mihon.core.archive.archiveReader
 import neiro.bgm.ChapterAudioSupport
+import neiro.details.sourceTitle
 import tachiyomi.domain.manga.model.Manga
 
 /**
@@ -35,7 +36,7 @@ internal class DownloadPageLoader(
             dbChapter.name,
             dbChapter.scanlator,
             dbChapter.url,
-            manga.title,
+            manga.sourceTitle,
             source,
         )
         val pages = if (chapterPath?.isFile == true) {

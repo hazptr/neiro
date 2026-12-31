@@ -245,8 +245,7 @@ class MigrationCarriesTest {
     fun `killed at any point a migration has all of it or nothing, and the files are whole`() {
         val ends = ArrayList<String>()
         var isKilled = true
-        while (isKilled) {
-            val at = ends.size
+        for (at in generateSequence(0) { it + 1 }.takeWhile { isKilled }) {
             pinned {
                 prepare(downloads = 2)
                 isKilled = killedAt(at)

@@ -5,7 +5,10 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 import neiro.data.db.NeiroDb
+import neiro.details.SeriesDetails
+import neiro.details.SeriesEditStore
 import neiro.preview.languageTag
 import neiro.preview.shown
 import neiro.preview.shownRating
@@ -16,10 +19,10 @@ import tachiyomi.data.MangaRatingColumnAdapter
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.Manga
 
-/** The library's filters by what sources say of a series: the ages it is for and the language it was first in. */
+/** The library's filters by what is said of a series: the ages it is for and the language it was first in. */
 @Inject
 @SingleIn(AppScope::class)
-class DetailFilter(preferenceStore: PreferenceStore, private val db: NeiroDb) {
+class DetailFilter(preferenceStore: PreferenceStore, private val db: NeiroDb, private val edits: SeriesEditStore) {
 
     /** The values filtered by, each as [Value.key] after a `+` or, left out, a `-`. */
     private val chosen: Preference<Set<String>> = preferenceStore.getStringSet("pref_neiro_filter_details")
@@ -77,19 +80,25 @@ class DetailFilter(preferenceStore: PreferenceStore, private val db: NeiroDb) {
     data class Offer(val values: List<Value> = emptyList(), val hasScores: Boolean = false)
 
     suspend fun offer(): Offer {
+        val edited = edits.edits()
         val series = db.query(
             """
             SELECT id, remote_content_rating, remote_original_language, remote_rating FROM manga
             WHERE user_favorite_at IS NOT NULL
-            AND (remote_content_rating IS NOT NULL OR remote_original_language IS NOT NULL OR remote_rating IS NOT NULL)
+            AND (remote_content_rating IS NOT NULL OR remote_original_language IS NOT NULL OR remote_rating IS NOT NULL
+                OR id IN (SELECT value FROM json_each(?)))
             """,
+            Json.encodeToString(edited.keys),
         ) {
-            val rating = getLong(1)?.let { ContentRating.fromCode(it.toInt()) }
-            Triple(
-                getLong(0)!!,
-                Value.of(rating, getString(2)),
-                getString(3)?.let(MangaRatingColumnAdapter::decode)?.shown != null,
+            val id = getLong(0)!!
+            val given = SeriesDetails(
+                title = "",
+                contentRating = getLong(1)?.let { ContentRating.fromCode(it.toInt()) },
+                originalLanguage = getString(2),
+                rating = getString(3)?.let(MangaRatingColumnAdapter::decode),
             )
+            val shown = edited[id]?.on(given) ?: given
+            Triple(id, Value.of(shown.contentRating, shown.originalLanguage), shown.rating?.shown != null)
         }.let { series -> HiddenSeries.awaitVisible(series) { it.first } }
         return Offer(
             values = series.flatMap { it.second }.distinct()

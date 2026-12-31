@@ -13,6 +13,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import neiro.data.db.NeiroDb
+import neiro.details.SeriesEditStore
 import neiro.home.AdultSources
 import neiro.home.HomePreferences
 import neiro.library.HiddenSeries
@@ -37,6 +38,7 @@ import kotlin.time.Clock
 class KeptRow internal constructor(
     private val db: NeiroDb,
     database: Database,
+    private val edits: SeriesEditStore,
     preferenceStore: PreferenceStore,
     private val notInterested: NotInterested,
     private val gates: Flow<Gates>,
@@ -54,6 +56,7 @@ class KeptRow internal constructor(
         context: Context,
         db: NeiroDb,
         database: Database,
+        edits: SeriesEditStore,
         preferenceStore: PreferenceStore,
         notInterested: NotInterested,
         adultSources: AdultSources,
@@ -64,6 +67,7 @@ class KeptRow internal constructor(
     ) : this(
         db = db,
         database = database,
+        edits = edits,
         preferenceStore = preferenceStore,
         notInterested = notInterested,
         gates = combine(
@@ -114,7 +118,7 @@ class KeptRow internal constructor(
         val number: Double? = null,
     )
 
-    private class Stored(val manga: Manga, val hasRead: Boolean, val lastRead: Long)
+    private data class Stored(val manga: Manga, val hasRead: Boolean, val lastRead: Long)
 
     private val kept = preferenceStore.getString(Preference.appStateKey("neiro_try_next_row"), "")
     private val mangaMapper = database.mangaQueries.getMangaById(0, MangaMapper::mapManga).mapper
@@ -204,7 +208,9 @@ class KeptRow internal constructor(
         FROM manga m WHERE m.id IN (SELECT value FROM json_each(?))
         """,
         Json.encodeToString(entries.map { it.id }.distinct()),
-    ) { Stored(mangaMapper(this), getLong(COLUMNS) == 1L, getLong(COLUMNS + 1) ?: 0) }.associateBy { it.manga.id }
+    ) { Stored(mangaMapper(this), getLong(COLUMNS) == 1L, getLong(COLUMNS + 1) ?: 0) }
+        .let { rows -> edits.shown(rows, { it.manga }) { row, manga -> row.copy(manga = manga) } }
+        .associateBy { it.manga.id }
 
     /** The row is worked out anew anyway. */
     private inline fun <T> orNull(block: () -> T?): T? = try {

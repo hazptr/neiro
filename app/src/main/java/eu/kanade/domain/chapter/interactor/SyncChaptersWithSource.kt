@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
+import neiro.details.sourceTitle
 import tachiyomi.data.chapter.ChapterSanitizer
 import tachiyomi.domain.chapter.interactor.ShouldUpdateDbChapter
 import tachiyomi.domain.chapter.model.Chapter
@@ -134,7 +135,7 @@ class SyncChaptersWithSource(
                             dbChapter.name,
                             dbChapter.scanlator,
                             dbChapter.url,
-                            manga.title,
+                            manga.sourceTitle,
                             manga.source,
                         )
 

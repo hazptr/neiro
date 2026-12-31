@@ -8,6 +8,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import mihon.domain.manga.model.toSManga
+import neiro.details.asGiven
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.metadata.comicinfo.ComicInfo
 import tachiyomi.core.metadata.comicinfo.ComicInfoPublishingStatus
@@ -37,7 +38,9 @@ fun Manga.chaptersFiltered(downloadedOnly: Boolean): Boolean {
         bookmarkedFilter != TriState.DISABLED
 }
 
-fun Manga.toSManga(): SManga = SManga.create().also {
+fun Manga.toSManga(): SManga = asGiven().toSourceManga()
+
+private fun Manga.toSourceManga(): SManga = SManga.create().also {
     it.url = url
     it.title = title
     it.altTitles = altTitles

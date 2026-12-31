@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ReaderThemedContent
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import neiro.details.sourceTitle
 import neiro.reader.PageLoading
 import neiro.reader.pageSignGone
 import tachiyomi.source.local.isLocal
@@ -230,7 +231,7 @@ class TransitionPage(
             chapterName = chapter.name,
             chapterScanlator = chapter.scanlator,
             chapterUrl = chapter.url,
-            mangaTitle = manga.title,
+            mangaTitle = manga.sourceTitle,
             source = source,
         )
     }

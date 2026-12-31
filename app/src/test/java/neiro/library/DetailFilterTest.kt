@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
+import neiro.details.Edit
 import neiro.library.DetailFilter.Value
 import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.AfterEach
@@ -18,7 +19,7 @@ import tachiyomi.domain.manga.model.MangaRating
 class DetailFilterTest {
 
     private val test = TestDatabase()
-    private val filter = DetailFilter(AndroidPreferenceStore(FakeSharedPreferences()), test.db)
+    private val filter = DetailFilter(AndroidPreferenceStore(FakeSharedPreferences()), test.db, test.edits)
     private val teen = Value.Ages(ContentRating.Teen)
     private val mature = Value.Ages(ContentRating.Mature)
     private val korean = Value.Language("ko")
@@ -107,5 +108,19 @@ class DetailFilterTest {
         LibrarySort.valueOf(sort.flag) shouldBe sort
         LibrarySort.deserialize(sort.serialize()) shouldBe sort
         LibrarySort.types.map { it.flag }.distinct().size shouldBe LibrarySort.types.size
+    }
+
+    @Test
+    fun `what the user edited is offered, not what the source says`() = runBlocking<Unit> {
+        HiddenSeries.publish(emptySet(), emptySet())
+        series(1, rating = 1, language = null, score = 80)
+        series(2, rating = 2, language = null)
+        series(3, rating = null, language = null)
+        test.exec("UPDATE manga SET remote_memo = CAST('{}' AS BLOB)")
+        test.edits.change(1) { it.copy(contentRating = Edit(null), score = Edit(null)) }
+        test.edits.change(3) { it.copy(contentRating = Edit(ContentRating.Teen)) }
+        filter.offer() shouldBe DetailFilter.Offer(listOf(mature, teen), hasScores = false)
+        test.edits.change(3) { it.copy(score = Edit(60)) }
+        filter.offer().hasScores shouldBe true
     }
 }

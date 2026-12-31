@@ -30,7 +30,9 @@ data class Asked(val query: String = "", val words: Map<FindWord, TriState> = em
     /** Those of [read] asked for, in their order. [unread] and [downloaded] are series by their ids. */
     fun find(read: List<HistoryUiModel.Item>, unread: Set<Long>, downloaded: Set<Long>): Found {
         val text = query.trim()
-        val named = read.filter { it.item.title.contains(text, ignoreCase = true) }
+        val named = read.filter { row ->
+            row.item.title.contains(text, ignoreCase = true) || row.item.sourceTitle.contains(text, ignoreCase = true)
+        }
         val shown = named.filter { row ->
             words.all { (word, state) ->
                 val series = row.item

@@ -7,6 +7,8 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import neiro.details.titled
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
@@ -21,6 +23,7 @@ import kotlin.time.Instant
 @ContributesBinding(AppScope::class)
 class UpdatesRepositoryImpl(
     private val database: Database,
+    private val seriesEdits: neiro.details.SeriesEditStore,
 ) : UpdatesRepository {
 
     override suspend fun awaitWithRead(
@@ -29,6 +32,7 @@ class UpdatesRepositoryImpl(
         limit: Long,
     ): List<UpdatesWithRelations> {
         return getUpdatesByReadStatus(read = read, after = after, limit = limit).awaitAsList()
+            .let { seriesEdits.titled(it) }
     }
 
     override fun subscribeAll(
@@ -56,6 +60,7 @@ class UpdatesRepositoryImpl(
                 mapper = ::mapUpdatesWithRelations,
             )
             .subscribeToList()
+            .map { seriesEdits.titled(it) }
     }
 
     override fun subscribeWithRead(
@@ -64,6 +69,7 @@ class UpdatesRepositoryImpl(
         limit: Long,
     ): Flow<List<UpdatesWithRelations>> {
         return getUpdatesByReadStatus(read = read, after = after, limit = limit).subscribeToList()
+            .map { seriesEdits.titled(it) }
     }
 
     private fun getUpdatesByReadStatus(read: Boolean, after: Instant, limit: Long): Query<UpdatesWithRelations> {

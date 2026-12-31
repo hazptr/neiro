@@ -19,6 +19,7 @@ class MangaRestorer(
     private val getCategories: GetCategories,
     private val fetchInterval: FetchInterval,
     private val sourceManager: SourceManager,
+    private val seriesEdits: neiro.details.SeriesEditStore,
     timeZoneContext: TimeZoneContext,
 ) {
 
@@ -72,5 +73,6 @@ class MangaRestorer(
         }
         neiroKept.restore()
         neiro.uploads.UploadPickBackup.restore(backupMangas)
+        neiro.details.SeriesEditBackup.restore(seriesEdits, backupMangas)
     }
 }

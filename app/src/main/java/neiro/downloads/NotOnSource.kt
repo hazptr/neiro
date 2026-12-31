@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
 import neiro.bgm.ChapterAudioSupport
+import neiro.details.sourceTitle
 import neiro.library.SeriesKey
 import neiro.migration.DownloadFolders
 import tachiyomi.core.common.i18n.pluralStringResource
@@ -530,7 +531,7 @@ object NotOnSource {
         }
 
         private fun reread() {
-            names = graph.downloadCache.chapterDirNames(manga.title, manga.source).orEmpty()
+            names = graph.downloadCache.chapterDirNames(manga.sourceTitle, manga.source).orEmpty()
                 .mapTo(HashSet()) { it.withoutCbz }
             lookup = nameLookup(names)
         }
@@ -544,7 +545,7 @@ object NotOnSource {
         private suspend fun dir(): UniFile? {
             if (!dirLooked) {
                 dirLooked = true
-                dir = guarded(null) { graph.downloadProvider.findMangaDir(manga.title, source) }
+                dir = guarded(null) { graph.downloadProvider.findMangaDir(manga.sourceTitle, source) }
             }
             return dir
         }
@@ -555,7 +556,9 @@ object NotOnSource {
          * and counts on nothing else changing them.
          */
         suspend fun rename(chapter: Chapter, file: String, to: (cbz: Boolean) -> String): Boolean = guarded(false) {
-            DownloadFolders.series(graph.downloadProvider, source, manga.title) { renameLocked(chapter, file, to) }
+            DownloadFolders.series(graph.downloadProvider, source, manga.sourceTitle) {
+                renameLocked(chapter, file, to)
+            }
         }
 
         private suspend fun renameLocked(chapter: Chapter, file: String, to: (cbz: Boolean) -> String): Boolean {
@@ -615,7 +618,7 @@ object NotOnSource {
                 val idle = ifIdle(manga) {
                     val records = graph.keptChapters.of(title)
                     val chapters = graph.chapterRepository.getChapterByMangaId(manga.id)
-                    reconcile(manga, records, chapters, cache.chapterDirNames(manga.title, manga.source), graph)
+                    reconcile(manga, records, chapters, cache.chapterDirNames(manga.sourceTitle, manga.source), graph)
                 }
                 if (!idle) {
                     logcat(LogPriority.INFO) { "Kept chapters of ${manga.title} not compared: its folder is busy" }
@@ -725,7 +728,7 @@ object NotOnSource {
     internal suspend fun download(manga: Manga, source: Source, chapter: Chapter): UniFile? {
         val graph = graph()
         val kept = keptNow(manga)
-        val folder = graph.downloadProvider.findMangaDir(manga.title, source)?.let { SeriesFolder.of(it) }
+        val folder = graph.downloadProvider.findMangaDir(manga.sourceTitle, source)?.let { SeriesFolder.of(it) }
             ?: return null
         val files = folder.keptFiles(
             graph.chapterRepository.getChapterByMangaId(manga.id),
@@ -818,7 +821,7 @@ object NotOnSource {
         provider: DownloadProvider,
         wholeSeries: Boolean = false,
     ): KeptDeletes {
-        val seriesDir = provider.findMangaDir(manga.title, source)
+        val seriesDir = provider.findMangaDir(manga.sourceTitle, source)
         val folder = seriesDir?.let { SeriesFolder.of(it) }
         val files = folder?.keptFiles(graph().chapterRepository.getChapterByMangaId(manga.id), kept, provider)
         fun fileOf(chapter: Chapter) = files?.fileOf(chapter)?.let(folder::find)

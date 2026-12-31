@@ -17,6 +17,7 @@ import kotlinx.datetime.LocalDate
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
 import mihon.domain.source.models.RemoteMangaUpdate
+import neiro.details.asGiven
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -92,7 +93,7 @@ class UpdateMangaFromRemote(
                 if (isAsGiven) return@coroutineScope emptyList()
                 syncChaptersWithSource.await(
                     rawSourceChapters = sourceChapters.await(),
-                    manga = manga.copy(language = language),
+                    manga = manga.asGiven().copy(language = language),
                     source = source,
                     manualFetch = manualFetch,
                     fetchWindow = fetchWindow,

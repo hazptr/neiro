@@ -8,7 +8,11 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import logcat.LogPriority
+import neiro.details.titled
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
@@ -23,18 +27,24 @@ import tachiyomi.domain.history.repository.HistoryRepository
 class HistoryRepositoryImpl(
     private val database: Database,
     private val readingLog: neiro.readinglog.ReadingLog,
+    private val seriesEdits: neiro.details.SeriesEditStore,
 ) : HistoryRepository {
 
     override fun getHistory(query: String): Flow<List<HistoryWithRelations>> {
-        return database.historyViewQueries
-            .history(query, HistoryMapper::mapHistoryWithRelations)
-            .subscribeToList()
+        return flow { emit(seriesEdits.named(query)) }
+            .flatMapLatest { editedIds ->
+                database.historyViewQueries
+                    .history(query, editedIds, HistoryMapper::mapHistoryWithRelations)
+                    .subscribeToList()
+            }
+            .map { seriesEdits.titled(it) }
     }
 
     override suspend fun getLastHistory(): HistoryWithRelations? {
         return database.historyViewQueries
             .getLatestHistory(HistoryMapper::mapHistoryWithRelations)
             .awaitAsOneOrNull()
+            ?.let { seriesEdits.titled(listOf(it)).single() }
     }
 
     override suspend fun getTotalReadDuration(): Long {

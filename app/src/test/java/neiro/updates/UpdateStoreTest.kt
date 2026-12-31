@@ -6,13 +6,14 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import neiro.db.TestDatabase
+import neiro.details.Edit
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
 class UpdateStoreTest {
 
     private val t = TestDatabase()
-    private val store = UpdateStore(t.db)
+    private val store = UpdateStore(t.db, t.edits)
 
     @AfterEach
     fun tearDown() = t.close()
@@ -223,5 +224,17 @@ class UpdateStoreTest {
         val run = start(skipped = emptyList())
         store.finish(run, RunState.Done, null, 20)
         run(run).let { it.total to it.unfinished } shouldBe (0 to false)
+    }
+
+    @Test
+    fun `series go by the title the user gave them`() = runTest {
+        library(1, 2)
+        t.exec("UPDATE manga SET remote_title = 'B', remote_memo = CAST('{}' AS BLOB)")
+        t.edits.change(2) { it.copy(title = Edit("a")) }
+        val run = start(1, 2)
+        store.failed(run, 2, "HTTP 403", 1200)
+        store.results(run).map { it.title } shouldBe listOf("a", "B")
+        store.problems().map { it.title } shouldBe listOf("a")
+        store.last(2)!!.title shouldBe "a"
     }
 }

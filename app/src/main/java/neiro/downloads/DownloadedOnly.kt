@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import neiro.details.sourceTitle
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.isLocal
@@ -26,7 +27,7 @@ class DownloadedOnly(private val preferences: BasePreferences, private val cache
         if (!preferences.downloadedOnly.get()) return null
         if (manga.isLocal()) return chapters.mapTo(HashSet()) { it.id }
         cache.awaitRead()
-        return cache.getDownloadedChapterIds(chapters, manga.title, manga.source)
+        return cache.getDownloadedChapterIds(chapters, manga.sourceTitle, manga.source)
     }
 
     companion object {

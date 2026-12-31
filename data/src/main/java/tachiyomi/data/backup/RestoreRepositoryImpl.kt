@@ -10,6 +10,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
+import neiro.details.asGiven
 import tachiyomi.data.Database
 import tachiyomi.domain.backup.model.RestoredHistory
 import tachiyomi.domain.backup.model.RestoredManga
@@ -46,7 +47,7 @@ class RestoreRepositoryImpl(
     }
 
     private suspend fun restore(entry: RestoredManga): Manga {
-        val dbManga = mangaRepository.getMangaByUrlAndSourceId(entry.manga.url, entry.manga.source)
+        val dbManga = mangaRepository.getMangaByUrlAndSourceId(entry.manga.url, entry.manga.source)?.asGiven()
         val manga = if (dbManga == null) {
             entry.manga.copy(id = insertManga(entry.manga))
         } else {

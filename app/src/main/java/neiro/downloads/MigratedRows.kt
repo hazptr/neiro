@@ -1,6 +1,7 @@
 package neiro.downloads
 
 import logcat.LogPriority
+import neiro.details.sourceTitle
 import neiro.library.SeriesKey
 import neiro.preview.languageTag
 import tachiyomi.core.common.util.system.logcat
@@ -55,7 +56,7 @@ object MigratedRows {
         val manga = graph.mangaRepository.getMangaByUrlAndSourceId(series.url, series.sourceId)
         val here = manga != null && (
             !restored || graph.downloadProvider
-                .findMangaDir(manga.title, graph.sourceManager.getOrStub(manga.source))?.uri?.toString() == folder
+                .findMangaDir(manga.sourceTitle, graph.sourceManager.getOrStub(manga.source))?.uri?.toString() == folder
             )
         if (!here) {
             logcat(LogPriority.WARN) {

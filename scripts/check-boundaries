@@ -4,6 +4,8 @@ door `SeriesLists.graph`, which its own package needs no import for: no Gradle, 
 
   scripts/check-boundaries
 
+It also reads who names a download folder after the title that shows.
+
 scripts/boundaries.txt has today's exceptions, "<rule> <file> <import>". A run takes the lines out that no longer hold
 and never adds one. Only `chapters` and `files`, the lists of who writes those, may get a line by hand.
 """
@@ -20,8 +22,15 @@ RULES = {
     "statics": "a class that fetches what it needs: take it through the constructor",
     "series": ":neiro:series knows no Android, app, graph, words or threads: hand it in",
     "chapters": "a new writer of chapters: if there has to be one, add it to scripts/boundaries.txt",
+    "folders": "the user may have given the series another title, its folder keeps the source's: pass sourceTitle",
     "files": "a new place that touches download files: if there has to be one, add it to scripts/boundaries.txt",
 }
+# A call that names a series' download folder with the title that shows
+FOLDERS = re.compile(
+    r"\b(?:findMangaDir|getMangaDir|getMangaDirName|findChapterDir|isChapterDownloaded(?:OnDisk)?|chapterDirNames|"
+    r"getDownloadedChapterIds|SeriesDownloads|DownloadFolders\.series|[fF]iles\.ref)"
+    r"\((?:[^()]|\([^()]*\))*?\.(?:title|mangaTitle)\b",
+)
 COMPOSE = re.compile(r"androidx\.compose\.(?!runtime\.(Immutable|Stable)$)")
 STATICS = re.compile(r"uy\.kohesive\.injekt\.|mihon\.core\.metro\.metroGraph$|neiro\.uploads\.SeriesLists\.graph$")
 LOOKS = {"look", "gestures", "scroll", "selection", "ui"}
@@ -76,6 +85,10 @@ def main():
     drawn = {name for file in files if file.draws for name in file.declares}
     drawn -= {name for file in files if not file.draws for name in file.declares}
     hits = {f"{rule} {file.name} {name}": rule for file in files for rule, name in broken(file, drawn)}
+    # Mihon's files too: most of the folders are named there
+    for path in (ROOT / "app/src/main").glob("**/*.kt"):
+        for call in FOLDERS.findall(path.read_text()):
+            hits[f"folders {path.relative_to(ROOT)} {call.split('(')[0]}"] = "folders"
     known = LIST.read_text().splitlines()
     kept = sorted(line for line in known if line in hits)
     if kept != known:

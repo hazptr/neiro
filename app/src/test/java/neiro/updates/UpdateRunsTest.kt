@@ -33,7 +33,7 @@ import java.util.UUID
 class UpdateRunsTest {
 
     private val t = TestDatabase()
-    private val store = UpdateStore(t.db)
+    private val store = UpdateStore(t.db, t.edits)
     private val network = mockk<ConnectivityManager>(relaxed = true)
     private val context = mockk<Context>(relaxed = true) {
         every { getSystemService(ConnectivityManager::class.java) } returns network

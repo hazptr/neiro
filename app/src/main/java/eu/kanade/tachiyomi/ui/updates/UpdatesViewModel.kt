@@ -246,7 +246,7 @@ class UpdatesViewModel(
                     update.chapterName,
                     update.scanlator,
                     update.chapterUrl,
-                    update.mangaTitle,
+                    update.sourceTitle,
                     update.sourceId,
                 )
                 val downloadState = when {

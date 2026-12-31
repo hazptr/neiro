@@ -19,6 +19,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.migration.models.MigrationFlag
+import neiro.details.sourceTitle
 import neiro.downloads.FolderRef
 import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
@@ -417,7 +418,8 @@ class MoveDownloadsToTarget(
             var moved: Result<Unit>? = null
             try {
                 files.awaitSweep()
-                val folders = listOf(files.ref(currentSource, current.title), files.ref(targetSource, target.title))
+                val folders =
+                    listOf(files.ref(currentSource, current.sourceTitle), files.ref(targetSource, target.sourceTitle))
                 files.withFolders(folders) {
                     withContext(NonCancellable) {
                         moved = runCatching { move(planned, current, target, currentSource, targetSource, counts) }
@@ -454,7 +456,7 @@ class MoveDownloadsToTarget(
         counts: DownloadCounts,
     ) {
         val copy = !planned.replace
-        val oldDir = provider.findMangaDir(current.title, currentSource)
+        val oldDir = provider.findMangaDir(current.sourceTitle, currentSource)
             ?: throw IOException("No download folder for ${current.title}")
         val oldPlace = Place(
             FolderRef(provider.getSourceDirName(currentSource), oldDir.name ?: throw IOException("Unnamed folder")),
@@ -499,7 +501,7 @@ class MoveDownloadsToTarget(
 
     /** [target]'s download folder, made when it has none, and where it is. */
     internal suspend fun targetFolder(target: Manga, targetSource: Source): Pair<UniFile, Place> {
-        val targetDir = provider.getMangaDir(target.title, targetSource).getOrThrow()
+        val targetDir = provider.getMangaDir(target.sourceTitle, targetSource).getOrThrow()
         return targetDir to Place(
             FolderRef(provider.getSourceDirName(targetSource), targetDir.name ?: throw IOException("Unnamed folder")),
             targetDir.uri.toString(),

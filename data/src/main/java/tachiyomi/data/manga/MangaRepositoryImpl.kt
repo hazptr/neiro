@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import logcat.LogPriority
+import neiro.details.asGiven
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
@@ -33,36 +34,42 @@ import kotlin.time.Clock
 class MangaRepositoryImpl(
     private val database: Database,
     private val timeZoneContext: TimeZoneContext,
+    private val seriesEdits: neiro.details.SeriesEditStore,
 ) : MangaRepository {
 
     override suspend fun getMangaById(id: Long): Manga {
         return database.mangaQueries
             .getMangaById(id, MangaMapper::mapManga)
             .awaitAsOne()
+            .let { seriesEdits.shown(it) }
     }
 
     override fun getMangaByIdAsFlow(id: Long): Flow<Manga> {
         return database.mangaQueries
             .getMangaById(id, MangaMapper::mapManga)
             .subscribeToOne()
+            .map(seriesEdits::shown)
     }
 
     override suspend fun getMangaByUrlAndSourceId(url: String, sourceId: Long): Manga? {
         return database.mangaQueries
             .getMangaByUrlAndSource(sourceId = sourceId, remoteUrl = url, mapper = MangaMapper::mapManga)
             .awaitAsOneOrNull()
+            ?.let { seriesEdits.shown(it) }
     }
 
     override fun getMangaByUrlAndSourceIdAsFlow(url: String, sourceId: Long): Flow<Manga?> {
         return database.mangaQueries
             .getMangaByUrlAndSource(sourceId = sourceId, remoteUrl = url, mapper = MangaMapper::mapManga)
             .subscribeToOneOrNull()
+            .map { manga -> manga?.let { seriesEdits.shown(it) } }
     }
 
     override suspend fun getFavorites(): List<Manga> {
         return database.mangaQueries
             .getFavorites(MangaMapper::mapManga)
             .awaitAsList()
+            .let { seriesEdits.shown(it) }
     }
 
     override suspend fun getReadMangaNotInLibrary(): List<Manga> {
@@ -75,24 +82,28 @@ class MangaRepositoryImpl(
         return database.neiroLibraryQueries
             .library(MangaMapper::mapLibraryManga)
             .awaitAsList()
+            .let { seriesEdits.shownLibrary(it) }
     }
 
     override fun getLibraryMangaAsFlow(): Flow<List<LibraryManga>> {
         return database.neiroLibraryQueries
             .library(MangaMapper::mapLibraryManga)
             .subscribeToList()
+            .map { seriesEdits.shownLibrary(it) }
     }
 
     override fun getFavoritesBySourceId(sourceId: Long): Flow<List<Manga>> {
         return database.mangaQueries
             .getFavoriteBySourceId(sourceId, MangaMapper::mapManga)
             .subscribeToList()
+            .map { seriesEdits.shown(it) }
     }
 
     override suspend fun getDuplicateLibraryManga(id: Long, title: String): List<MangaWithChapterCount> {
         return database.mangaQueries
-            .getDuplicateLibraryManga(id, title, MangaMapper::mapMangaWithChapterCount)
+            .getDuplicateLibraryManga(id, title, seriesEdits.named(title), MangaMapper::mapMangaWithChapterCount)
             .awaitAsList()
+            .let { list -> seriesEdits.shown(list, { it.manga }) { item, manga -> item.copy(manga = manga) } }
     }
 
     override suspend fun getUpcomingManga(
@@ -104,7 +115,8 @@ class MangaRepositoryImpl(
         return database.mangaQueries
             .getUpcomingManga(
                 today = today,
-                statuses = statuses,
+                // Picked by the status that shows, below
+                statuses = MangaStatus.entries,
                 includedEmpty = includedCategories.isEmpty(),
                 includedCategories = includedCategories,
                 excludedEmpty = excludedCategories.isEmpty(),
@@ -112,6 +124,7 @@ class MangaRepositoryImpl(
                 mapper = MangaMapper::mapManga,
             )
             .subscribeToList()
+            .map { list -> seriesEdits.shown(list).filter { it.status in statuses } }
     }
 
     override suspend fun resetViewerFlags(): Boolean {
@@ -196,8 +209,8 @@ class MangaRepositoryImpl(
     }
 
     override suspend fun insertNetworkManga(manga: List<Manga>): List<Manga> {
-        return database.transactionWithResult {
-            manga.map {
+        val inserted = database.transactionWithResult {
+            manga.map { it.asGiven() }.map {
                 database.mangaQueries.insertNetworkManga(
                     sourceId = it.source,
                     remoteUrl = it.url,
@@ -237,6 +250,7 @@ class MangaRepositoryImpl(
                     .awaitAsOne()
             }
         }
+        return seriesEdits.shown(inserted)
     }
 
     override suspend fun updateRemote(update: MangaRemoteUpdate): Boolean {

@@ -103,4 +103,12 @@ class AskedTest {
         }
         asked.find(emptyList(), emptySet(), emptySet()).isAnythingRead shouldBe false
     }
+
+    @Test
+    fun `a series the user gave another title is found by both`() {
+        val item = read(9, "Lamp Road", inLibrary = true).item.copy(sourceTitle = "Lantern Road")
+        for (words in listOf("lamp", "lantern")) {
+            Asked(words).find(listOf(HistoryUiModel.Item(item)), unread, downloaded).ids shouldBe listOf(9L)
+        }
+    }
 }

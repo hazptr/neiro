@@ -55,6 +55,7 @@ import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import neiro.bgm.ChapterAudioSupport
+import neiro.details.sourceTitle
 import neiro.downloads.listed
 import nl.adaptivity.xmlutil.serialization.XML
 import okhttp3.Response
@@ -446,8 +447,8 @@ class Downloader(
      * @param pagesStarted completed once every page has a slot.
      */
     private suspend fun downloadChapter(download: Download, slots: Semaphore, pagesStarted: CompletableDeferred<Unit>) {
-        val mangaDir = neiro.migration.DownloadFolders.series(provider, download.source, download.manga.title) {
-            provider.getMangaDir(download.manga.title, download.source)
+        val mangaDir = neiro.migration.DownloadFolders.series(provider, download.source, download.manga.sourceTitle) {
+            provider.getMangaDir(download.manga.sourceTitle, download.source)
         }.getOrElse { e ->
             neiroQueue.failed(download, e)
             download.status = Download.State.ERROR
@@ -537,7 +538,7 @@ class Downloader(
             )
 
             // Only rename the directory if it's downloaded
-            neiro.migration.DownloadFolders.series(provider, download.source, download.manga.title) {
+            neiro.migration.DownloadFolders.series(provider, download.source, download.manga.sourceTitle) {
                 if (downloadPreferences.saveChaptersAsCBZ.get()) {
                     archiveChapter(mangaDir, chapterDirname, tmpDir)
                 } else {

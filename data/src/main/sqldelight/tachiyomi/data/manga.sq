@@ -166,6 +166,8 @@ AND M.id != :id
 AND (
     (trim(:remoteTitle) != '' AND lower(M.remote_title) LIKE '%' || lower(:remoteTitle) || '%')
     OR M.id IN (SELECT manga_id FROM track_dupes)
+    -- Neiro: those the user gave such a title
+    OR M.id IN :editedIds
 );
 
 getUpcomingManga:

@@ -91,8 +91,8 @@ class RelatedTitlesStoreTest {
     fun setUp() = runTest {
         t = TestDatabase()
         database = t.database
-        repository = MangaRepositoryImpl(database, TimeZoneContext.System)
-        store = RelatedTitlesStore(t.db, database, repository, scope)
+        repository = MangaRepositoryImpl(database, TimeZoneContext.System, t.edits)
+        store = RelatedTitlesStore(t.db, database, repository, t.edits, scope)
         series = local("/series", "Series")
     }
 
@@ -279,7 +279,7 @@ class RelatedTitlesStoreTest {
         local("/new", "New").id shouldBe a.id
 
         store.stored(series.id) shouldBe null
-        RelatedTitlesStore(t.db, database, repository, scope).stored(series.id) shouldBe null
+        RelatedTitlesStore(t.db, database, repository, t.edits, scope).stored(series.id) shouldBe null
         count("neiro_related_title") shouldBe 0
     }
 
@@ -445,7 +445,7 @@ class RelatedTitlesStoreTest {
         offer("/a")
         store.fetchIfMissing(source, series, null)
         // A new session: no update offered a list, and the source has no other way to give one
-        val fresh = RelatedTitlesStore(t.db, database, repository, scope)
+        val fresh = RelatedTitlesStore(t.db, database, repository, t.edits, scope)
 
         fresh.refresh(source, series, null, afterUpdate = true) shouldBe null
 
@@ -590,7 +590,7 @@ class RelatedTitlesStoreTest {
                 return QueryResult.AsyncValue { result.await().also { reads.incrementAndGet() } }
             }
         }
-        val store = RelatedTitlesStore(NeiroDb(counting, database), database, repository, scope)
+        val store = RelatedTitlesStore(NeiroDb(counting, database), database, repository, t.edits, scope)
         store.stored(series.id)
         reads.set(0)
 
@@ -762,8 +762,8 @@ class RelatedTitlesStoreTest {
             opened.triggers() shouldBe APP_TRIGGERS
             opened.column("PRAGMA foreign_key_check").shouldBeEmpty()
 
-            val repository = MangaRepositoryImpl(opened.database, TimeZoneContext.System)
-            val store = RelatedTitlesStore(opened.db, opened.database, repository, scope)
+            val repository = MangaRepositoryImpl(opened.database, TimeZoneContext.System, opened.edits)
+            val store = RelatedTitlesStore(opened.db, opened.database, repository, opened.edits, scope)
             val first = repository.insertNetworkManga(
                 listOf(Manga.create().copy(source = SOURCE_ID, url = "/first", title = "First")),
             ).single()

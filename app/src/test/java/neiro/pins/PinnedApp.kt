@@ -154,7 +154,11 @@ import kotlin.time.Duration.Companion.seconds
  * one run of the app.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class PinnedApp(private val scheme: String = "content") : AutoCloseable {
+internal class PinnedApp(
+    private val scheme: String = "content",
+    /** Whether the user gave every series a title of his own, which none of what is pinned may notice. */
+    val isRetitled: Boolean = false,
+) : AutoCloseable {
 
     val data = TestDatabase()
     val storage = FakeStorage()
@@ -211,14 +215,15 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
         val mangas: MangaRepository = object : MangaRepository by MangaRepositoryImpl(
             data.database,
             TimeZoneContext.System,
+            data.edits,
         ) {
             override suspend fun updateAll(mangaUpdates: List<MangaUpdate>): Boolean {
                 if (diesAtLibraryChange || isKilled) throw Crash()
-                return MangaRepositoryImpl(data.database, TimeZoneContext.System).updateAll(mangaUpdates)
+                return MangaRepositoryImpl(data.database, TimeZoneContext.System, data.edits).updateAll(mangaUpdates)
             }
         }
         val tracks = TrackRepositoryImpl(data.database)
-        val history = HistoryRepositoryImpl(data.database, readingLog)
+        val history = HistoryRepositoryImpl(data.database, readingLog, data.edits)
         private val categories = GetCategories(CategoryRepositoryImpl(data.database))
         private val getManga = GetManga(mangas)
         private val getChapter = GetChapter(chapters)
@@ -374,6 +379,7 @@ internal class PinnedApp(private val scheme: String = "content") : AutoCloseable
                 auto,
                 settings,
                 getTracks,
+                data.edits,
                 data.db,
             )
         private val ends = MigrationEnds(context, messages, takesAlong, getManga, data.db)

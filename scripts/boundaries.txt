@@ -51,7 +51,6 @@ looks neiro/look/CoverFlight.kt neiro.home.HomeGraph
 looks neiro/look/CoverFlight.kt neiro.home.HomePreferences
 looks neiro/look/CoverFlight.kt neiro.home.rememberIsBeside
 looks neiro/look/CoverFlight.kt neiro.preview.Banner
-looks neiro/look/CoverFlight.kt neiro.preview.shownBanner
 looks neiro/look/CoverFlight.kt neiro.story.COVER_TOP
 looks neiro/look/CoverFlight.kt neiro.story.SeriesModels
 looks neiro/look/CoverFlight.kt neiro.story.StoryView

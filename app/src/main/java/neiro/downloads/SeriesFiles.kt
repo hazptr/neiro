@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.details.sourceTitle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -29,28 +30,28 @@ class SeriesFiles(
     private val downloader: Downloader,
 ) {
     fun isDownloaded(manga: Manga, chapter: Chapter): Boolean =
-        cache.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.title, manga.source)
+        cache.isChapterDownloaded(chapter.name, chapter.scanlator, chapter.url, manga.sourceTitle, manga.source)
 
     fun isDownloaded(chapter: UpdatesWithRelations): Boolean = cache.isChapterDownloaded(
         chapter.chapterName,
         chapter.scanlator,
         chapter.chapterUrl,
-        chapter.mangaTitle,
+        chapter.sourceTitle,
         chapter.sourceId,
     )
 
     /** The ids of the downloaded ones of [manga]'s [chapters]. */
     fun downloaded(manga: Manga, chapters: List<Chapter>): Set<Long> =
-        cache.getDownloadedChapterIds(chapters, manga.title, manga.source)
+        cache.getDownloadedChapterIds(chapters, manga.sourceTitle, manga.source)
 
     /** As [isDownloaded], by a look at the storage. */
     suspend fun isStored(manga: Manga, chapter: Chapter, source: Source): Boolean =
-        provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga.title, source) != null
+        provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga.sourceTitle, source) != null
 
     /** Whether the queue is to download into the source folder [sourceDir], there into [seriesDir] unless null. */
     internal fun isQueued(sourceDir: String, seriesDir: String?): Boolean = downloader.queueState.value.any {
         provider.getSourceDirName(it.source).equals(sourceDir, ignoreCase = true) &&
-            (seriesDir == null || provider.getMangaDirName(it.manga.title).equals(seriesDir, ignoreCase = true))
+            (seriesDir == null || provider.getMangaDirName(it.manga.sourceTitle).equals(seriesDir, ignoreCase = true))
     }
 
     /** Deletes the downloads of [chapters] of [manga] and the folders left empty. Call holding the folder's lock. */
@@ -62,7 +63,7 @@ class SeriesFiles(
             found?.second?.filterNot(::remove)
         }
         if (dir?.listed()?.isEmpty() != true) return@withContext
-        if (isQueued(provider.getSourceDirName(source), provider.getMangaDirName(manga.title))) return@withContext
+        if (isQueued(provider.getSourceDirName(source), provider.getMangaDirName(manga.sourceTitle))) return@withContext
         val _ = dir?.delete()
         cache.removeManga(manga)
         removeIfEmpty(source)
@@ -79,7 +80,7 @@ class SeriesFiles(
     /** Deletes [manga]'s folder with all in it, and the source's when that is left empty. Call holding the folder's lock. */
     suspend fun deleteAll(manga: Manga, source: Source) = withContext(NonCancellable) {
         delete(manga, source, chapters = null, isAll = true) {
-            val dir = provider.findMangaDir(manga.title, source)?.takeUnless { it.delete() }
+            val dir = provider.findMangaDir(manga.sourceTitle, source)?.takeUnless { it.delete() }
             // It says false of one that is gone, too
             if (dir == null || !dir.exists()) emptyList() else dir.listed()
         }
@@ -114,7 +115,7 @@ class SeriesFiles(
         if (left == null || kept.isUnknown || !NotOnSource.downloadsRootReadable()) return
         if (chapters == null) cache.removeManga(manga) else cache.removeChapters(chapters, manga)
         NotOnSource.onDownloadsDeleted(manga, kept, cache::addChapter)
-        if (left.isNotEmpty()) provider.findMangaDir(manga.title, source)?.let { putBack(left, it, manga) }
+        if (left.isNotEmpty()) provider.findMangaDir(manga.sourceTitle, source)?.let { putBack(left, it, manga) }
     }
 
     /**
@@ -123,9 +124,9 @@ class SeriesFiles(
      */
     private suspend fun removeUnfinished(manga: Manga, source: Source, stopped: List<Download>, isAll: Boolean) {
         if (stopped.isEmpty() && !isAll) return
-        val dir = provider.findMangaDir(manga.title, source) ?: return
+        val dir = provider.findMangaDir(manga.sourceTitle, source) ?: return
         val sourceDir = provider.getSourceDirName(source)
-        val seriesDir = provider.getMangaDirName(manga.title)
+        val seriesDir = provider.getMangaDirName(manga.sourceTitle)
         val names = if (isAll && !isQueued(sourceDir, seriesDir)) {
             null
         } else {

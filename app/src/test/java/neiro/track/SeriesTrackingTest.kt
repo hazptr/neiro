@@ -22,6 +22,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
+import neiro.details.Edit
+import neiro.details.SeriesEdits
+import neiro.details.edited
 import neiro.library.HiddenSeries
 import neiro.story.StoryTrack
 import org.junit.jupiter.api.AfterEach
@@ -960,5 +963,27 @@ class SeriesTrackingTest {
         page.stop(isOffLists = true) { left = it }
         after(1) shouldBe TrackState.Untracked(listOf(1, 2), named = listOf(1, 2))
         left shouldBe listOf("MyAnimeList")
+    }
+
+    @Test
+    fun `a title of the user's own is looked for first, then the source's`() = test {
+        world.has(
+            world.manga(1, called = "Harbour").edited(SeriesEdits(title = Edit("Quay"))),
+            world.manga(2, called = "Harbour").edited(SeriesEdits(title = Edit("Pier"))),
+        )
+        world.byName =
+            { words ->
+                listOf(
+                    world.entry(aniList = 5, called = "Harbour"),
+                    world.entry(aniList = 7, called = "Pier", id = 8),
+                ).filter {
+                    it.title ==
+                        words
+                }
+            }
+        world.titles.find(world.series.value.getValue(1)).await().matches!!.map { it.title } shouldBe listOf("Harbour")
+        world.titles.find(world.series.value.getValue(2)).await().matches!!.map { it.title } shouldBe listOf("Pier")
+        world.asked.filter { it in listOf("Quay", "Harbour", "Pier") }.distinct() shouldBe
+            listOf("Quay", "Harbour", "Pier")
     }
 }

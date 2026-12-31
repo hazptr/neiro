@@ -14,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
 import neiro.data.db.NeiroDb
+import neiro.details.asGiven
+import neiro.details.sourceTitle
 import neiro.downloads.MigrationEnd
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.counted
@@ -97,7 +99,7 @@ class LibraryMerger(
 
     private suspend fun settle(group: MergeGroup, target: Source, details: SManga?) {
         val keeper = mangaRepository.getMangaById(group.keeperId)
-        details?.let { updateDetails(keeper, it) }
+        details?.let { updateDetails(keeper.asGiven(), it) }
         if (group.members.isEmpty()) return
         val members = group.members.map { mangaRepository.getMangaById(it) }
         // Read again: with its new details
@@ -107,7 +109,7 @@ class LibraryMerger(
     /** How many downloads the entries of [plan] have in folders other than the ones their keepers have in [target]. */
     private suspend fun leftBehind(plan: MigrationPlan, target: Source): Int {
         fun folder(manga: Manga, source: Source) =
-            downloadFiles.ref(source, manga.title).let { it.source.lowercase() to it.series.lowercase() }
+            downloadFiles.ref(source, manga.sourceTitle).let { it.source.lowercase() to it.series.lowercase() }
         val leaving = plan.groups.flatMap { group ->
             val keeper = mangaRepository.getMangaById(group.keeperId)
             val going = group.members.map { mangaRepository.getMangaById(it) } + listOf(keeper).filter { group.moved }

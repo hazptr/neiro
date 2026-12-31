@@ -40,7 +40,7 @@ class ChapterListCountsTest {
 
     /** What the badge counts and how many rows Updates has, for a series with an upload of each of [numbers]. */
     private fun shownOf(numbers: List<String>): Pair<Long, Int> = TestDatabase().use { data ->
-        val mangas = MangaRepositoryImpl(data.database, TimeZoneContext.System)
+        val mangas = MangaRepositoryImpl(data.database, TimeZoneContext.System, data.edits)
         val chapters = ChapterRepositoryImpl(data.database)
         val shown = ShownUploads({ one }, flowOf(Unit), mangas, chapters, data.db)
         val settings: suspend (List<Manga>) -> Map<Long, ChapterListFilter.Settings> =

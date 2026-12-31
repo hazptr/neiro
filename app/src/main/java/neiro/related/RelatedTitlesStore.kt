@@ -25,6 +25,7 @@ import logcat.LogPriority
 import mihon.domain.manga.model.toDomainManga
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
+import neiro.details.SeriesEditStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
 import tachiyomi.data.manga.MangaMapper
@@ -50,14 +51,16 @@ class RelatedTitlesStore internal constructor(
     private val db: NeiroDb,
     database: Database,
     private val mangaRepository: MangaRepository,
+    private val edits: SeriesEditStore,
     scope: CoroutineScope,
 ) {
 
     @Inject
-    constructor(db: NeiroDb, database: Database, mangaRepository: MangaRepository) : this(
+    constructor(db: NeiroDb, database: Database, mangaRepository: MangaRepository, edits: SeriesEditStore) : this(
         db = db,
         database = database,
         mangaRepository = mangaRepository,
+        edits = edits,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
 
@@ -165,7 +168,7 @@ class RelatedTitlesStore internal constructor(
             // An empty section is one row without a title
             if (getLong(0) != null) mangaMapper(this) else null
         }
-        return rows.takeIf { it.isNotEmpty() }?.filterNotNull()
+        return rows.takeIf { it.isNotEmpty() }?.filterNotNull()?.let { edits.shown(it) }
     }
 
     /**

@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.data.cache.CoverCache
 import logcat.LogPriority
 import neiro.chapters.LockedFilterPreferences
 import neiro.data.db.NeiroDb
+import neiro.details.SeriesEditStore
 import neiro.downloads.MigrationEnd
 import neiro.library.SeriesKey
 import neiro.readinglog.ReadingLog
@@ -44,12 +45,13 @@ class TakesAlong(
     private val autoTracking: AutoTracking,
     private val seriesSettings: SeriesSettings,
     private val getTracks: GetTracks,
+    private val seriesEdits: SeriesEditStore,
     private val db: NeiroDb,
 ) {
     /**
      * Makes [end]'s library change, and all the rest with it. The old one [leaves] the library, or stays with the
-     * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover, notes, links and
-     * tracking, and its list and reader settings if it is in the library already. False when the library couldn't be
+     * downloads that couldn't go. With [keepsOwn] what the new one has of its own stays: its cover, edited details, notes, links
+     * and tracking, and its list and reader settings if it is in the library already. False when the library couldn't be
      * changed. When the new one is gone the old one stays as it is.
      *
      * Call it in the database transaction that writes the marks, categories and links. Nothing in it may wait for what
@@ -80,6 +82,7 @@ class TakesAlong(
         if (old != null) {
             if (takesSettings) lockedFilter.copy(old, new)
             takeTracking(old, new, keepsOwn)
+            seriesEdits.copy(old.id, new.id, keepsOwn)
         }
         if (end.replace) readingLog.merge(listOf(end.current), end.target)
         // Last: a file, which no transaction takes back

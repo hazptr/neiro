@@ -66,7 +66,6 @@ import neiro.home.HomeGraph
 import neiro.home.HomePreferences
 import neiro.home.rememberIsBeside
 import neiro.preview.Banner
-import neiro.preview.shownBanner
 import neiro.story.COVER_TOP
 import neiro.story.SeriesModels
 import neiro.story.StoryView
@@ -318,7 +317,7 @@ private suspend fun hasBanner(mangaId: Long): Boolean {
     val getManga = withContext(Dispatchers.IO) { Injekt.get<Application>().metroGraph<HomeGraph>().getManga }
     val manga = getManga.await(mangaId) ?: return false
     // Not off the main thread: what the page is composed with has to be there before it
-    return Banner.isThere(manga.source, manga.shownBanner)
+    return Banner.isThere(manga)
 }
 
 /** Where a series' cover is in the window, on a page that starts at [start]. */

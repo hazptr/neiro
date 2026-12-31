@@ -132,7 +132,7 @@ internal fun SeriesPicture(series: HomeSeries, modifier: Modifier, named: Boolea
         value = file?.let { Loaded(it, PageImages.load(it)) }
     }
     val image = file?.let { PageImages.get(it) ?: loaded?.takeIf { read -> read.file == it }?.image }
-    val banner = rememberBanner(series.cover.sourceId, series.banner)
+    val banner = rememberBanner(series.bannerSource, series.banner)
     val shown = when {
         image != null -> Shown.Page(file, image, series.page.crop)
         file != null && loaded?.file != file -> null

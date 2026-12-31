@@ -3,6 +3,7 @@ package neiro.pins
 import eu.kanade.tachiyomi.data.download.model.Download
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
+import neiro.details.sourceTitle
 import neiro.downloads.HiddenRow
 import neiro.downloads.KeptRow
 import neiro.library.SeriesKey
@@ -136,8 +137,8 @@ class MoveInPlaceTest {
         now.library.updateMangaTitles.set(true)
         now.queue(13)
         now.sourceMigrates(listOf(OLD), NEW_SOURCE, there, title = "Lantern Bay")
-        now.manga(OLD).title shouldBe "Lantern Bay"
-        now.downloads.queueState.value.map { it.source.id to it.manga.title } shouldBe
+        now.manga(OLD).sourceTitle shouldBe "Lantern Bay"
+        now.downloads.queueState.value.map { it.source.id to it.manga.sourceTitle } shouldBe
             listOf(NEW_SOURCE to "Lantern Bay")
     }
 

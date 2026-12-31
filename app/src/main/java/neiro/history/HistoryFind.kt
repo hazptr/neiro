@@ -105,7 +105,7 @@ class HistoryFind(history: Flow<List<HistoryUiModel>>, scope: CoroutineScope) {
     /** By the library's rule: from a source on the device, or with any chapter stored. */
     private fun downloaded(read: List<HistoryUiModel.Item>): Set<Long> {
         val series = read.map {
-            Manga.create().copy(id = it.item.mangaId, source = it.item.coverData.sourceId, title = it.item.title)
+            Manga.create().copy(id = it.item.mangaId, source = it.item.coverData.sourceId, title = it.item.sourceTitle)
         }
         val counts = graph.downloadCache.getDownloadCounts(series)
         return series.filter { it.source == LocalSource.ID || counts.getValue(it.id) > 0 }.mapTo(HashSet()) { it.id }

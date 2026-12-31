@@ -1,5 +1,6 @@
 package neiro.names
 
+import neiro.details.sourceTitle
 import neiro.filters.normalizeForSearch
 import neiro.preview.shownAltTitles
 import tachiyomi.domain.manga.model.Manga
@@ -26,10 +27,17 @@ object SeriesName {
         return if (wanted.size == 1) windows.firstOrNull() == wanted else wanted in windows
     }
 
-    /** The title of [manga], then its other names, those in the title's letters first; each once. */
+    /**
+     * The title of [manga], the source's where the user gave it another, then its other names, those in the title's
+     * letters first; each once.
+     */
     fun all(manga: Manga): List<String> {
         val script = script(manga.title)
-        return (listOf(manga.title) + manga.shownAltTitles.sortedBy { script(it) != script }).distinctBy(::key)
+        return (
+            listOf(manga.title, manga.sourceTitle) + manga.shownAltTitles.sortedBy {
+                script(it) != script
+            }
+            ).distinctBy(::key)
     }
 
     /** Whether one of the names of [manga] besides its title has [text] in it. */

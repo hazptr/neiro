@@ -2,9 +2,12 @@ package neiro.pins
 
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.util.lang.Hash.md5
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import neiro.details.Edit
+import neiro.details.sourceTitle
 import neiro.library.SeriesKey
 import neiro.readinglog.Sitting
 import neiro.series.SeriesSettings
@@ -64,6 +67,7 @@ internal suspend fun PinnedApp.series(
 ) {
     data.manga(id, url, source, isInLibrary)
     data.exec("UPDATE manga SET remote_title = ?, remote_memo = CAST('{}' AS BLOB) WHERE id = ?", title, id)
+    if (isRetitled) data.edits.change(id) { it.copy(title = Edit("Retitled $id")) }
 }
 
 /** Adds the chapter [id] of the series [mangaId], [change]d. */
@@ -110,6 +114,7 @@ internal suspend fun PinnedApp.fill(id: Long) {
     )
     now.tracks.upsert(Track(0, id, 2, 500, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, false))
     now.cover(id, "cover")
+    data.edits.change(id) { it.copy(author = Edit("Somebody")) }
     data.exec("INSERT INTO excluded_scanlator(manga_id, scanlator) VALUES (?, 'Harbour')", id)
 
     val key = SeriesKey.of(now.manga(id))
@@ -145,6 +150,11 @@ internal suspend fun PinnedApp.belongings(id: Long): Map<String, String> {
         "list settings" to "${manga.chapterFlags}".notZero(),
         "reader settings" to "${manga.viewerFlags}".notZero(),
         "notes" to manga.notes,
+        "edited details" to
+            rows(
+                "SELECT json_extract(edits, '$.author.value') FROM neiro_series_edit " +
+                    "WHERE manga_id = $id AND json_type(edits, '$.author') IS NOT NULL",
+            ),
         "groups left out" to rows("SELECT scanlator FROM excluded_scanlator WHERE manga_id = $id"),
         "history" to rows("SELECT read_at FROM history WHERE manga_id = $id"),
         "reading log" to rows(
@@ -167,8 +177,8 @@ private fun String.notEmptyList() = takeIf { it != "[]" }.orEmpty()
 
 /** Everything [fill] gives, by name. */
 internal val EVERYTHING: Set<String> = SETTINGS.keys + LOCKED.keys + TRACKING.keys + BY_ROW + setOf(
-    "library since", "categories", "links", "cover", "list settings", "reader settings", "notes", "groups left out",
-    "history", "reading log",
+    "library since", "categories", "links", "cover", "list settings", "reader settings", "notes",
+    "edited details", "groups left out", "history", "reading log",
 )
 
 /** What of [had] the series [id] doesn't have, or has another of. */
@@ -204,7 +214,7 @@ internal suspend fun PinnedApp.downloads(id: Long = OLD, folder: String = OLD_FO
     val manga = now.manga(id)
     return Downloads(
         files = storage.names(folder).sorted(),
-        index = now.index.chapterDirNames(manga.title, manga.source),
+        index = now.index.chapterDirNames(manga.sourceTitle, manga.source),
         rows = now.chaptersOf(id).map { it.id }.sorted(),
         records = now.kept.of(SeriesKey.of(manga)).keys,
         queue = now.queued,
@@ -220,9 +230,14 @@ internal fun PinnedApp.downloaded(folder: String, vararg names: String) = names.
     }
 }
 
-/** Runs [block] on a phone of its own. */
-internal fun pinned(scheme: String = "content", block: suspend PinnedApp.() -> Unit) =
-    PinnedApp(scheme).use { app -> runBlocking { app.block() } }
+/** Runs [block] on a phone of its own, and on another where the user gave the series other titles. */
+internal fun pinned(scheme: String = "content", block: suspend PinnedApp.() -> Unit) {
+    for (isRetitled in listOf(false, true)) {
+        withClue("retitled: $isRetitled") {
+            PinnedApp(scheme, isRetitled).use { app -> runBlocking { app.block() } }
+        }
+    }
+}
 
 /** What the name of a chapter at [url] ends in with "chapter name hash". */
 internal fun hashOf(url: String) = md5(url).take(6)

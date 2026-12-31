@@ -16,6 +16,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.details.sourceTitle
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.core.common.util.system.logcat
@@ -136,7 +137,7 @@ class DownloadProvider(
         manga: Manga,
         source: Source,
     ): Pair<UniFile?, List<UniFile>> = withContext(Dispatchers.IO) {
-        val mangaDir = findMangaDir(manga.title, source) ?: return@withContext null to emptyList()
+        val mangaDir = findMangaDir(manga.sourceTitle, source) ?: return@withContext null to emptyList()
         mangaDir to findChapterDirs(chapters, mangaDir).values.toList()
     }
 
@@ -152,7 +153,7 @@ class DownloadProvider(
         manga: Manga,
         source: Source,
     ): Set<Long> = withContext(Dispatchers.IO) {
-        val mangaDir = findMangaDir(manga.title, source) ?: return@withContext emptySet()
+        val mangaDir = findMangaDir(manga.sourceTitle, source) ?: return@withContext emptySet()
         findChapterDirs(chapters, mangaDir).keys
     }
 

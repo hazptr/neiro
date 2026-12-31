@@ -25,6 +25,7 @@ import logcat.LogPriority
 import mihon.core.archive.archiveReader
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
+import neiro.details.sourceTitle
 import neiro.downloads.FolderRef
 import neiro.downloads.KeptFiles
 import neiro.downloads.KeptRow
@@ -203,7 +204,7 @@ class MatchDownloads(
     private suspend fun series(mangaId: Long): Series? {
         val manga = getManga.await(mangaId) ?: return null
         val source = sourceManager.getOrStub(manga.source)
-        val dir = provider.findMangaDir(manga.title, source) ?: return null
+        val dir = provider.findMangaDir(manga.sourceTitle, source) ?: return null
         val entries = files.listed(dir) ?: return null
         val all = chapterRepository.getChapterByMangaId(manga.id)
         val shown = chapterRepository.getChapterByMangaId(manga.id, applyScanlatorFilter = true)
@@ -293,7 +294,7 @@ class MatchDownloads(
         val mark = TimeSource.Monotonic.markNow()
         withContext(Dispatchers.IO) {
             files.awaitSweep()
-            files.withFolders(listOf(files.ref(source, manga.title))) {
+            files.withFolders(listOf(files.ref(source, manga.sourceTitle))) {
                 withContext(NonCancellable) {
                     try {
                         val (done, notDone) = matchLocked(manga, source, pairs)
@@ -322,7 +323,7 @@ class MatchDownloads(
         source: eu.kanade.tachiyomi.source.Source,
         pairs: List<Pair<Long, Long>>,
     ): Pair<Int, Int> {
-        val dir = provider.findMangaDir(manga.title, source) ?: throw IOException("No download folder")
+        val dir = provider.findMangaDir(manga.sourceTitle, source) ?: throw IOException("No download folder")
         val place = Place(
             FolderRef(provider.getSourceDirName(source), dir.name ?: throw IOException("Unnamed folder")),
             dir.uri.toString(),

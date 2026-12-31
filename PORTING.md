@@ -53,6 +53,7 @@ After the merge:
   fields are never removed, renumbered or retyped, and Neiro's own fields take numbers from 9000 up, clear of
   Mihon's future ones, a block of 100 per feature. In use: 9100 BackupManga.neiroPreview (read-only), 9200
   BackupManga.neiroKeptChapters, 9400 BackupManga.neiroUploadPicks, 9500 Backup.neiroReadingLog,
+  9600 BackupManga.neiroEdits,
   9300 BackupCategory.neiroParent (9302 neiroLock; 9301 was the category's picture, not to be used again). Neiro's settings travel as ordinary preferences under
   `pref_neiro_*` keys.
   `scripts/check-backup-compat.sh` checks the models against the last Mihon commit merged (CI: **Backup
@@ -95,7 +96,7 @@ After the merge:
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
   the `strict` task's list there and in `MODULES` of `scripts/check-boundaries`. `build.yml` uploads the test reports of all. No module for each feature.
 - **Boundaries:** `scripts/check-boundaries` takes a second and needs no Gradle, so run it before each commit (CI: **Strict checks**).
-  It only reads imports, and who asks `SeriesLists.graph`. Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
+  It reads imports, who asks `SeriesLists.graph`, and who names a download folder after the title that shows, in Mihon's files too. Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
   By hand only the new path of a file that moved goes in, and the writers below.
   - A file that doesn't draw (no Compose) imports none that does. A setting, word or helper both need gets its own file.
   - The looks (`look`, `gestures`, `scroll`, `selection`, `ui`) import no feature.
@@ -272,6 +273,23 @@ The changes inside Mihon's files, so a conflict is quick to place:
   so the unread badge counts chapters as the series screen lists them.
   Downloads in `neiro.migration` are named by `DownloadProvider` from `Chapter.scanlator`, as the `Downloader` does.
   Also the `neiro_uploads_*` strings.
+- **Edited details:** what the user changed of a series' details is one row of `neiro_series_edit`
+  (`NeiroTables.SeriesEdit`), by the series' id, beside Mihon's columns, which keep what the source says and go on being
+  updated (`neiro.details`: `SeriesEdits` is what is stored and computes what shows, `SeriesEditStore` reads and writes it).
+  Mihon's repositories put the edits on what they hand out, for series in the library only, so everything in the app shows, searches,
+  sorts and filters by them without a hook of its own. `Manga.given` has the source's values of a series that has edits
+  (null for others): `Manga.sourceTitle` and `Manga.asGiven()`.
+  **Whatever goes to a source, into Mihon's columns, into a backup's own fields or names a download folder takes the source's values.**
+  - Put on: every read in `MangaRepositoryImpl` (`seriesEdits.shown`; `getUpcomingManga` picks by status afterwards), `HistoryRepositoryImpl` and
+    `UpdatesRepositoryImpl` (`seriesEdits.titled`; the rows gain `sourceTitle`). `history` in `historyView.sq` and `getDuplicateLibraryManga` in `manga.sq`
+    gain `:editedIds`, the series with an edited title that fits. Neiro's own SQL on these columns asks the store itself.
+  - Taken off: `Manga.toSManga()`, `insertNetworkManga`, `RestoreRepositoryImpl.restore`, `MangaBackupCreator`, and the `manga` that `UpdateMangaFromRemote` hands to
+    `SyncChaptersWithSource`.
+  - Folders: `sourceTitle` for `title` (`mangaTitle` in `UpdatesViewModel`) in `DownloadCache`, `DownloadProvider`, `DownloadManager`, `Downloader`,
+    `DownloadPendingDeleter.toEntry`, `ReaderViewModel` (four), `ChapterLoader`, `DownloadPageLoader`, `ReaderChromePages`, `TransitionDownloadState`,
+    `ChapterFilter`, `ChapterFilterDownloaded` and `SyncChaptersWithSource`. After a merge `scripts/check-boundaries` names those that are missing.
+  - Backups: `BackupManga.neiroEdits` (proto 9600) through `neiro.details.SeriesEditBackup`, one line each at the end of
+    `MangaBackupCreator.backupMangas` and `MangaRestorer.restore`; both get the store in their constructors.
 - **Series settings:** a series' own Neiro settings are rows of `neiro_series_setting`
   (`NeiroTables.SeriesSetting`), keyed by Mihon's
   `(source_id, remote_url)`, so they go with the series (Clear database included), follow a source migrator's move, and

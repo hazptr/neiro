@@ -78,6 +78,7 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import neiro.bgm.ChapterAudioSupport
 import neiro.bgm.ReaderBgmController
+import neiro.details.sourceTitle
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -273,7 +274,7 @@ class ReaderViewModel(
                                             it.name,
                                             it.scanlator,
                                             it.url,
-                                            manga.title,
+                                            manga.sourceTitle,
                                             manga.source,
                                         )
                                     ) ||
@@ -283,7 +284,7 @@ class ReaderViewModel(
                                             it.name,
                                             it.scanlator,
                                             it.url,
-                                            manga.title,
+                                            manga.sourceTitle,
                                             manga.source,
                                         )
                                     ) ||
@@ -599,7 +600,7 @@ class ReaderViewModel(
                 dbChapter.name,
                 dbChapter.scanlator,
                 dbChapter.url,
-                manga.title,
+                manga.sourceTitle,
                 source,
             )
             if (isDownloaded) {
@@ -679,7 +680,7 @@ class ReaderViewModel(
                 nextChapter.name,
                 nextChapter.scanlator,
                 nextChapter.url,
-                manga.title,
+                manga.sourceTitle,
                 manga.source,
             )
             if (!isNextChapterDownloaded) return@launch

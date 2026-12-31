@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
+import neiro.details.SeriesDetails
+import neiro.details.SeriesEditStore
 import neiro.home.AdultSources
 import neiro.home.HomeChoice
 import neiro.home.HomePreferences
@@ -84,6 +86,7 @@ data class DiscoverGates(
 class Discovery internal constructor(
     private val db: NeiroDb,
     database: Database,
+    private val edits: SeriesEditStore,
     private val related: suspend (mangaId: Long) -> List<Manga>?,
     private val notInterested: NotInterested,
     private val gates: Flow<DiscoverGates>,
@@ -100,6 +103,7 @@ class Discovery internal constructor(
     constructor(
         db: NeiroDb,
         database: Database,
+        edits: SeriesEditStore,
         relatedTitles: RelatedTitlesStore,
         notInterested: NotInterested,
         adultSources: AdultSources,
@@ -111,6 +115,7 @@ class Discovery internal constructor(
     ) : this(
         db = db,
         database = database,
+        edits = edits,
         related = { relatedTitles.stored(it) },
         notInterested = notInterested,
         gates = combine(HiddenSeries.locked, adultSources.ids, homePreferences.homeAdult.changes(), ::DiscoverGates),
@@ -203,6 +208,7 @@ class Discovery internal constructor(
             """,
             now() - RECENT.inWholeMilliseconds,
         ) { ReadSeries(mangaMapper(this), getLong(CHAPTERS_COLUMN)!!.toInt()) }
+            .let { rows -> edits.shown(rows, { it.manga }) { row, manga -> row.copy(manga = manga) } }
             .filter { gates.allow(it.manga) && (!usable || isUsable(it.manga.source)) && !isHidden(it.manga) }
     }
 
@@ -226,19 +232,21 @@ class Discovery internal constructor(
     /** The names and tracker ids of the series in the library or read before, on any source. */
     private suspend fun known(): Set<String> = named() + tracked()
 
-    private suspend fun named(): Set<String> = db.query(
-        """
-        SELECT remote_title, remote_alt_titles, remote_trackers FROM manga m WHERE user_favorite_at IS NOT NULL
-        OR EXISTS (SELECT 1 FROM history h WHERE h.manga_id = m.id)
-        OR EXISTS (SELECT 1 FROM chapter c WHERE c.manga_id = m.id AND c.user_read = 1)
-        """,
-    ) {
-        SeriesName.keys(
-            title = getString(0)!!,
-            others = StringListColumnAdapter.decode(getString(1)!!),
-            trackers = MangaTrackersColumnAdapter.decode(getString(2)!!),
-        )
-    }.flatMapTo(HashSet()) { it }
+    private suspend fun named(): Set<String> {
+        val edited = edits.edits()
+        return db.query(
+            """
+            SELECT remote_title, remote_alt_titles, remote_trackers, id FROM manga m WHERE user_favorite_at IS NOT NULL
+            OR EXISTS (SELECT 1 FROM history h WHERE h.manga_id = m.id)
+            OR EXISTS (SELECT 1 FROM chapter c WHERE c.manga_id = m.id AND c.user_read = 1)
+            """,
+        ) {
+            val given = SeriesDetails(getString(0)!!, altTitles = StringListColumnAdapter.decode(getString(1)!!))
+            val trackers = MangaTrackersColumnAdapter.decode(getString(2)!!)
+            val shown = edited[getLong(3)!!]?.on(given)
+            listOfNotNull(given, shown).flatMap { SeriesName.keys(it.title, it.altTitles, trackers) }
+        }.flatMapTo(HashSet()) { it }
+    }
 
     /** What the user linked himself. */
     private suspend fun tracked(): List<String> = db.query("SELECT tracker_id, remote_id FROM manga_track") {

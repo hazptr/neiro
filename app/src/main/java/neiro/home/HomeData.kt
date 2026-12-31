@@ -28,12 +28,14 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import neiro.data.db.NeiroDb
+import neiro.details.SeriesEditStore
 import neiro.downloads.DownloadedOnly
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.live.PageByPage
 import neiro.place.Place
 import neiro.place.PlaceReader
+import neiro.preview.bannerSource
 import neiro.preview.shownBanner
 import neiro.series.SeriesSettings
 import neiro.updates.NewChapters
@@ -44,6 +46,7 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.updates.model.UpdatesWithRelations
 import kotlin.coroutines.cancellation.CancellationException
@@ -65,8 +68,10 @@ data class HomeSeries(
     val page: SavedPage?,
     /** The width of that picture by its height, known before it is loaded; null without one. */
     val pageShape: Float? = null,
-    /** The wide picture its source has of it. */
+    /** The wide picture its source has of it, or the user gave it. */
     val banner: String? = null,
+    /** Whose client loads that. */
+    val bannerSource: Long = cover.sourceId,
     /** Only downloaded chapters may be read and there is none to go on with. */
     val isMissing: Boolean = false,
     /** The number of the last chapter read, when it has one. */
@@ -128,6 +133,8 @@ class HomeData internal constructor(
     private val settings: Flow<Any>,
     /** What counts as new at New; null until known. */
     private val newChapters: Flow<List<UpdatesWithRelations>?>,
+    /** The statuses the user gave, by series. */
+    private val editedStatuses: suspend () -> Map<Long, MangaStatus>,
     private val pageShape: (SavedPage) -> Float? = PageImages::shapeOf,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
@@ -146,6 +153,7 @@ class HomeData internal constructor(
         preferences: HomePreferences,
         basePreferences: BasePreferences,
         newChapters: NewChapters,
+        edits: SeriesEditStore,
     ) : this(
         db = db,
         savedPages = savedPages,
@@ -165,6 +173,7 @@ class HomeData internal constructor(
         keeping = HomeReader.keeping,
         settings = combine(pageByPage.changes, basePreferences.downloadedOnly.changes(), ::Pair),
         newChapters = newChapters.chapters,
+        editedStatuses = edits::statuses,
     )
 
     private val scope = CoroutineScope(SupervisorJob())
@@ -300,6 +309,7 @@ class HomeData internal constructor(
         private val series = HashMap<Long, Manga?>()
         private val candidates = HashMap<Long, HomeCandidate?>()
         private lateinit var lastReads: Map<Long, Long>
+        private lateinit var statuses: Map<Long, MangaStatus>
 
         /** [visible], read once. */
         suspend fun shown(mangaId: Long): Manga? {
@@ -361,21 +371,27 @@ class HomeData internal constructor(
             return series(shown + caughtUp(minOf(HomeChoice.WAITING_MAX, HomeChoice.ROW_MAX - shown.size), shown))
         }
 
+        private suspend fun statusOf(mangaId: Long, given: Long): MangaStatus {
+            if (!::statuses.isInitialized) statuses = editedStatuses()
+            return statuses[mangaId] ?: MangaStatus.fromCode(given.toInt())
+        }
+
         /** Up to [most] series read to their end that get a chapter soon, the soonest first, without those [shown]. */
         private suspend fun caughtUp(most: Int, shown: List<HomeCandidate>): List<HomeCandidate> {
             if (most == 0) return emptyList()
             val soon = HomeChoice.soon(time)
             val ids = db.query(
                 """
-                SELECT id, state_chapter_next_update FROM manga WHERE user_favorite_at IS NOT NULL
+                SELECT id, state_chapter_next_update, remote_status FROM manga WHERE user_favorite_at IS NOT NULL
                 AND state_chapter_next_update BETWEEN ? AND ?
-                AND remote_status IN (${HomeChoice.GOING_ON.joinToString { it.code.toString() }})
                 AND id IN (SELECT manga_id FROM history WHERE read_at > ?)
                 """,
                 soon.first,
                 soon.last,
                 time - HomeChoice.STOPPED.inWholeMilliseconds,
-            ) { getLong(0)!! to getLong(1)!! }.toMap() - shown.map { it.manga.id }.toSet()
+            ) { Triple(getLong(0)!!, getLong(1)!!, getLong(2)!!) }
+                .filter { (id, _, status) -> statusOf(id, status) in HomeChoice.GOING_ON }
+                .associate { (id, next, _) -> id to next } - shown.map { it.manga.id }.toSet()
             val found = mutableListOf<HomeCandidate>()
             for (id in ids.keys.sortedWith(compareBy({ ids[it] }, { -(lastReads[it] ?: 0) })).take(LOOK)) {
                 if (found.size == most) break
@@ -389,9 +405,8 @@ class HomeData internal constructor(
 
         private suspend fun stopped(used: Set<Long>): List<HomeSeries> {
             val library = db.query("SELECT id, remote_status FROM manga WHERE user_favorite_at IS NOT NULL") {
-                getLong(0)!! to getLong(1)
-            }.toMap()
-            val finished = HomeChoice.FINISHED.map { it.code.toLong() }
+                getLong(0)!! to getLong(1)!!
+            }.associate { (id, status) -> id to statusOf(id, status) }
             val stopped = time - HomeChoice.STOPPED.inWholeMilliseconds
             val ids = lastReads.filter { (id, at) -> at < stopped && id in library }.keys.toMutableList()
             if (ids.size < HomeChoice.ROW_MAX) {
@@ -408,7 +423,7 @@ class HomeData internal constructor(
             val found = mutableListOf<HomeCandidate>()
             var looked = 0
             // Stable: by last read within each
-            for (id in ids.sortedBy { library[it] !in finished }) {
+            for (id in ids.sortedBy { library[it] !in HomeChoice.FINISHED }) {
                 if (found.size == HomeChoice.ROW_MAX || looked == LOOK) break
                 if (id in used) continue
                 val candidate = candidate(id) ?: continue
@@ -461,6 +476,7 @@ class HomeData internal constructor(
                     chapterName = chapter.name,
                     isMissing = candidate.place.next != null && candidate.place.isMissing,
                     banner = manga.shownBanner,
+                    bannerSource = manga.bannerSource,
                     page = page,
                     pageShape = page?.let(pageShape),
                     lastNumber = candidate.place.anchor?.takeIf { it.isRecognizedNumber }?.chapterNumber,

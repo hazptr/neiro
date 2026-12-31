@@ -19,6 +19,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
+import neiro.details.sourceTitle
 import neiro.downloads.CheckedMoveFs
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadMoves
@@ -159,7 +160,7 @@ class DownloadFiles(
      * open journal uses it (files may be in flight there). False, without running it, otherwise.
      */
     internal suspend fun ifIdle(manga: Manga, block: suspend () -> Unit): Boolean {
-        val ref = ref(sourceManager.getOrStub(manga.source), manga.title)
+        val ref = ref(sourceManager.getOrStub(manga.source), manga.sourceTitle)
         val key = key(ref)
         return locks.tryWithFolders(listOf(key)) {
             val journals = moves.openJournalsOrNull() ?: return@tryWithFolders false
@@ -180,7 +181,7 @@ class DownloadFiles(
     /** Whether [manga], of which the index has no downloads, surely has none: one that isn't complete can't say. */
     internal suspend fun hasNone(manga: Manga, source: Source): Boolean {
         if (downloadCache.rootListed) return true
-        val folder = provider.findMangaDir(manga.title, source) ?: return true
+        val folder = provider.findMangaDir(manga.sourceTitle, source) ?: return true
         return folder.listed()?.none { file -> file.name?.let(::isListed) == true } == true
     }
 
@@ -223,7 +224,7 @@ class DownloadFiles(
         val ref = recovering[dir] ?: return null
         val manga = mangaRepository.getFavorites().firstOrNull { manga ->
             provider.getSourceDirName(sourceManager.getOrStub(manga.source)).equals(ref.source, ignoreCase = true) &&
-                provider.getMangaDirName(manga.title).equals(ref.series, ignoreCase = true)
+                provider.getMangaDirName(manga.sourceTitle).equals(ref.series, ignoreCase = true)
         } ?: return null
         return chapterRepository.getChapterByMangaId(manga.id)
             .flatMapTo(HashSet()) { provider.validNames(it).map(::collisionKey) }

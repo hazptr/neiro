@@ -34,6 +34,8 @@ internal class Banner(val image: ChapterThumbnailImage) {
         /** Whether [source] has one at [url] that isn't known not to load. */
         fun isThere(source: Long, url: String?): Boolean = url != null && isThere(ChapterThumbnailImage(source, url))
 
+        fun isThere(manga: Manga): Boolean = isThere(manga.bannerSource, manga.shownBanner)
+
         fun isOffline(image: ChapterThumbnailImage): Boolean = gone[image] == true
 
         fun failed(image: ChapterThumbnailImage, offline: Boolean) {
@@ -49,7 +51,7 @@ internal class Banner(val image: ChapterThumbnailImage) {
 /** The banner of [manga]; null without one, or once it turns out not to load. */
 @Composable
 internal fun rememberBanner(manga: Manga, untilStill: suspend () -> Unit): Banner? =
-    rememberBanner(manga.source, manga.shownBanner, untilStill)
+    rememberBanner(manga.bannerSource, manga.shownBanner, untilStill)
 
 /** The one at [url], from [source]. As the connection returns it comes in after [untilStill]. */
 @Composable

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.details.sourceTitle
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.util.system.ImageUtil
@@ -239,7 +240,13 @@ class DownloadManager(
      * @param chapter the downloaded chapter.
      */
     suspend fun getPageFiles(source: Source, manga: Manga, chapter: Chapter): List<UniFile> {
-        val chapterDir = provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga.title, source)
+        val chapterDir = provider.findChapterDir(
+            chapter.name,
+            chapter.scanlator,
+            chapter.url,
+            manga.sourceTitle,
+            source,
+        )
         val files = withContext(Dispatchers.IO) {
             chapterDir?.listFiles().orEmpty()
                 .filter { it.isFile && ImageUtil.isImage(it.name) { it.openInputStream() } }
@@ -259,7 +266,7 @@ class DownloadManager(
      * @param manga the manga of the chapters.
      */
     fun getDownloadedChapterIds(chapters: List<Chapter>, manga: Manga): Set<Long> {
-        return cache.getDownloadedChapterIds(chapters, manga.title, manga.source)
+        return cache.getDownloadedChapterIds(chapters, manga.sourceTitle, manga.source)
     }
 
     /**
@@ -350,7 +357,7 @@ class DownloadManager(
      * @param source the source of the chapters.
      */
     suspend fun deleteChapters(chapters: List<Chapter>, manga: Manga, source: Source) {
-        neiro.migration.DownloadFolders.series(provider, source, manga.title, Dispatchers.IO) withContext@{
+        neiro.migration.DownloadFolders.series(provider, source, manga.sourceTitle, Dispatchers.IO) withContext@{
             val filteredChapters = getChaptersToDelete(chapters, manga)
                 .let { neiro.downloads.NotOnSource.withMarked(manga, chapters, it) }
             if (filteredChapters.isEmpty()) {
@@ -368,7 +375,7 @@ class DownloadManager(
      * @param source the source of the manga.
      */
     suspend fun deleteManga(manga: Manga, source: Source) {
-        neiro.migration.DownloadFolders.series(provider, source, manga.title, Dispatchers.IO) {
+        neiro.migration.DownloadFolders.series(provider, source, manga.sourceTitle, Dispatchers.IO) {
             seriesFiles.deleteAll(manga, source)
         }
     }
@@ -434,12 +441,12 @@ class DownloadManager(
     suspend fun renameManga(manga: Manga, newTitle: String) = neiro.migration.DownloadFolders.renamingSeries(
         provider,
         sourceManager.getOrStub(manga.source),
-        manga.title,
+        manga.sourceTitle,
         newTitle,
         Dispatchers.IO,
     ) withContext@{
         val source = sourceManager.getOrStub(manga.source)
-        val oldFolder = provider.findMangaDir(manga.title, source) ?: return@withContext
+        val oldFolder = provider.findMangaDir(manga.sourceTitle, source) ?: return@withContext
         val newName = provider.getMangaDirName(newTitle)
 
         if (oldFolder.name == newName) return@withContext
@@ -472,9 +479,9 @@ class DownloadManager(
      * @param newChapter the target chapter with the new name.
      */
     suspend fun renameChapter(source: Source, manga: Manga, oldChapter: Chapter, newChapter: Chapter) =
-        neiro.migration.DownloadFolders.series(provider, source, manga.title, Dispatchers.IO) withContext@{
+        neiro.migration.DownloadFolders.series(provider, source, manga.sourceTitle, Dispatchers.IO) withContext@{
             val oldNames = provider.getValidChapterDirNames(oldChapter.name, oldChapter.scanlator, oldChapter.url)
-            val mangaDir = provider.getMangaDir(manga.title, source).getOrElse { e ->
+            val mangaDir = provider.getMangaDir(manga.sourceTitle, source).getOrElse { e ->
                 logcat(LogPriority.ERROR, e) {
                     "Manga download folder doesn't exist. Skipping renaming after source sync"
                 }

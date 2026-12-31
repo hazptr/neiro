@@ -37,6 +37,7 @@ class KeptRowTest {
     private fun kept() = KeptRow(
         db = test.db,
         database = test.database,
+        edits = test.edits,
         preferenceStore = preferences,
         notInterested = notInterested,
         gates = gates,

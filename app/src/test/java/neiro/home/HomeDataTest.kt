@@ -73,6 +73,7 @@ class HomeDataTest {
             keeping = keeping,
             settings = MutableStateFlow(0),
             newChapters = new,
+            editedStatuses = test.edits::statuses,
             pageShape = { page -> 0.7f.takeIf { page.file != null } },
             now = { now },
         )

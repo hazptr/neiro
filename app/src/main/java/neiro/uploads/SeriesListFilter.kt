@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import neiro.chapters.LockedFilter
 import neiro.chapters.LockedFilterPreferences
 import neiro.data.db.NeiroDb
+import neiro.details.sourceTitle
 import neiro.downloads.KeptChapters
 import neiro.downloads.KeptRow
 import neiro.library.SeriesKey
@@ -63,7 +64,7 @@ class SeriesListFilter(
         mode = uploads.effectiveMode(manga),
         order = uploads.effectiveOrder(manga),
         picks = uploads.picks(manga).get(),
-        downloads = SeriesDownloads(manga.title, manga.source, downloads),
+        downloads = SeriesDownloads(manga.sourceTitle, manga.source, downloads),
         kept = { kept().keys },
     ).copy(locked = lockedFilter.filter(manga))
 
@@ -78,7 +79,7 @@ class SeriesListFilter(
 
     /** The ids of the downloaded ones of [chapters], all [manga]'s. */
     fun downloaded(manga: Manga, chapters: List<Chapter>): Set<Long> =
-        SeriesDownloads(manga.title, manga.source, downloads)(chapters)
+        SeriesDownloads(manga.sourceTitle, manga.source, downloads)(chapters)
 
     /** Those of [items] that [manga]'s list shows before Mihon's own filters. */
     fun <T> listed(items: Sequence<T>, manga: Manga, chapterOf: (T) -> Chapter): Sequence<T> {

@@ -37,6 +37,7 @@ class DiscoveryTest {
         Discovery(
             db = test.db,
             database = test.database,
+            edits = test.edits,
             related = related::get,
             notInterested = notInterested,
             gates = gates,

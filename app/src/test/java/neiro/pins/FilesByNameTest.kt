@@ -3,6 +3,7 @@ package neiro.pins
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
+import neiro.details.sourceTitle
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.chapter.model.Chapter
@@ -41,6 +42,7 @@ class FilesByNameTest {
         sourceId = manga.source,
         dateFetch = Instant.DISTANT_PAST,
         coverData = mockk(),
+        sourceTitle = manga.sourceTitle,
     )
 
     /** Whether each of [names], alone in the folder, is found for the chapter 11: by the index, and on the storage. */
@@ -283,7 +285,7 @@ class FilesByNameTest {
         oneSeries()
         series(NEW, OLD_SOURCE, title = "Ember: Peak?")
         series(3, OLD_SOURCE, title = "Ember_ Peak_")
-        listOf(NEW, 3L).forEach { now.provider.getMangaDirName(now.manga(it).title) shouldBe "Ember_ Peak_" }
+        listOf(NEW, 3L).forEach { now.provider.getMangaDirName(now.manga(it).sourceTitle) shouldBe "Ember_ Peak_" }
     }
 
     @Test

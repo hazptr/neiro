@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import neiro.details.sourceTitle
 import neiro.library.AddSeries
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.library.model.LibraryDisplayMode
@@ -96,7 +97,7 @@ class RelatedTitlesSheetViewModel(
         val source = source ?: return
         viewModelScope.launch(Dispatchers.IO) {
             val capabilities = RelatedTitlesSupport.capabilities(source)
-            val keywords = if (capabilities.bySearch) RelatedTitlesSupport.keywords(manga.title) else emptyList()
+            val keywords = if (capabilities.bySearch) RelatedTitlesSupport.keywords(manga.sourceTitle) else emptyList()
             // A missing extension can't search, which says nothing about the searches it made
             if (source !is StubSource) orNull("drop the old searches") { store.retainKeywords(mangaId, keywords) }
             val stored = orNull("read the stored related titles") { store.stored(mangaId) }

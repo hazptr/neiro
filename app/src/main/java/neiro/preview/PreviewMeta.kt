@@ -23,6 +23,12 @@ internal val Manga.shownAltTitles: List<String>
 internal val Manga.shownBanner: String?
     get() = banner?.trim()?.takeIf(::isWebUrl)
 
+/** Whose client loads [shownBanner]: none's for one the user gave, which is on another site. */
+internal val Manga.bannerSource: Long
+    get() = if (given.let { it == null || it.banner == banner }) source else NO_SOURCE
+
+private const val NO_SOURCE = -1L
+
 /** The source's links with a label and a web URL, one per URL. */
 internal val Manga.shownLinks: List<ExternalLink>
     get() = externalLinks

@@ -2,9 +2,13 @@ package neiro.names
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import neiro.details.Edit
+import neiro.details.SeriesEdits
+import neiro.details.edited
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
+import kotlin.time.Instant
 
 class SeriesNameTest {
 
@@ -78,5 +82,14 @@ class SeriesNameTest {
             listOf("Rain", "Regen"),
             listOf("Rain 2"),
         )
+    }
+
+    @Test
+    fun `the source's title comes right after the one the user gave`() {
+        val edited = manga("Lantern Road", "灯りの道", "Lamp Street").copy(favoriteAt = Instant.fromEpochSeconds(1))
+            .edited(SeriesEdits(title = Edit("Road of Lamps")))
+        SeriesName.all(edited) shouldBe listOf("Road of Lamps", "Lantern Road", "Lamp Street", "灯りの道")
+        SeriesName.hasOther(edited, "lantern") shouldBe true
+        (SeriesName.key("Lantern Road") in SeriesName.keys(edited)) shouldBe true
     }
 }

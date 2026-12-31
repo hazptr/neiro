@@ -26,7 +26,7 @@ class ReadingLogTest {
 
     private val t = open()
     private val log = ReadingLog(t.db)
-    private val remove = RemoveHistory(HistoryRepositoryImpl(t.database, log))
+    private val remove = RemoveHistory(HistoryRepositoryImpl(t.database, log, t.edits))
 
     @AfterEach
     fun tearDown() = opened.forEach { it.close() }
@@ -115,7 +115,7 @@ class ReadingLogTest {
     @Test
     fun `removing one chapter from history deletes its sittings`() = runTest {
         readBoth()
-        val history = HistoryRepositoryImpl(t.database, log)
+        val history = HistoryRepositoryImpl(t.database, log, t.edits)
         history.resetHistory(11)
         t.sittings() shouldBe listOf("1/m/1" to "/c/12", "1/m/2" to "/c/21")
         history.resetHistory(12)
@@ -144,7 +144,11 @@ class ReadingLogTest {
         readBoth()
         t.exec("UPDATE chapter SET user_read = 0")
         t.exec("UPDATE manga SET user_favorite_at = NULL")
-        MangaRepositoryImpl(t.database, TimeZoneContext.System).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
+        MangaRepositoryImpl(
+            t.database,
+            TimeZoneContext.System,
+            t.edits,
+        ).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
         t.column("SELECT count(*) FROM manga") shouldBe listOf("0")
         t.sittings().size shouldBe 3
     }

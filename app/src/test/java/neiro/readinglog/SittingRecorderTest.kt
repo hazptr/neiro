@@ -181,7 +181,7 @@ class SittingRecorderTest {
                     coEvery { await(1, any()) } returns listOf(chapter)
                 },
                 getNextChapters = mockk(relaxed = true),
-                upsertHistory = UpsertHistory(HistoryRepositoryImpl(t.database, log)),
+                upsertHistory = UpsertHistory(HistoryRepositoryImpl(t.database, log, t.edits)),
                 updateChapter = mockk(relaxed = true),
                 setMangaViewerFlags = mockk(relaxed = true),
                 getIncognitoState = mockk<GetIncognitoState> { coEvery { await(any()) } returns incognito },

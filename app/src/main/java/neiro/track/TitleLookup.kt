@@ -20,6 +20,7 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import neiro.details.sourceTitle
 import neiro.names.SeriesName
 import neiro.network.Connection
 import tachiyomi.core.common.preference.Preference
@@ -115,7 +116,7 @@ class TitleLookup(
                 val connection = Connection(context)
                 val matches = try {
                     known(manga) ?: withTimeoutOrNull(PATIENCE) {
-                        keep(manga, catalog.search(manga.title))
+                        keep(manga, search(manga))
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -130,6 +131,13 @@ class TitleLookup(
         }
     }
 
+    /** By the source's title too, where the user gave it one the catalog doesn't have. */
+    private suspend fun search(manga: Manga): List<MangaBakaCatalog.Entry> {
+        val found = catalog.search(manga.title)
+        val isFound = manga.sourceTitle == manga.title || SameSeries.named(manga.title, found).isNotEmpty()
+        return if (isFound) found else (found + catalog.search(manga.sourceTitle)).distinctBy { it.id }
+    }
+
     /** What is known of the name of [manga], now and whenever that changes. */
     fun answers(manga: Manga): Flow<List<Match>> = kept.changes().mapNotNull { known(manga) }.distinctUntilChanged()
 
@@ -140,7 +148,9 @@ class TitleLookup(
     }
 
     private fun keep(manga: Manga, found: List<MangaBakaCatalog.Entry>): List<Match> = synchronized(kept) {
-        val matches = SameSeries.named(manga.title, found).map(Match::of)
+        val matches = SameSeries.named(manga.title, found)
+            .ifEmpty { SameSeries.named(manga.sourceTitle, found) }
+            .map(Match::of)
         val all = fresh() + (manga.id to Kept(Clock.System.now(), SeriesName.key(manga.title), matches))
         kept.set(all.entries.sortedByDescending { it.value.at }.take(MOST_KEPT).associate { it.toPair() })
         matches

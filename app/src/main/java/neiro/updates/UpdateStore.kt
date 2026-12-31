@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.transform
 import kotlinx.serialization.json.Json
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
+import neiro.details.SeriesEditStore
 import tachiyomi.domain.manga.model.MangaCover
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
@@ -23,7 +24,7 @@ import kotlin.time.Instant
  */
 @Inject
 @SingleIn(AppScope::class)
-class UpdateStore(private val db: NeiroDb) {
+class UpdateStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
 
     /**
      * Records a new update with [queue] still to check and [skipped] (series to stored reason), and returns its id.
@@ -251,9 +252,9 @@ class UpdateStore(private val db: NeiroDb) {
     /** What the update [run] did with each series still known, by title. */
     suspend fun results(run: Long): List<SeriesResult> = db.query(
         "SELECT $SERIES, r.status, r.detail, r.new_chapters, 0 FROM $RESULT r JOIN manga m ON m.id = r.manga_id " +
-            "WHERE r.run_id = ? ORDER BY m.remote_title COLLATE NOCASE",
+            "WHERE r.run_id = ?",
         run,
-    ) { series() }
+    ) { series() }.titled().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
 
     /** The library series whose latest update failed or skipped them. */
     suspend fun problems(): List<SeriesResult> = db.query(
@@ -261,7 +262,7 @@ class UpdateStore(private val db: NeiroDb) {
             "WHERE l.status IN (?, ?) AND m.user_favorite_at IS NOT NULL",
         SeriesStatus.Failed.code,
         SeriesStatus.Skipped.code,
-    ) { series() }
+    ) { series() }.titled()
 
     /** The series whose latest update failed or skipped them, by [SeriesStatus]. */
     suspend fun problemIds(): Map<SeriesStatus, Set<Long>> = db.query(
@@ -277,7 +278,7 @@ class UpdateStore(private val db: NeiroDb) {
         "SELECT $SERIES, l.status, l.detail, 0, l.failures FROM $LAST l JOIN manga m ON m.id = l.manga_id " +
             "WHERE l.manga_id = ?",
         mangaId,
-    ) { series() }
+    ) { series() }?.let { listOf(it).titled().single() }
 
     /** What [read] returns: now, then after each change of the updates or, with [library], of the series. */
     fun <T> observe(library: Boolean = false, read: suspend () -> T): Flow<T> {
@@ -293,6 +294,10 @@ class UpdateStore(private val db: NeiroDb) {
     }
 
     private fun changed() = db.changed(NeiroTables.UpdateRun, NeiroTables.UpdateResult, NeiroTables.UpdateLast)
+
+    /** With the titles the user gave them. */
+    private suspend fun List<SeriesResult>.titled() =
+        edits.titled(this, { it.mangaId }) { series, title -> series.copy(title = title) }
 
     private fun SqlCursor.series(): SeriesResult {
         val id = getLong(0)!!

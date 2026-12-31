@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
+import neiro.details.sourceTitle
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.isLocal
 
@@ -37,7 +38,7 @@ fun DownloadManager.transitionDownloadState(
                     chapterName = it.name,
                     chapterScanlator = it.scanlator,
                     chapterUrl = it.url,
-                    mangaTitle = manga.title,
+                    mangaTitle = manga.sourceTitle,
                     sourceId = manga.source,
                 )
             } ?: false,
@@ -47,7 +48,7 @@ fun DownloadManager.transitionDownloadState(
                     chapterName = it.name,
                     chapterScanlator = it.scanlator,
                     chapterUrl = it.url,
-                    mangaTitle = manga.title,
+                    mangaTitle = manga.sourceTitle,
                     source = source,
                 )
             }

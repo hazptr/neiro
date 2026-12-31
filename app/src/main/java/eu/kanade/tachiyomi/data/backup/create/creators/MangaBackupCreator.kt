@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.datetime.TimeZoneContext
 import mihon.core.common.extensions.toByteArray
 import mihon.core.common.extensions.toEpochMillisOrZero
+import neiro.details.asGiven
 import tachiyomi.domain.category.repository.CategoryRepository
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.repository.HistoryRepository
@@ -29,6 +30,7 @@ class MangaBackupCreator(
     private val historyRepository: HistoryRepository,
     private val trackRepository: TrackRepository,
     private val timeZoneContext: TimeZoneContext,
+    private val seriesEdits: neiro.details.SeriesEditStore,
 ) {
 
     /**
@@ -59,7 +61,7 @@ class MangaBackupCreator(
         val historyByMangaId = if (options.history) historyRepository.getHistoryByMangaIds(mangaIds) else emptyMap()
 
         return mangas.map { manga ->
-            val mangaObject = manga.toBackupManga()
+            val mangaObject = manga.asGiven().toBackupManga()
             val chapters = chaptersByMangaId[manga.id].orEmpty()
 
             mangaObject.excludedScanlators = excludedScanlatorsByMangaId[manga.id].orEmpty()
@@ -92,6 +94,7 @@ class MangaBackupCreator(
         }
             .also { if (options.chapters) neiro.downloads.KeptChapterBackup.fill(mangas, it) }
             .also { if (options.chapters) neiro.uploads.UploadPickBackup.fill(mangas, it) }
+            .also { neiro.details.SeriesEditBackup.fill(seriesEdits, mangas, it) }
     }
 
     private companion object {
