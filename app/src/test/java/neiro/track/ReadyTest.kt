@@ -8,9 +8,12 @@ import io.mockk.clearAllMocks
 import io.mockk.coEvery
 import io.mockk.mockkObject
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -25,6 +28,8 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.MangaTracker.AniList
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
 import java.io.IOException
@@ -204,13 +209,154 @@ class ReadyTest {
     }
 
     @Test
-    fun `reading one or opening its page is no tap either`() = runBlocking<Unit> {
-        has(1)
-        world.said.setLibrary(listOf(2), true)
-        scanned(picked(1))
-        world.auto.onRead(1)
+    fun `a look at its series tracks nothing, a chapter read does where the library is, but not one he unticked`() =
+        runBlocking<Unit> {
+            has(3)
+            world.said.setLibrary(listOf(2), true)
+            val model = scanned(picked(1, 2, 3))
+            model.tick(1, false)
+            val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+            listOf(1L, 2L).forEach { SeriesTracking(it, scope, world.app, Dispatchers.Unconfined).start() }
+            world.work()
+            scope.cancel()
+            world.tries.shouldBeEmpty()
+            world.read(1, 2)
+            world.work()
+            listed() shouldBe mapOf(2L to setOf(12L))
+            val page = model.until("one tracked") { it.tracked().keys == setOf(2L) }
+            page.rows(TrackTab.READY).associate { it.series.id to it.on.keys } shouldBe
+                mapOf(1L to setOf(1L, 2L), 2L to setOf(1L), 3L to setOf(1L, 2L))
+        }
+
+    @Test
+    fun `one read goes where he has the ready ones go, and as privately`() = runBlocking<Unit> {
+        has(2)
+        world.said.setLibrary(listOf(1, 2), true)
+        val model = scanned(picked(1, 2))
+        model.setTo(TrackTo(off = setOf(1)))
+        world.read(1)
         world.work()
-        world.tries.shouldBeEmpty()
+        listed() shouldBe mapOf(2L to setOf(11L))
+        model.setTo(TrackTo(isPrivate = true))
+        world.read(2)
+        world.work()
+        world.links.value.map { Triple(it.mangaId, it.trackerId, it.private) } shouldContainExactly
+            listOf(Triple(1L, 2L, false), Triple(2L, 2L, true))
+    }
+
+    // What he changes there
+
+    private fun TrackPageModel.ticked() =
+        state.value!!.rows(TrackTab.READY).filter { it.isTicked(choices.value) }.map { it.series.id }
+
+    @Test
+    fun `what he unticked, turned off or wants private is so when he is back, until he has it scanned again`() =
+        runBlocking<Unit> {
+            has(3)
+            val scope = picked(1, 2, 3)
+            val door = world.begun { world.scan.open(scope) }
+            world.scanned()
+            val model = model(door)
+            model.tick(1, false)
+            model.setTo(TrackTo(off = setOf(1), isPrivate = true))
+            val back = model(door)
+            back.until("there") { it.ids(TrackTab.READY).size == 3 }.to shouldBe
+                TrackTo(off = setOf(1), isPrivate = true)
+            back.ticked() shouldContainExactly listOf(2L, 3L)
+            // Android ended the app
+            ReadyChoices(world.store).now.value shouldBe back.choices.value
+
+            // One that begins by itself changes nothing
+            world.said.setLibrary(listOf(1, 2), false)
+            world.begun { world.scan.matchWithMangaBaka(true) }
+            world.scanned()
+            back.until("over") { it.scan is ScanState.Over && it.ids(TrackTab.READY).size == 3 }.to.isPrivate shouldBe
+                true
+            back.ticked() shouldContainExactly listOf(2L, 3L)
+            back.trackReady(back.ticked())
+            world.work()
+            world.links.value.map { Triple(it.mangaId, it.trackerId, it.private) } shouldContainExactly
+                listOf(Triple(2L, 2L, true), Triple(3L, 2L, true))
+
+            val again = scanned(scope)
+            again.until("ready") { 1L in it.ids(TrackTab.READY) }.to shouldBe TrackTo()
+            again.choices.value.ticks shouldBe emptyMap()
+        }
+
+    @Test
+    fun `what can't be read any more is private and unticked`() = runBlocking<Unit> {
+        world.preferences.edit().putString(Preference.appStateKey("neiro_tracking_choices"), "{").commit()
+        val choices = ReadyChoices(world.store)
+        val row = TrackItem.Row(ScannedSeries(1, "1", MangaCover(1, 9, true, null, null)))
+        choices.now.value.to.isPrivate shouldBe true
+        row.isTicked(choices.now.value) shouldBe false
+        choices.tick(1, isTicked = true, isLeftOut = false)
+        row.isTicked(choices.now.value) shouldBe true
+        choices.begin(listOf(1), isAlone = true)
+        choices.now.value shouldBe ReadyChoices.Choices()
+    }
+
+    @Test
+    fun `where he has it go holds for Check on the same page, whose rows without a tracker stay`() = runBlocking<Unit> {
+        world.has(world.manga(1, AniList to "11"))
+        world.has(*(2L..4L).map { world.manga(it, called = "$it") }.toTypedArray())
+        world.said.setMangaBaka(true)
+        world.byName = { name ->
+            val id = name.toInt()
+            listOf(world.entry(aniList = if (id == 2) null else id, mal = id, id = id.toLong(), called = name))
+        }
+        val model = scanned(picked(1, 2, 3, 4))
+        model.until("both") { it.ids(TrackTab.READY) == listOf(1L) && it.ids(TrackTab.CHECK).size == 3 }
+        model.setTo(TrackTo(isPrivate = true))
+        val page = model.until("private") { it.to.isPrivate }
+        page.rows(TrackTab.CHECK).last().run { series.id to on.keys } shouldBe (2L to emptySet())
+        page.checkOn.toSet() shouldBe setOf(1L, 2L)
+        model.answer(setOf(2, 3))
+        world.work()
+        model.setTo(TrackTo(off = setOf(1)))
+        model.until("off") { it.to.off.isNotEmpty() }
+        model.answer(setOf(2, 4))
+        world.work()
+        world.links.value.map { Triple(it.mangaId, it.trackerId, it.private) } shouldContainExactly
+            listOf(Triple(3L, 2L, true), Triple(4L, 2L, false))
+        model.until("left") { it.ids(TrackTab.CHECK) == listOf(2L) }.missed() shouldBe emptyMap()
+    }
+
+    @Test
+    fun `one he unticked and then skipped isn't ticked when it is ready again`() = runBlocking<Unit> {
+        has(2)
+        val model = scanned(picked(1, 2))
+        model.tick(1, false)
+        world.auto.skip(world.series.value.getValue(1), setOf(1, 2))
+        model.until("skipped") { it.ids(TrackTab.READY) == listOf(2L) }
+        world.said.setLibrary(listOf(1, 2), false)
+        world.begun { world.scan.matchWithMangaBaka(true) }
+        world.scanned()
+        model.until("ready again") { it.scan is ScanState.Over && it.ids(TrackTab.READY).size == 2 }
+        model.ticked() shouldContainExactly listOf(2L)
+    }
+
+    @Test
+    fun `one that can go nowhere any more isn't tracked, and says why`() = runBlocking<Unit> {
+        world.has(world.manga(1, MyAnimeList to "21"), world.manga(2, AniList to "12"))
+        world.loggedIn.value = listOf(world.aniList)
+        world.said.setMangaBaka(true)
+        world.byId = { _, _ -> listOf(world.entry(aniList = 11, mal = 21)) }
+        val first = world.series.value.getValue(1)
+        world.finder.leaveOutEverywhere(first)
+        val model = scanned(picked(1, 2))
+        model.until("ready") { it.ids(TrackTab.READY).size == 2 }
+        world.said.setMangaBaka(false)
+        model.trackReady(listOf(1))
+        model.until("without ids") { it.missed() == mapOf(1L to (Say.Why(NotTracked.NO_LINKS) to Act.SEARCH)) }
+        // He still has it off all
+        world.finder.wanted(first) shouldBe emptyMap()
+        world.loggedOut += 1
+        world.app.trackReady(mapOf(2L to setOf(1L)), isPrivate = false).shouldBeEmpty()
+        model.until("logged out") { it.missed().size == 2 }.missed()[2] shouldBe
+            (Say.Why(NotTracked.LOGGED_OUT, "MyAnimeList") to Act.LOG_IN)
+        world.work()
+        world.links.value.shouldBeEmpty()
     }
 
     @Test
@@ -257,7 +403,7 @@ class ReadyTest {
         world.tries.shouldBeEmpty()
 
         model.tick(2, false)
-        val ticked = page.rows(TrackTab.READY).filter { it.isTicked(model.turned.value) }.map { it.series.id }
+        val ticked = page.rows(TrackTab.READY).filter { it.isTicked(model.choices.value) }.map { it.series.id }
         model.trackReady(ticked)
         // Before anything is asked
         model.until("on its way") { it.tracked() == mapOf(1L to Say.Queued, 3L to Say.Queued) }
@@ -339,10 +485,10 @@ class ReadyTest {
         val again = scanned(picked(1, 2, 3))
         val page = again.until("ready") { it.ids(TrackTab.READY).size == 3 }
         page.lists.map { it.tab } shouldContainExactly listOf(TrackTab.READY)
-        page.rows(TrackTab.READY).associate { it.series.id to it.isTicked(emptySet()) } shouldBe
+        page.rows(TrackTab.READY).associate { it.series.id to it.isTicked(ReadyChoices.Choices()) } shouldBe
             mapOf(1L to false, 2L to false, 3L to true)
         again.tick(1, true)
-        val ticked = page.rows(TrackTab.READY).filter { it.isTicked(again.turned.value) }.map { it.series.id }
+        val ticked = page.rows(TrackTab.READY).filter { it.isTicked(again.choices.value) }.map { it.series.id }
         ticked.toSet() shouldBe setOf(1L, 3L)
         again.trackReady(ticked)
         world.work()
@@ -455,6 +601,23 @@ class ReadyTest {
         scanned(picked(3)).until("its own") { it.ids(TrackTab.READY) == listOf(3L) }.tracked().keys.shouldBeEmpty()
         model().until("all") { it.tracked() == mapOf(1L to null) && it.ids(TrackTab.READY) == listOf(3L) }
     }
+
+    @Test
+    fun `when the library joins, what is behind a door goes first and keeps what was tracked there`() =
+        runBlocking<Unit> {
+            has(3)
+            (1L..3).forEach { world.lastRead[it] = Instant.fromEpochMilliseconds(it) }
+            val model = scanned(picked(1, 2))
+            model.trackReady(listOf(1))
+            world.work()
+            model.until("tracked") { it.tracked() == mapOf(1L to null) }
+            world.said.setLibrary(listOf(1, 2), false)
+            world.begun { world.scan.matchWithMangaBaka(true) }
+            world.scans.open(ScanStep.IDS) shouldContainExactly listOf(2L, 3L)
+            world.scanned()
+            model.until("over") { it.scan is ScanState.Over && it.ids(TrackTab.READY) == listOf(2L) }
+                .tracked() shouldBe mapOf(1L to null)
+        }
 
     // Stopping, and going on
 

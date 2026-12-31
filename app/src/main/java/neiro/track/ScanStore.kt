@@ -128,16 +128,18 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
 
     /**
      * A scan goes through [series] in this order. What was tracked by the one that still runs stays when it [goesOn]. Those
-     * of a [TrackDoor] stay that, or with [endsDoors] don't.
+     * of a [TrackDoor] stay that, and what came of them, or with [endsDoors] don't.
      */
     suspend fun begin(series: List<Start>, goesOn: Boolean, endsDoors: Boolean = false) = db.transaction {
         val ids = Json.encodeToString(series.map { it.mangaId })
         // Until it is through again: when its source failed is still of use
         db.execute(
-            "DELETE FROM $SERIES WHERE manga_id NOT IN (SELECT value FROM json_each(?)) AND NOT (? AND result IS ?)",
+            "DELETE FROM $SERIES WHERE manga_id NOT IN (SELECT value FROM json_each(?)) AND NOT (? AND result IS ?) " +
+                "AND (? OR door IS NULL)",
             ids,
             goesOn,
             ScanResult.TRACKED.name,
+            endsDoors,
         )
         if (endsDoors) db.execute("UPDATE $SERIES SET door = NULL")
         forgetFound()
@@ -200,12 +202,39 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     suspend fun atDoors(): Set<Long> =
         db.query("SELECT manga_id FROM $SERIES WHERE door IS NOT NULL") { getLong(0)!! }.toHashSet()
 
-    /** Whether the user asked for [mangaId] by a [TrackDoor] and has it still to come or to pick. */
+    /** Whether the user asked for [mangaId] by a [TrackDoor] and has it still to come. */
+    suspend fun isComing(mangaId: Long): Boolean = db.queryOne(
+        "SELECT 1 FROM $SERIES WHERE manga_id = ? AND door IS NOT NULL AND step IS NOT NULL",
+        mangaId,
+    ) { } != null
+
+    /** Whether [isComing], or he has it to pick. */
     suspend fun isAwaited(mangaId: Long): Boolean = db.queryOne(
         "SELECT 1 FROM $SERIES WHERE manga_id = ? AND door IS NOT NULL AND (step IS NOT NULL OR result = ?)",
         mangaId,
         ScanResult.READY.name,
     ) { } != null
+
+    /** Whether the last scan had [mangaId] ready for the user to pick. */
+    suspend fun wasReady(mangaId: Long): Boolean = db.queryOne(
+        "SELECT 1 FROM $SERIES WHERE manga_id = ? AND result = ?",
+        mangaId,
+        ScanResult.READY.name,
+    ) { } != null
+
+    /** [mangaId] was ready and can go on no tracker any more, for [reason], which is about [trackerId]. */
+    suspend fun leadsNowhere(mangaId: Long, reason: NotTracked, trackerId: Long?) = db.transaction {
+        db.execute("DELETE FROM $TRACKER WHERE manga_id = ? AND state = ?", mangaId, OnTracker.READY.name)
+        db.execute(
+            "UPDATE $SERIES SET result = ?, reason = ?, tracker_id = ?, words = NULL WHERE manga_id = ? AND result = ?",
+            ScanResult.NOT_TRACKED.name,
+            reason.name,
+            trackerId,
+            mangaId,
+            ScanResult.READY.name,
+        )
+        changed()
+    }
 
     /** The user had those of the series [mangaIds] tracked that were ready, wherever he wanted. */
     suspend fun taken(mangaIds: Collection<Long>) = change(
@@ -355,7 +384,15 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     ) { } != null
 
     /** The user stopped the scan: what is done stays. */
-    suspend fun dropOpen() = change("DELETE FROM $SERIES WHERE step IS NOT NULL")
+    suspend fun dropOpen() = db.transaction {
+        // One may be ready a moment before it is settled
+        db.execute(
+            "DELETE FROM $TRACKER WHERE state = ? AND manga_id IN (SELECT manga_id FROM $SERIES WHERE step IS NOT NULL)",
+            OnTracker.READY.name,
+        )
+        db.execute("DELETE FROM $SERIES WHERE step IS NOT NULL")
+        changed()
+    }
 
     // With the trackers
 
@@ -488,8 +525,8 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     fun changes(): Flow<Unit> = db.followed(SERIES, TRACKER, NeiroTables.TitleMatch.name, "manga", "manga_track")
 
     /**
-     * A series of the last scan, of the source [sourceId]: done with once it has a [result]. [isReady]: for some tracker. [isTracked]: by itself, or
-     * as the scan left it to the user, [since][standing] then.
+     * A series of the last scan, of the source [sourceId]: done with once it has a [result]. [isReady]: for some tracker.
+     * [isTracked]: by itself, or as the scan left it to the user, [since][standing] then.
      */
     class Standing(
         val mangaId: Long,
@@ -639,6 +676,7 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
     /** How far the user has read the series [mangaIds]. */
     suspend fun readTo(mangaIds: Collection<Long>): Map<Long, ReadTo> {
         if (mangaIds.isEmpty()) return emptyMap()
+        val edited = edits.statuses()
         val counts = db.query(
             """
             SELECT m.id, m.remote_status, COUNT(c.id), TOTAL(c.user_read) FROM manga m
@@ -649,9 +687,11 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
         ) {
             val all = getLong(2)!!
             val read = getDouble(3)!!.toLong()
-            getLong(0)!! to when {
+            val id = getLong(0)!!
+            val status = edited[id]?.code?.toLong() ?: getLong(1)
+            id to when {
                 read == 0L -> ReadTo.Nothing
-                read == all && getLong(1) == MangaStatus.Completed.code.toLong() -> ReadTo.End
+                read == all && status == MangaStatus.Completed.code.toLong() -> ReadTo.End
                 else -> ReadTo.Chapter(0.0)
             }
         }.toMap()

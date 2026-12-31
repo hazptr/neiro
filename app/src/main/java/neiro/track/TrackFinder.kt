@@ -98,11 +98,18 @@ class TrackFinder(
             .filterNot { item -> sourceId(item).let { isIncognito.getOrPut(it) { incognito.await(it) } } }
     }
 
-    /** Those of [unlinked] that [manga] may be put on without the user having picked them, none in incognito. */
-    suspend fun open(manga: Manga): Map<MangaTracker, Tracker> {
+    /**
+     * Those of [unlinked] that [manga] may be put on right now, which all that isn't said on its own page goes by: none
+     * while it is locked or in incognito, and with [isPrivate] or where it is to be so only those that can. Nor where the
+     * user left it out, unless he says so [again][isAgain].
+     */
+    suspend fun open(manga: Manga, isAgain: Boolean = false, isPrivate: Boolean = false): Map<MangaTracker, Tracker> {
         if (!manga.favorite || isHidden(manga)) return emptyMap()
         val links = tracks.getTracksByMangaId(manga.id)
-        return own().without(links).openTo(SeriesKey.of(manga), links.any { it.private })
+        val leftOut = LeftOut(leftOut(SeriesKey.of(manga)), isPrivate || links.any { it.private })
+        return own().without(links).filterValues { tracker ->
+            if (isAgain) !leftOut.isPrivate || tracker.supportsPrivateTracking else tracker !in leftOut
+        }
     }
 
     /** Whether the series [key], which isn't on any of [trackers], may be put on one. */
@@ -149,17 +156,8 @@ class TrackFinder(
     suspend fun ready(manga: Manga): Map<MangaTracker, Tracker> = reachable(manga, open(manga))
 
     /** The trackers the ids of [manga] lead to though the user took it off or skipped it: none in incognito. */
-    suspend fun readyAgain(manga: Manga): Map<MangaTracker, Tracker> {
-        if (!manga.favorite || isHidden(manga)) return emptyMap()
-        val isPrivate = isPrivate(manga)
-        return reachable(
-            manga,
-            unlinked(manga).filterValues {
-                !isPrivate || it.supportsPrivateTracking
-            },
-            isByHand = true,
-        )
-    }
+    suspend fun readyAgain(manga: Manga): Map<MangaTracker, Tracker> =
+        reachable(manga, open(manga, isAgain = true), isByHand = true)
 
     /** Those of [readyAgain] that the user left [manga] out of. */
     suspend fun leftOutOf(manga: Manga): Map<MangaTracker, Tracker> {

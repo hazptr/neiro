@@ -19,6 +19,7 @@ import neiro.track.Match
 import neiro.track.NotTracked
 import neiro.track.OnTracker
 import neiro.track.ReadTo
+import neiro.track.ReadyChoices
 import neiro.track.ScanResults
 import neiro.track.ScanState
 import neiro.track.ScannedSeries
@@ -113,10 +114,10 @@ internal val trackPages: Array<Pair<String, Screen>> = arrayOf(
         Page(ScanState.Over(4, 0, 0), emptyList(), none, isWithoutMangaBaka = true)
     },
     "track-check" to
-        { Page(ScanState.Over(0, 24, 0), emptyList(), missed, toCheck = found, turned = setOf(series(3).id)) },
+        { Page(ScanState.Over(0, 24, 0), emptyList(), missed, toCheck = found, unticked = series(3).id) },
     "track-check-running" to { Page(ScanState.Running(31, 89), emptyList(), missed, toCheck = found.take(2)) },
     "track-check-none" to {
-        Page(ScanState.Over(0, 2, 0), emptyList(), missed, toCheck = found.take(1), turned = setOf(series(9).id))
+        Page(ScanState.Over(0, 2, 0), emptyList(), missed, toCheck = found.take(1), unticked = series(9).id)
     },
     "track-nothing-new" to { Page(ScanState.Over(0, 0, 0), emptyList(), missed.take(2)) },
     "track-ready" to {
@@ -126,7 +127,7 @@ internal val trackPages: Array<Pair<String, Screen>> = arrayOf(
             missed = missed,
             ready = someReady,
             toCheck = found.take(1),
-            turned = setOf(series(11).id),
+            unticked = series(11).id,
             to = TrackTo(off = setOf(KITSU)),
             of = "Reading",
         )
@@ -140,6 +141,14 @@ internal val trackPages: Array<Pair<String, Screen>> = arrayOf(
     "track-ready-none" to {
         val off = TrackTo(off = setOf(ANILIST, MAL))
         Page(ScanState.Over(0, 3, 0), emptyList(), emptyList(), someReady.drop(6).take(3), to = off, of = "Reading")
+    },
+    "track-ready-private" to {
+        val to = TrackTo(isPrivate = true)
+        Page(ScanState.Over(0, 16, 0), emptyList(), emptyList(), someReady, to = to, of = "Reading")
+    },
+    "track-check-private" to {
+        val to = TrackTo(isPrivate = true)
+        Page(ScanState.Over(0, 0, 24), emptyList(), missed, toCheck = found, to = to)
     },
     "track-ready-beside" to { Page(ScanState.Over(16, 1, 0), someTracked.drop(1), missed, ready) },
     "track-ready-trackers" to { ToPick(TrackTo()) },
@@ -165,7 +174,7 @@ private fun Page(
     atWork: Set<Long> = emptySet(),
     isWithoutMangaBaka: Boolean = false,
     toCheck: List<ScanResults.ToCheck> = emptyList(),
-    turned: Set<Long> = emptySet(),
+    unticked: Long? = null,
     to: TrackTo = TrackTo(),
     of: String? = null,
     hidden: Int = 0,
@@ -192,6 +201,7 @@ private fun Page(
             lists = all.filter { it.count > 0 || (scan is ScanState.Running && it === first.first()) },
             isWithoutMangaBaka = isWithoutMangaBaka,
             readyOn = lists.readyOn(now),
+            checkOn = lists.checkOn(now),
             to = to,
         )
     }
@@ -207,6 +217,6 @@ private fun Page(
         onHold = {},
         navigateUp = {},
         snackbars = remember { SnackbarHostState() },
-        turned = turned,
+        choices = ReadyChoices.Choices(listOfNotNull(unticked).associateWith { false }),
     )
 }

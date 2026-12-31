@@ -104,7 +104,7 @@ class CheckTest {
         page.tracked() shouldBe mapOf(1L to Say.Queued)
         page.rows(TrackTab.TRACKED).single().on shouldBe mapOf(1L to OnTracker.READY, 2L to OnTracker.READY)
         page.missed() shouldBe mapOf(2L to (Say.Why(NotTracked.NO_MATCH) to Act.SEARCH))
-        model.turned.value.shouldBeEmpty()
+        model.choices.value.ticks shouldBe emptyMap()
 
         world.work()
         model.until("tracked") { it.tracked() == mapOf(1L to null) }.toCheck() shouldContainExactly listOf(3L)

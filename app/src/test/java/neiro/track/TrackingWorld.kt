@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -323,6 +324,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     val matched = MatchedLinks(settings, mockk<NeiroDb>(relaxed = true))
     val trackPreferences = TrackPreferences(store)
     val scans = ScanStore(base.db, base.edits)
+    val choices = ReadyChoices(store)
     val auto = AutoTracking(
         context = context,
         appScope = appScope,
@@ -334,6 +336,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         matched = matched,
         listEntry = listEntry,
         store = scans,
+        choices = choices,
         preferenceStore = store,
     )
     private val sourceAsked = mockk<SourceAsked> {
@@ -361,6 +364,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         catalog = catalog,
         shown = SeriesTracks(trackerManager),
         scans = scans,
+        choices = choices,
         appScope = appScope,
     )
 
@@ -400,6 +404,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         titles = titles,
         auto = auto,
         store = scans,
+        choices = choices,
         untracked = untracked,
         parents = parents,
         preferenceStore = store,
@@ -502,6 +507,13 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     suspend fun work(): AutoTracking.Outcome {
         isWorkWaiting = false
         return auto.run()
+    }
+
+    /** He read a chapter of each of the series [ids], and what that brings in line is there. */
+    suspend fun read(vararg ids: Long) {
+        val before = appScope.coroutineContext.job.children.toSet()
+        ids.forEach(auto::onRead)
+        (appScope.coroutineContext.job.children.toSet() - before).joinAll()
     }
 
     /** Goes on with the scan. */

@@ -1220,9 +1220,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `ViewMenu`; a selection, from `seriesActions` (`onTrackClicked` of `LibraryBottomActionMenu`, one line in `LibraryTab`'s
     call); or the library, from the question after a login. `trackDoor()` gives what opens one. It has what isn't started, and
     what he left out before (`TrackFinder.readyAgain`). Those series (`neiro_scan_series.door`) are never tracked by
-    themselves, ticked or not, also by what else finds their ids (`ScanStore.isAwaited`): they are Ready until
-    `TrackPageModel.trackReady`. What the page tracks goes only on the trackers its row names, and nothing that is locked or in
-    incognito by then (`TrackFinder.isHidden`), which the lists leave out too (`TrackFinder.shown`). There is one scan: a door opened while one runs has its series go first in that.
+    themselves, ticked or not, by a look at their page or by what else finds their ids (`ScanStore.isAwaited`): they are Ready
+    until `TrackPageModel.trackReady`, or until he reads a chapter, which tracks them where the library is, as any other.
+    One that can go nowhere any more is under Not tracked with its reason (`ScanStore.leadsNowhere`).
+  - `TrackFinder.open` alone says where a series may go right now (locked, incognito, left out, private): Check, Ready, Retry,
+    the page's Track and what goes by itself all ask it when they are about to, never what a row or the scan knew before.
+  - `ReadyChoices` has what he unticked in Ready and Check, the trackers he turned off there and Track privately, for both
+    lists: in a preference, not in backups, until he has a series tracked or a scan of it begins that he asked for. Reading
+    goes by it too. Unreadable, all are unticked and private.
+  - There is one scan: a door opened while one runs has its series go first in that.
     `ReadyTab.kt` draws the list and what the trackers are picked in.
   - The line over the tabs is `Need.Unlinked` (`Untracked`, until answered once), then `Need.Scan`.
 - **Settings, Tracking:** `neiro.track.TrackingSettings` draws Mihon's page: an override of `Content` in

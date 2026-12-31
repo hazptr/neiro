@@ -102,6 +102,7 @@ class LibraryScan(
     private val titles: TitleLookup,
     private val auto: AutoTracking,
     private val store: ScanStore,
+    private val choices: ReadyChoices,
     private val untracked: Untracked,
     private val parents: CategoryParents,
     preferenceStore: PreferenceStore,
@@ -308,8 +309,10 @@ class LibraryScan(
         if (isRunning && !isRenewed && last.isLibrary && last.said == answers) return@withLock
         val keepsDoors = isRunning || !isAsked
         val atDoors = if (keepsDoors) store.atDoors() else emptySet()
-        val series = series(atDoors) { it.hasStarted || it.id in atDoors }
+        val series = series(atDoors) { it.hasStarted || it.id in atDoors }.sortedBy { it.mangaId !in atDoors }
         if (!isAsked && series.none { it.step != null }) return@withLock
+        // One he didn't ask for leaves him what he can pick from as he has it
+        if (!keepsDoors) choices.begin(series.map { it.mangaId }, isAlone = true)
         store.begin(series, goesOn = isRunning, endsDoors = !keepsDoors)
         val doors = if (keepsDoors) last.doors else emptyList()
         change {
@@ -343,6 +346,7 @@ class LibraryScan(
         val series = series(atDoors = null, isIn)
         val hidden = selected?.let { finder.countHidden(it) } ?: 0
         val isRunning = store.hasOpen()
+        choices.begin(series.map { it.mangaId }, isAlone = !isRunning)
         store.join(series, door.at, goesOn = isRunning)
         change {
             val mine = door.copy(hidden = hidden)
@@ -465,7 +469,8 @@ class LibraryScan(
                 // What he picks himself he doesn't have to be asked about
                 val byIds = ready.filterValues { it.id !in auto.pickedOn(id) }
                 if (byIds.isEmpty() && ready.isNotEmpty()) return settle(id, ScanResult.NOTHING)
-                val on = if (isPicked) emptySet() else said.trackedOn()
+                val isHis = isPicked || choices.now.value.ticks[id] == false
+                val on = if (isHis) emptySet() else said.trackedOn()
                 val (ticked, others) = byIds.entries.partition { it.value.id in on }
                 if (ticked.isNotEmpty()) turn.value = Turn(id, ticked.map { it.value.id }, now())
                 val followed = if (ticked.isEmpty()) null else auto.follow(manga) { asked = it }

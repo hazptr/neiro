@@ -4,15 +4,17 @@ import androidx.compose.runtime.Immutable
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.Serializable
 
 /** The lists of the page about the scan, in their order. */
 internal enum class TrackTab { TRACKED, READY, CHECK, NOT_TRACKED }
 
 /**
- * Where the ready ones go: on their trackers but those that are [off], by their ids. [isPrivate]: only where entries can be
- * private, and as such.
+ * Where those that are ready or to check go: on their trackers but those that are [off], by their ids. [isPrivate]: only
+ * where entries can be private, and as such.
  */
 @Immutable
+@Serializable
 internal data class TrackTo(val off: Set<Long> = emptySet(), val isPrivate: Boolean = false)
 
 /** What the page shows. Compared by what it is, not by what is in it: that may be thousands of rows. */
@@ -25,6 +27,8 @@ internal class TrackPageState(
     val isWithoutMangaBaka: Boolean,
     /** The trackers that some of the ready ones could go on, by their ids. */
     val readyOn: List<Long> = emptyList(),
+    /** And of those to check. */
+    val checkOn: List<Long> = emptyList(),
     val to: TrackTo = TrackTo(),
 )
 
@@ -52,8 +56,8 @@ internal sealed interface TrackItem {
         val match: Match? = null,
         val isLeftOut: Boolean = false,
     ) : TrackItem {
-        /** Whether it is ticked, where the user changed that for the series [turned]. */
-        fun isTicked(turned: Set<Long>): Boolean = (series.id in turned) == isLeftOut
+        fun isTicked(choices: ReadyChoices.Choices): Boolean =
+            choices.ticks[series.id] ?: !(isLeftOut || choices.isLost)
     }
 }
 
@@ -78,8 +82,8 @@ internal enum class Act { UNDO, CHOOSE, SEARCH, RETRY, LOG_IN, TRACK }
  * All the lists go by. [undoing] and [atWork] are series by their ids: their tracking is being taken back, or they are
  * being put on trackers or in line for it. [isWorking]: the line moves. [tried]: those the user had tracked from here,
  * with the trackers they were to be on, null where their ids led nowhere. [answered]: those he settled in Check, by
- * whether they are to be tracked, and so for Ready. [sources]: their names. [readTo]: how far he is with the ready ones,
- * which go [to] these trackers. While [isHeld] nothing in Tracked moves but to close up.
+ * whether they are to be tracked, and so for Ready. [sources]: their names. [readTo]: how far he is with the ready ones.
+ * Both go [to] these trackers. While [isHeld] nothing in Tracked moves but to close up.
  */
 internal class TrackNow(
     val scan: ScanState,
@@ -148,7 +152,7 @@ internal class TrackLists(
         val ready = now.results.ready.filter { now.answered[it.series.id] == true && it.series.id !in ids }
             .map { one -> one.series to goesOn(one, now.to).associateWith { OnTracker.READY } }
         val about = ready + now.results.toCheck.filter { now.answered[it.series.id] == true }
-            .map { it.series to trackersOf(it.match) }
+            .map { it.series to trackersOf(it.match, now.to) }
         return (picked + about).asReversed().map { (series, trackers) ->
             TrackItem.Row(
                 series = series,
@@ -162,11 +166,14 @@ internal class TrackLists(
     }
 
     /** Where it goes with Track: nowhere if he has all it could go on off. */
-    private fun goesOn(one: ScanResults.Ready, to: TrackTo): List<Long> =
-        one.trackerIds.filter { it !in to.off && (!to.isPrivate || it in private) }
+    private fun goesOn(one: ScanResults.Ready, to: TrackTo): List<Long> = one.trackerIds.goingTo(to)
 
-    private fun trackersOf(match: Match): Map<Long, OnTracker> =
-        trackers.filter { TrackFinder.trackerOf(it) in match.ids }.associateWith { OnTracker.READY }
+    private fun List<Long>.goingTo(to: TrackTo) = filter { it !in to.off && (!to.isPrivate || it in private) }
+
+    private fun trackersOf(match: Match): List<Long> = trackers.filter { TrackFinder.trackerOf(it) in match.ids }
+
+    private fun trackersOf(match: Match, to: TrackTo): Map<Long, OnTracker> =
+        trackersOf(match).goingTo(to).associateWith { OnTracker.READY }
 
     private fun inOrder(on: Map<Long, OnTracker>): Map<Long, OnTracker> =
         on.entries.sortedBy { placeOf(it.key) }.associate { it.key to it.value }
@@ -206,13 +213,22 @@ internal class TrackLists(
         return trackers.filter { it in on }
     }
 
-    /** What the user has to compare. What stands there stays where it is, and new ones come in at the end. */
+    /** And of those to check. */
+    fun checkOn(now: TrackNow): List<Long> {
+        val on = now.results.toCheck.flatMapTo(HashSet()) { trackersOf(it.match) }
+        return trackers.filter { it in on }
+    }
+
+    /**
+     * What the user has to compare. What stands there stays where it is, and new ones come in at the end; after all that
+     * can be tracked those that would go nowhere.
+     */
     fun check(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
         val rows = now.results.toCheck.filterNot { it.series.id in now.answered || it.series.id in now.undoing }
-            .map { TrackItem.Row(it.series, on = trackersOf(it.match), match = it.match) }
             // He is logged out of all it could go on
-            .filter { it.on.isNotEmpty() }
-        return TrackList(TrackTab.CHECK, rows.size, standing(shown, rows))
+            .filter { trackersOf(it.match).isNotEmpty() }
+            .map { TrackItem.Row(it.series, on = trackersOf(it.match, now.to), match = it.match) }
+        return TrackList(TrackTab.CHECK, rows.size, standing(shown, rows).sortedBy { it.on.isEmpty() })
     }
 
     /** Those that only wait for the user first. What stands there stays where it is while the page is open. */

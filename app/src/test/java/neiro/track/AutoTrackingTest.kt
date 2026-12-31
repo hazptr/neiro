@@ -125,6 +125,7 @@ class AutoTrackingTest {
             }
         },
         store = mockk(relaxed = true),
+        choices = ReadyChoices(store),
         preferenceStore = store,
     )
 

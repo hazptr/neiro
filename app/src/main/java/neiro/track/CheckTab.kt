@@ -48,7 +48,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 internal fun CheckRows(
     rows: List<TrackItem.Row>,
-    turned: Set<Long>,
+    choices: ReadyChoices.Choices,
     sight: CheckSight,
     onOpen: (TrackItem.Row) -> Unit,
     onTick: (TrackItem.Row, isTicked: Boolean) -> Unit,
@@ -81,7 +81,7 @@ internal fun CheckRows(
                 Row {
                     across.forEach { row ->
                         key(row.series.id) {
-                            val isTicked = row.isTicked(turned)
+                            val isTicked = row.isTicked(choices) && row.on.isNotEmpty()
                             CheckRow(row, isTicked, onOpen, onTick, Modifier.weight(1f).height(height))
                         }
                     }
@@ -113,7 +113,8 @@ private fun CheckRow(
     val match = row.match ?: return
     val facts = factsOf(match)
     val said = listOf(row.series.title, "$MANGABAKA: ${match.title}", facts).filter { it.isNotEmpty() }.joinToString()
-    val tick = { onTick(row, !isTicked) }
+    // It would go nowhere
+    val tick = { onTick(row, !isTicked) }.takeIf { row.on.isNotEmpty() }
     Row(
         modifier.ticked(said, isTicked, tick) { onOpen(row) }.padding(start = appLook.margin),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,26 +144,30 @@ private fun CheckRow(
     }
 }
 
-/** Where the ticked ones go, and the button for as many as the user saw. */
+/** Where the ticked ones go of the trackers [checkOn], and the button for as many as the user saw. */
 @Composable
 internal fun CheckFoot(
     sight: CheckSight,
-    turned: Set<Long>,
-    tracker: (Long) -> Tracker?,
+    choices: ReadyChoices.Choices,
+    checkOn: List<Tracker>,
+    to: TrackTo,
+    onTo: (TrackTo) -> Unit,
     onAnswer: (Collection<Long>) -> Unit,
 ) {
     val ready = sight.ready
     // Until then it says what it will do
-    val about = sight.rows.filter { ready.isEmpty() || it.series.id in ready }
-    val count = about.count { it.isTicked(turned) }
+    val about = sight.rows.filter { it.on.isNotEmpty() && (ready.isEmpty() || it.series.id in ready) }
+    val count = about.count { it.isTicked(choices) }
     TrackFoot(
-        on = sight.rows.flatMapTo(LinkedHashSet()) { it.on.keys }.mapNotNull(tracker),
-        label = if (count > 0) {
-            stringResource(MR.strings.neiro_track_count, count)
-        } else {
-            stringResource(MR.strings.neiro_tracking_none)
+        trackers = checkOn,
+        to = to,
+        onTo = onTo,
+        label = when {
+            count > 0 -> stringResource(MR.strings.neiro_track_count, count)
+            about.isEmpty() -> stringResource(MR.strings.action_track)
+            else -> stringResource(MR.strings.neiro_tracking_none)
         },
-        isReady = ready.isNotEmpty(),
+        isReady = ready.isNotEmpty() && about.isNotEmpty(),
         onClick = { onAnswer(if (sight.isPressed) sight.ready else sight.forTap()) },
         button = Modifier.pointerInput(sight) {
             awaitEachGesture {

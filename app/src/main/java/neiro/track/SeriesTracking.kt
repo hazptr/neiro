@@ -73,6 +73,7 @@ class SeriesTrackings(
     internal val catalog: MangaBakaCatalog,
     internal val shown: SeriesTracks,
     internal val scans: ScanStore,
+    internal val choices: ReadyChoices,
     @AppCoroutineScope internal val appScope: CoroutineScope,
 ) {
     /**
@@ -137,8 +138,9 @@ class SeriesTrackings(
 
     /**
      * Has series that a scan left [ready] tracked by their ids, each on those of the trackers it has here. With [isPrivate]
-     * only where entries can be private, and as such. Returns those that stay ready: locked or in incognito by now, or
-     * MangaBaka had to be asked anew and gave no answer.
+     * only where entries can be private, and as such. Returns those that stay ready: locked or in incognito by now, only on
+     * trackers without private entries, or MangaBaka had to be asked anew and gave no answer. One that can go nowhere any
+     * more isn't tracked.
      */
     internal suspend fun trackReady(ready: Map<Long, Set<Long>>, isPrivate: Boolean): Set<Long> =
         ready.entries.chunked(AT_ONCE).flatMapTo(HashSet()) { some ->
@@ -153,9 +155,8 @@ class SeriesTrackings(
     private suspend fun picksOf(manga: Manga, on: Set<Long>, isPrivate: Boolean): List<AutoTracking.Pick>? {
         if (finder.isHidden(manga)) return null
         val isKeptPrivate = isPrivate || finder.isPrivate(manga)
-        val trackers = finder.unlinked(manga).filterValues {
-            it.id in on && it.id !in auto.pickedOn(manga.id) && (!isKeptPrivate || it.supportsPrivateTracking)
-        }
+        val left = on - auto.pickedOn(manga.id)
+        val trackers = finder.open(manga, isAgain = true, isPrivate).filterValues { it.id in left }
         val ids = try {
             finder.ids(manga, trackers.keys)
         } catch (e: CancellationException) {
@@ -175,7 +176,23 @@ class SeriesTrackings(
                 isKept = true,
             )
         }
-        if (picks.isEmpty()) return picks
+        if (picks.isEmpty()) {
+            val open = left - finder.links(manga).mapTo(HashSet()) { it.trackerId }
+            val loggedOut = open.find { finder.loggedIn(it) == null }
+            when {
+                // He tracked it himself
+                open.isEmpty() -> Unit
+
+                loggedOut != null -> scans.leadsNowhere(manga.id, NotTracked.LOGGED_OUT, loggedOut)
+
+                trackers.isEmpty() -> return null
+
+                finder.asksCatalog -> scans.leadsNowhere(manga.id, NotTracked.NO_MATCH, trackerId = null)
+
+                else -> scans.leadsNowhere(manga.id, NotTracked.NO_LINKS, trackerId = null)
+            }
+            return picks
+        }
         val to = picks.mapTo(HashSet()) { it.trackerId }
         finder.letIn(manga, to)
         if (isPrivate) finder.keepPrivate(manga)

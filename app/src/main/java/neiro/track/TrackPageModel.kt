@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -59,12 +60,8 @@ internal class TrackPageModel(
     private val answered = MutableStateFlow(emptyMap<Long, Boolean>())
     private var answering: Job? = null
 
-    private val mutableTurned = MutableStateFlow(emptySet<Long>())
-
-    /** The series whose tick he changed: mostly those he doesn't want tracked, as all are ticked but a few. */
-    val turned: StateFlow<Set<Long>> = mutableTurned.asStateFlow()
-
-    private val to = MutableStateFlow(TrackTo())
+    /** What he changed in Ready and Check. */
+    val choices: StateFlow<ReadyChoices.Choices> get() = app.choices.now
 
     /** How far he is with the ready ones: only asked anew for them once he reads on. */
     private val readTo = HashMap<Long, ReadTo>()
@@ -83,13 +80,7 @@ internal class TrackPageModel(
         AutoTrackingWorker.isRunning(app.context).withoutGaps(),
         combine(app.auto.failed.changes(), tried) { failed, tried ->
             tried.mapValues { (id, on) ->
-                if ("$id" in
-                    failed
-                ) {
-                    on.joinToString(transform = app.finder::nameOf)
-                } else {
-                    null
-                }
+                on.joinToString(transform = app.finder::nameOf).takeIf { "$id" in failed }
             }
         },
         combine(app.said.trackedOn, app.said.matches) { _, _ -> },
@@ -116,7 +107,7 @@ internal class TrackPageModel(
         seen,
         tracking,
         combine(undoing, answered) { undoing, answered -> undoing to answered },
-        combine(isHeld, to, ::Pair),
+        combine(isHeld, choices.map { it.to }.distinctUntilChanged(), ::Pair),
         readings,
     ) { seen, (atWork, isWorking, tried), (undoing, answered), (isHeld, to), reading ->
         val results = seen?.results ?: return@combine null
@@ -178,6 +169,7 @@ internal class TrackPageModel(
             lists = all.filter { it.count > 0 || it === filled },
             isWithoutMangaBaka = !app.finder.asksCatalog,
             readyOn = lists.readyOn(now),
+            checkOn = lists.checkOn(now),
             to = now.to,
         )
     }
@@ -218,8 +210,7 @@ internal class TrackPageModel(
         }
     }
 
-    fun tick(row: TrackItem.Row, isTicked: Boolean) =
-        mutableTurned.update { if (isTicked == row.isLeftOut) it + row.series.id else it - row.series.id }
+    fun tick(row: TrackItem.Row, isTicked: Boolean) = app.choices.tick(row.series.id, isTicked, row.isLeftOut)
 
     /** Those of [tab] with [mangaIds] that aren't settled yet. */
     private fun open(tab: TrackTab, mangaIds: Collection<Long>): List<TrackItem.Row> {
@@ -231,17 +222,24 @@ internal class TrackPageModel(
     private fun settle(answers: Map<Long, Boolean>) {
         if (isAnswer && answers.values.any { it }) app.said.choseSeries()
         answered.update { it + answers }
-        mutableTurned.update { it - answers.keys }
+        app.choices.settled(answers.keys)
     }
 
-    /** Where the ready ones go from now on. */
-    fun setTo(to: TrackTo) {
-        this.to.value = to
+    /** Where those of Ready and Check go from now on. */
+    fun setTo(to: TrackTo) = app.choices.setTo(to)
+
+    /** The trackers [manga] may go on from here right now, by their ids; where he left it out only if he says so [again][isAgain]. */
+    private suspend fun open(manga: Manga, isAgain: Boolean): Set<Long> {
+        val (off, isPrivate) = choices.value.to
+        val open = app.finder.open(manga, isAgain, isPrivate).values.mapTo(HashSet()) { it.id }
+        return open - off - app.auto.pickedOn(manga.id)
     }
+
+    private suspend fun isPrivate(manga: Manga): Boolean = choices.value.to.isPrivate || app.finder.isPrivate(manga)
 
     /** Has the ready ones with [mangaIds] tracked, those the button counted. */
     fun trackReady(mangaIds: Collection<Long>) {
-        val (off, isPrivate) = to.value
+        val (off, isPrivate) = choices.value.to
         val on = open(TrackTab.READY, mangaIds).associate { it.series.id to it.on.keys - off }
             .filterValues { it.isNotEmpty() }
         if (on.isEmpty()) return
@@ -268,9 +266,10 @@ internal class TrackPageModel(
 
     /** The user saw those of Check with [mangaIds]: the ticked ones are tracked, the others are none of what was found. */
     fun answer(mangaIds: Collection<Long>) {
-        val open = open(TrackTab.CHECK, mangaIds)
+        // One that would go nowhere has no tick to say anything by
+        val open = open(TrackTab.CHECK, mangaIds).filter { it.on.isNotEmpty() }
         if (open.isEmpty()) return
-        val answers = open.associate { it.series.id to it.isTicked(turned.value) }
+        val answers = open.associate { it.series.id to it.isTicked(choices.value) }
         settle(answers)
         answer {
             open.forEach { row ->
@@ -283,11 +282,11 @@ internal class TrackPageModel(
     /** Has [manga] tracked on those of the trackers its [row] named that it may still go on by itself. */
     private suspend fun track(manga: Manga, row: TrackItem.Row) {
         // Where he said no he is left alone, and what he did on its own page since holds
-        val only = app.finder.open(manga).values.map { it.id }.filter { it in row.on } - app.auto.pickedOn(manga.id)
+        val only = open(manga, isAgain = false).filter { it in row.on }
         val isTracked = !app.finder.isTracked(manga) && app.track(
             manga = manga,
             match = row.match!!,
-            isPrivate = app.finder.isPrivate(manga),
+            isPrivate = isPrivate(manga),
             only = only,
             isKept = true,
         )
@@ -323,7 +322,7 @@ internal class TrackPageModel(
     }
 
     /**
-     * Has the series [mangaId], which he left out, tracked where he did and its ids lead, privately if he keeps it so;
+     * Has the series [mangaId], which he left out, tracked where he did and its ids lead, as far as it may go there;
      * without any he has to look for it.
      */
     fun track(mangaId: Long) {
@@ -331,12 +330,13 @@ internal class TrackPageModel(
             val manga = app.getManga.await(mangaId)?.takeUnless { app.finder.isHidden(it) } ?: return@launch
             // Once more, or tapped before the app was closed: he lets it in by now
             val before = tried.value[mangaId]
+            val open = open(manga, isAgain = true)
             val on = app.finder.readyAgain(manga).filterValues { before?.contains(it.id) == true }
                 .ifEmpty { app.finder.leftOutOf(manga) }
                 .ifEmpty { app.finder.ready(manga) }
+                .values.map { it.id }.filterTo(LinkedHashSet()) { it in open }
                 .ifEmpty { return@launch search(manga, isKnownEmpty = false) }
-                .values.mapTo(LinkedHashSet()) { it.id }
-            app.auto.trackByIds(manga, isPrivate = app.finder.isPrivate(manga), only = on)
+            app.auto.trackByIds(manga, isPrivate = isPrivate(manga), only = on)
             tried.update { it + (mangaId to on) }
         }
     }
@@ -358,6 +358,8 @@ internal class TrackPageModel(
     /** Tries once more what was to be tracked from Check, or else has the scan look at the series again. */
     fun retry(mangaId: Long) {
         val _ = viewModelScope.launch(dispatcher) {
+            val manga = app.getManga.await(mangaId) ?: return@launch
+            if (app.finder.open(manga, isAgain = true).isEmpty()) return@launch
             val isPicked = scan.results.first().picked.any { it.series.id == mangaId }
             if (isPicked) app.auto.retryPicks(mangaId) else scan.retry(mangaId)
         }

@@ -182,6 +182,7 @@ class ScanSourcesTest {
         titles = titles(),
         auto = auto,
         store = ScanStore(base.db, base.edits),
+        choices = ReadyChoices(store),
         untracked = untracked,
         parents = CategoryParents(base.db),
         preferenceStore = store,

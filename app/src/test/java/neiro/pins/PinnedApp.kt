@@ -112,6 +112,7 @@ import neiro.track.AutoTracking
 import neiro.track.AutoTrackingWorker
 import neiro.track.ListEntry
 import neiro.track.MatchedLinks
+import neiro.track.ReadyChoices
 import neiro.track.ScanStore
 import neiro.track.TrackFinder
 import neiro.track.TrackingAnswers
@@ -382,6 +383,7 @@ internal class PinnedApp(
             matched = matched,
             listEntry = ListEntry(tracks, getChapters, mockk { coEvery { await(any()) } returns emptyList() }),
             store = ScanStore(data.db, data.edits),
+            choices = ReadyChoices(store),
             preferenceStore = store,
         )
 

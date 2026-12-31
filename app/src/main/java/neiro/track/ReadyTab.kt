@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.track.Tracker
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import neiro.look.AlertDialog
 import neiro.look.Checkbox
 import neiro.look.MainButton
@@ -117,16 +121,17 @@ internal fun RowTick(isTicked: Boolean, onTick: (() -> Unit)?, modifier: Modifie
 @Composable
 internal fun ReadyFoot(
     rows: List<TrackItem.Row>,
-    turned: Set<Long>,
+    choices: ReadyChoices.Choices,
     readyOn: List<Tracker>,
     to: TrackTo,
     onTo: (TrackTo) -> Unit,
     onTrack: (Collection<Long>) -> Unit,
 ) {
-    val picked = remember(rows, turned) { rows.filter { it.on.isNotEmpty() && it.isTicked(turned) } }
-    var isOpen by remember { mutableStateOf(false) }
+    val picked = remember(rows, choices) { rows.filter { it.on.isNotEmpty() && it.isTicked(choices) } }
     TrackFoot(
-        on = readyOn.filter { it.id !in to.off && (!to.isPrivate || it.supportsPrivateTracking) },
+        trackers = readyOn,
+        to = to,
+        onTo = onTo,
         label = if (picked.isEmpty()) {
             stringResource(MR.strings.action_track)
         } else {
@@ -134,32 +139,31 @@ internal fun ReadyFoot(
         },
         isReady = picked.isNotEmpty(),
         onClick = { onTrack(picked.map { it.series.id }) },
-        off = readyOn,
-        onTrackers = { isOpen = true }.takeIf { readyOn.size > 1 || readyOn.any { it.supportsPrivateTracking } },
     )
-    if (!isOpen) return
-    TrackersDialog(readyOn, to, onDismissRequest = { isOpen = false }) {
-        isOpen = false
-        onTo(it)
-    }
 }
 
 /**
- * Where series go ([on], changed by [onTrackers] where they can be), and the button that has them tracked. Those [off] are
- * there while there is no other.
+ * Where series go of the [trackers] they could, as [to] says, which a tap there changes, and the button that has them
+ * tracked. While they go nowhere all are there, but dimmed.
  */
 @Composable
 internal fun TrackFoot(
-    on: List<Tracker>,
+    trackers: List<Tracker>,
+    to: TrackTo,
+    onTo: (TrackTo) -> Unit,
     label: String,
     isReady: Boolean,
     onClick: () -> Unit,
     button: Modifier = Modifier,
-    off: List<Tracker> = emptyList(),
-    onTrackers: (() -> Unit)? = null,
 ) {
+    var isOpen by remember { mutableStateOf(false) }
+    val on = trackers.filter { it.id !in to.off && (!to.isPrivate || it.supportsPrivateTracking) }
+    val onTrackers = { isOpen = true }.takeIf { trackers.size > 1 || trackers.any { it.supportsPrivateTracking } }
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-    val trackers = stringResource(MR.strings.label_tracker_section)
+    val said = listOfNotNull(
+        stringResource(MR.strings.label_tracker_section),
+        stringResource(MR.strings.action_toggle_private_on).takeIf { to.isPrivate },
+    ) + on.map { it.name }
     Column(
         // The rows go on under it
         Modifier.fillMaxWidth().background(lookColors.bg).windowInsetsPadding(sides),
@@ -176,7 +180,7 @@ internal fun TrackFoot(
                             Modifier
                                 .clickable(role = Role.Button, onClick = onTrackers)
                                 .clearAndSetSemantics {
-                                    contentDescription = (listOf(trackers) + on.map { it.name }).joinToString()
+                                    contentDescription = said.joinToString()
                                     role = Role.Button
                                     onClick {
                                         onTrackers()
@@ -190,7 +194,15 @@ internal fun TrackFoot(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                on.ifEmpty { off }.forEach { ListLogo(it, isListed = on.isNotEmpty(), 22.dp) }
+                if (to.isPrivate) {
+                    Icon(
+                        MaterialSymbols.RoundedFilled.VisibilityOff,
+                        contentDescription = null,
+                        tint = lookColors.mid,
+                        modifier = Modifier.padding(end = 2.dp).size(18.dp),
+                    )
+                }
+                on.ifEmpty { trackers }.forEach { ListLogo(it, isListed = on.isNotEmpty(), 22.dp) }
             }
             val main = MainButton(
                 label = label,
@@ -204,9 +216,14 @@ internal fun TrackFoot(
             appLook.mainButton(main, Modifier.weight(1f).then(button))
         }
     }
+    if (!isOpen) return
+    TrackersDialog(trackers, to, onDismissRequest = { isOpen = false }) {
+        isOpen = false
+        onTo(it)
+    }
 }
 
-/** Which of [trackers] the ready ones go on, and whether privately, which leaves only those that can. */
+/** Which of [trackers] they go on, and whether privately, which leaves only those that can. */
 @Composable
 private fun TrackersDialog(
     trackers: List<Tracker>,

@@ -5,6 +5,8 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
+import neiro.details.Edit
+import neiro.details.SeriesEdits
 import neiro.track.OnTracker.MISSING
 import neiro.track.OnTracker.READY
 import neiro.track.OnTracker.TRACKED
@@ -241,6 +243,32 @@ class ScanStoreTest {
             4L to ReadTo.Chapter(7.5),
             5L to ReadTo.Nothing,
         )
+    }
+
+    @Test
+    fun `he has read to the end of one he says is completed`() = runBlocking<Unit> {
+        has(1L..2L)
+        listOf(1L, 2L).forEach {
+            base.chapter(it, it)
+            base.exec("UPDATE manga SET remote_memo = CAST('{}' AS BLOB), remote_status = ? WHERE id = ?", it, it)
+            base.exec("UPDATE chapter SET remote_number = '7', user_read = 1 WHERE id = ?", it)
+        }
+        base.edits.change(1) { SeriesEdits(status = Edit(MangaStatus.Completed)) }
+        base.edits.change(2) { SeriesEdits(status = Edit(MangaStatus.Ongoing)) }
+        store.readTo(listOf(1, 2)) shouldBe mapOf(1L to ReadTo.End, 2L to ReadTo.Chapter(7.0))
+    }
+
+    @Test
+    fun `stopped as one is found it isn't ready`() = runBlocking<Unit> {
+        has(1L..2L)
+        begin(listOf(1L to IDS, 2L to IDS), goesOn = false)
+        store.found(1, mapOf(2L to READY), NOW)
+        store.settle(1, ScanResult.READY)
+        // Between the two
+        store.found(2, mapOf(2L to READY), NOW)
+        store.dropOpen()
+        store.settle(2, ScanResult.READY, NotTracked.REMOVED)
+        store.results(NOW).ready.map { it.series.id } shouldContainExactly listOf(1L)
     }
 
     @Test

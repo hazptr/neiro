@@ -197,7 +197,7 @@ internal fun TrackPageScreen(route: TrackPageRoute) {
         onHold = model::hold,
         navigateUp = navigator::pop,
         snackbars = snackbars,
-        turned = model.turned.collectAsStateWithLifecycle().value,
+        choices = model.choices.collectAsStateWithLifecycle().value,
         onTick = model::tick,
         onAnswer = model::answer,
         onTo = model::setTo,
@@ -228,8 +228,8 @@ private fun Searching(model: TrackPageModel) {
 
 /**
  * The page in its [state], null until that is known, for what [scope] says. [onHold]: the user wants the rows to stay
- * where they are, or not. He changed the ticks of those [turned]. [onAnswer] gets the ones of Check he saw, and [onReady]
- * the ready ones that are ticked, which go where [onTo] was told last.
+ * where they are, or not. He made these [choices] of what is ticked. [onAnswer] gets the ones of Check he saw, and [onReady]
+ * the ready ones that are ticked. Both go where [onTo] was told last.
  */
 @Composable
 internal fun TrackPage(
@@ -244,7 +244,7 @@ internal fun TrackPage(
     onHold: (Boolean) -> Unit,
     navigateUp: () -> Unit,
     snackbars: SnackbarHostState,
-    turned: Set<Long> = emptySet(),
+    choices: ReadyChoices.Choices = ReadyChoices.Choices(),
     onTick: (TrackItem.Row, isTicked: Boolean) -> Unit = { _, _ -> },
     onAnswer: (Collection<Long>) -> Unit = {},
     onTo: (TrackTo) -> Unit = {},
@@ -294,11 +294,18 @@ internal fun TrackPage(
         snackbarHost = { SnackbarHost(snackbars) },
         bottomBar = {
             when (open?.tab) {
-                TrackTab.CHECK -> CheckFoot(sight, turned, tracker, onAnswer)
+                TrackTab.CHECK -> CheckFoot(
+                    sight = sight,
+                    choices = choices,
+                    checkOn = state?.checkOn.orEmpty().mapNotNull(tracker),
+                    to = state?.to ?: TrackTo(),
+                    onTo = onTo,
+                    onAnswer = onAnswer,
+                )
 
                 TrackTab.READY -> ReadyFoot(
                     rows = remember(open) { open.items.filterIsInstance<TrackItem.Row>() },
-                    turned = turned,
+                    choices = choices,
                     readyOn = state?.readyOn.orEmpty().mapNotNull(tracker),
                     to = state?.to ?: TrackTo(),
                     onTo = onTo,
@@ -313,7 +320,7 @@ internal fun TrackPage(
         if (open.tab == TrackTab.CHECK) {
             CheckRows(
                 rows = remember(open) { open.items.filterIsInstance<TrackItem.Row>() },
-                turned = turned,
+                choices = choices,
                 sight = sight,
                 onOpen = onOpen,
                 onTick = onTick,
@@ -328,7 +335,7 @@ internal fun TrackPage(
                 contentPadding = contentPadding,
                 row = { row, place ->
                     if (open.tab == TrackTab.READY) {
-                        ReadyRow(row, row.isTicked(turned), onOpen, onTick, place)
+                        ReadyRow(row, row.isTicked(choices), onOpen, onTick, place)
                     } else {
                         TrackRow(row, tracker, onOpen, onAct, place)
                     }
