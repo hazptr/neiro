@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.Provider
 import dev.zacsweers.metro.SingleIn
@@ -18,8 +19,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.core.metro.metroGraph
-import neiro.home.HomeGraph
 import neiro.related.SeriesRelatedViewModel
+
+@ContributesTo(AppScope::class)
+interface SeriesModelsGraph {
+    val seriesModels: SeriesModels
+}
 
 /**
  * The view models of a series' page, made while the finger is still on its cover: the page is whole in its first frame then,
@@ -97,6 +102,6 @@ class SeriesModels(
         private const val PRESS_MS = 25L
         private const val KEPT_MS = 2000L
 
-        fun of(context: Context): SeriesModels = context.metroGraph<HomeGraph>().seriesModels
+        fun of(context: Context): SeriesModels = context.metroGraph<SeriesModelsGraph>().seriesModels
     }
 }

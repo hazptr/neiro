@@ -21,7 +21,7 @@ fetches neiro/series/ChapterSettings.kt ChapterLanguagePreferences.instance, Cha
 fetches neiro/series/SeriesSettingsBackup.kt SeriesSettingsGraph for BackupCreator.kt  # puts the series' settings into a backup
 fetches neiro/setup/Restore.kt SetupGraph for BackupRestoreWorker.kt  # hears how a restore goes
 fetches neiro/setup/RestoreIntents.kt Restore.instance for MainActivity.kt  # what opens the app during a restore leads to its page
-fetches neiro/story/SeriesModels.kt HomeGraph for MangaScreen.kt  # hands over the model made while the finger was on the cover
+fetches neiro/story/SeriesModels.kt SeriesModelsGraph for MangaScreen.kt  # hands over the model made while the finger was on the cover
 fetches neiro/track/AutoTracking.kt AutoTrackingGraph for UpdateManga.kt  # a series was added
 fetches neiro/track/AutoTrackingWorker.kt AutoTrackingGraph for Android  # two workers
 fetches neiro/track/ListChanges.kt AutoTrackingGraph for TrackInfoDialog.kt  # a change made in the dialog takes what was read here along

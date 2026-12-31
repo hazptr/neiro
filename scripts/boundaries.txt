@@ -1,22 +1,12 @@
-draws neiro/chapters/ChapterSheetModel.kt neiro.story.ChapterWork
-draws neiro/discover/DiscoverFetch.kt neiro.updates.UpdateSchedule
 draws neiro/downloads/NotOnSource.kt neiro.migration.migrationGraph
-draws neiro/explorer/ExplorerModel.kt neiro.match.isUnmatched
 draws neiro/gestures/Gestures.kt eu.kanade.tachiyomi.ui.home.HomeRoute
 draws neiro/home/HomePreferences.kt eu.kanade.tachiyomi.ui.home.HomeRoute
 draws neiro/home/HomeTabs.kt eu.kanade.tachiyomi.ui.home.DownloadsRoute
 draws neiro/home/HomeTabs.kt eu.kanade.tachiyomi.ui.home.HomeRoute
-draws neiro/home/HomeViewModel.kt neiro.library.AddSeries
-draws neiro/library/LibraryControlsData.kt neiro.preview.contentRatingLabel
 draws neiro/messages/Messages.kt neiro.look.PageMove
 draws neiro/migration/MoveDownloadsToTarget.kt neiro.match.MatchRequest
 draws neiro/migration/MoveDownloadsToTarget.kt neiro.match.matchGraph
-draws neiro/migrators/LibraryMerger.kt neiro.explorer.DownloadsExplorerRoute
 draws neiro/setup/Restore.kt neiro.look.LookDraft
-draws neiro/story/SeriesModels.kt neiro.related.SeriesRelatedViewModel
-draws neiro/track/SeriesTracking.kt neiro.story.StoryTrack
-draws neiro/track/SeriesTracks.kt neiro.story.StoryTrack
-draws neiro/track/TrackState.kt neiro.story.StoryTrack
 fetches neiro/app/IconPicker.kt IconPreferences.instance
 fetches neiro/app/IconPicker.kt LookPreferences.instance
 fetches neiro/app/LauncherIcon.kt IconGraph
@@ -63,12 +53,9 @@ fetches neiro/extension/ExtensionUpdates.kt ExtensionAutoUpdates
 fetches neiro/filters/BrowseFilters.kt SavedFiltersStore.instance
 fetches neiro/filters/SavedFiltersStore.kt SavedFiltersGraph
 fetches neiro/gestures/GesturePreferences.kt GestureGraph
-fetches neiro/gestures/GesturesScreen.kt GesturePreferences.instance
-fetches neiro/gestures/GesturesScreen.kt HomePreferences.instance
-fetches neiro/gestures/TabHolds.kt GesturePreferences.instance
-fetches neiro/gestures/TabHolds.kt HomeGraph
 fetches neiro/history/HistoryFind.kt HistoryFindGraph
 fetches neiro/history/HistoryFind.kt SeriesLists
+fetches neiro/home/BarsStay.kt HomePreferences.instance  # moved
 fetches neiro/home/BesideScene.kt HomePreferences.instance
 fetches neiro/home/HomePreferences.kt HomePreferencesGraph  # was HomeGraph, which names the series page and tracking
 fetches neiro/home/HomeTab.kt HomePreferences.instance
@@ -84,6 +71,8 @@ fetches neiro/home/NeiroHome.kt SetupGraph
 fetches neiro/home/SmallApp.kt HomePreferences.instance
 fetches neiro/home/SmallApp.kt HomeUiGraph
 fetches neiro/home/SmallApp.kt LibraryViews.instance
+fetches neiro/home/TabHolds.kt GesturePreferences.instance  # moved
+fetches neiro/home/TabHolds.kt HomeGraph  # moved
 fetches neiro/home/TryNextTray.kt HomePreferences.instance
 fetches neiro/library/AllViews.kt LibraryViews.instance
 fetches neiro/library/DetailFilterItems.kt LibraryControlsGraph
@@ -104,9 +93,6 @@ fetches neiro/library/ViewMarks.kt LibraryLooksGraph
 fetches neiro/library/ViewMarks.kt ViewLocksGraph
 fetches neiro/library/ViewMenu.kt LibraryViews.instance
 fetches neiro/library/ViewMenu.kt ViewMenuGraph
-fetches neiro/look/BarHeader.kt HomePreferences.instance
-fetches neiro/look/CoverFlight.kt HomeGraph
-fetches neiro/look/CoverFlight.kt HomePreferences.instance
 fetches neiro/look/LookChange.kt LookPreferences.instance
 fetches neiro/look/LookPreference.kt LookGraph
 fetches neiro/look/LookPreference.kt LookPreferences.instance
@@ -115,8 +101,6 @@ fetches neiro/match/MatchDownloads.kt NeiroMatchGraph
 fetches neiro/match/MatchDownloads.kt NotOnSource
 fetches neiro/match/MatchEntryPoints.kt matchGraph()
 fetches neiro/migration/DownloadFiles.kt DownloadLocation
-fetches neiro/migration/DownloadFiles.kt NotOnSource
-fetches neiro/migration/DownloadFolders.kt NotOnSource  # the same fix; step 9a hands it in
 fetches neiro/migration/DownloadFolders.kt migrationGraph()
 fetches neiro/migration/MigrateDownloadsOption.kt NeiroMigrationGraph
 fetches neiro/migration/MigrateDownloadsOption.kt migrationGraph()
@@ -133,6 +117,8 @@ fetches neiro/settings/AppearanceScreen.kt LookPreferences.instance
 fetches neiro/settings/BrowseRows.kt AutoUpdateGraph
 fetches neiro/settings/BrowseRows.kt BrowseGraph
 fetches neiro/settings/CrashLogExport.kt appGraph.crashLogUtil
+fetches neiro/settings/GesturesScreen.kt GesturePreferences.instance  # moved
+fetches neiro/settings/GesturesScreen.kt HomePreferences.instance  # moved
 fetches neiro/settings/NeiroSettingsScreen.kt ChapterOrderPreferences.instance
 fetches neiro/settings/NeiroSettingsScreen.kt ChapterThumbnailsGraph
 fetches neiro/settings/NeiroSettingsScreen.kt DiscoverGraph
@@ -167,6 +153,8 @@ fetches neiro/setup/SetupWays.kt Setup.instance
 fetches neiro/story/ChapterOrderPreferences.kt ChapterOrderGraph
 fetches neiro/story/ChapterWork.kt ChapterOrderPreferences.instance
 fetches neiro/story/ChapterWork.kt NotOnSource
+fetches neiro/story/CoverFlight.kt HomeGraph  # moved
+fetches neiro/story/CoverFlight.kt HomePreferences.instance  # moved
 fetches neiro/story/OrderWord.kt ChapterOrderPreferences.instance
 fetches neiro/story/Story.kt ChapterOrderPreferences.instance
 fetches neiro/story/Story.kt HomePreferences.instance
@@ -187,11 +175,10 @@ fetches neiro/track/TrackingSettings.kt AutoTrackingGraph
 fetches neiro/track/TrackingSettings.kt appGraph.trackerManager
 fetches neiro/track/TrackingSheet.kt AutoTrackingGraph
 fetches neiro/track/TrackingSheet.kt appGraph.timeZoneContext
-fetches neiro/tray/LibraryTray.kt HomePreferences.instance
+fetches neiro/updates/LibraryUpdatesRow.kt updatesGraph()  # moved
 fetches neiro/updates/LibraryUpdatesScreen.kt updatesGraph()
 fetches neiro/updates/SeriesUpdateNotice.kt updatesGraph()
 fetches neiro/updates/UpdateFilterItems.kt updatesGraph()
-fetches neiro/updates/UpdateSchedule.kt updatesGraph()
 fetches neiro/updates/UpdateStatus.kt appGraph.sourceManager
 fetches neiro/updates/UpdateStatus.kt updatesGraph()
 fetches neiro/updates/UpdatesFeed.kt updatesGraph()
@@ -204,54 +191,6 @@ files neiro/explorer/DownloadsExplorer.kt com.hippo.unifile.UniFile
 files neiro/match/MatchDownloads.kt com.hippo.unifile.UniFile
 files neiro/migration/DownloadFiles.kt com.hippo.unifile.UniFile
 files neiro/migration/MoveDownloadsToTarget.kt com.hippo.unifile.UniFile
-looks neiro/gestures/GesturesScreen.kt neiro.home.HomePreferences
-looks neiro/gestures/GesturesScreen.kt neiro.home.HomeTabs
-looks neiro/gestures/GesturesScreen.kt neiro.library.hasName
-looks neiro/gestures/TabHolds.kt neiro.home.HomeGraph
-looks neiro/gestures/TabHolds.kt neiro.home.HomeReader
-looks neiro/look/BarHeader.kt neiro.home.HomePreferences
-looks neiro/look/BarHeader.kt neiro.story.clockHeight
-looks neiro/look/CoverFlight.kt neiro.home.HomeGraph
-looks neiro/look/CoverFlight.kt neiro.home.HomePreferences
-looks neiro/look/CoverFlight.kt neiro.home.rememberIsBeside
-looks neiro/look/CoverFlight.kt neiro.preview.Banner
-looks neiro/look/CoverFlight.kt neiro.story.COVER_TOP
-looks neiro/look/CoverFlight.kt neiro.story.SeriesModels
-looks neiro/look/CoverFlight.kt neiro.story.StoryView
-looks neiro/look/CoverFlight.kt neiro.story.clockHeight
-looks neiro/look/CoverFlight.kt neiro.story.landing
-looks neiro/look/CoverFlight.kt neiro.story.seriesStart
-looks neiro/look/ListRows.kt neiro.history.rememberPick
-looks neiro/look/ListRows.kt neiro.more.rowPadding
-looks neiro/look/ListRows.kt neiro.settings.endOf
-looks neiro/look/ListRows.kt neiro.settings.newSettingDot
-looks neiro/look/Parts.kt neiro.story.Word
-looks neiro/look/Parts.kt neiro.tray.TRAY_BUTTON
-looks neiro/look/SeriesOpening.kt neiro.story.Arrival
-looks neiro/look/SeriesOpening.kt neiro.story.SeriesModels
-looks neiro/look/SeriesOpening.kt neiro.story.StoryView
-looks neiro/look/TabBar.kt neiro.home.HomeTabs
-looks neiro/look/cut/AppCutParts.kt neiro.tray.TRAY_BUTTON
-looks neiro/look/cut/CutPanelRow.kt neiro.filters.icon
-looks neiro/look/cut/CutReader.kt neiro.bgm.readerBgmBarAnchor
-looks neiro/look/cut/CutReader.kt neiro.messages.messagesOverThis
-looks neiro/look/cut/CutReader.kt neiro.reader.titleTouch
-looks neiro/look/line/FootCurve.kt neiro.uploads.RAIL
-looks neiro/look/line/LineDrawing.kt neiro.story.HEADER_COVER
-looks neiro/look/line/LineReader.kt neiro.bgm.readerBgmBarAnchor
-looks neiro/look/line/LineReader.kt neiro.home.CoverColors
-looks neiro/look/line/LineReader.kt neiro.home.movingCoverColors
-looks neiro/look/line/LineReader.kt neiro.messages.messagesOverThis
-looks neiro/look/line/LineReader.kt neiro.reader.titleTouch
-looks neiro/scroll/Labels.kt neiro.history.rememberMonth
-looks neiro/scroll/Labels.kt neiro.preview.appLocale
-looks neiro/scroll/Labels.kt neiro.updates.UpdateDay
-looks neiro/scroll/LibraryLabels.kt neiro.preview.appLocale
-looks neiro/scroll/LibraryLabels.kt neiro.preview.percent
-looks neiro/scroll/LibraryLabels.kt neiro.preview.shownRating
-looks neiro/scroll/LibraryLabels.kt neiro.tray.Tray
-looks neiro/selection/ActionBar.kt neiro.updates.Unusable
-looks neiro/ui/SnackbarHost.kt neiro.messages.messagesOverThis
 tables neiro/migrators/MigratorStore.kt neiro_source_asked
 tables neiro/series/SeriesDefaults.kt neiro_series_setting
 tables neiro/story/ChapterOrderPreferences.kt neiro_series_setting
