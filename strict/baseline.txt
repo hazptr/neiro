@@ -37,9 +37,6 @@ app/src/main/java/neiro/downloads/DownloadMoves.kt SwallowedException DownloadMo
 app/src/main/java/neiro/downloads/DownloadMoves.kt SwallowedException DownloadMoves.Pass$e: Exception
 app/src/main/java/neiro/downloads/DownloadMoves.kt UnusedParameter DownloadMoves.Pass$tm: MutableMap<String, Node>
 app/src/main/java/neiro/downloads/FailedChapters.kt UnusedImport import androidx.compose.ui.semantics.semantics
-app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import androidx.compose.runtime.remember
-app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.ChapterList
-app/src/main/java/neiro/downloads/HiddenDownloads.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 app/src/main/java/neiro/downloads/KeptChapters.kt ForbiddenMethodCall KeptChapters$runBlocking { read() }
 app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$db.onMihonChange("manga") { reloads.trySend(Unit) }
 app/src/main/java/neiro/downloads/KeptChapters.kt KotlinWarning KeptChapters$db.onMihonChange(TABLE) { commits.incrementAndGet() reloads.trySend(Unit) }
@@ -121,7 +118,6 @@ app/src/main/java/neiro/library/LockedSeries.kt KotlinWarning LockedSeries$locks
 app/src/main/java/neiro/library/ViewMenu.kt KotlinWarning graph.deleteCategory.await(dialog.view.id)
 app/src/main/java/neiro/library/ViewMenu.kt KotlinWarning graph.renameCategory.await(dialog.view, name)
 app/src/main/java/neiro/live/PlacePage.kt SwallowedException PlacePages$e: NoChaptersException
-app/src/main/java/neiro/look/CoverFlight.kt UnusedImport import androidx.compose.ui.unit.dp
 app/src/main/java/neiro/look/MaterialParts.kt UnusedImport import androidx.compose.material3.Button
 app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.foundation.background
 app/src/main/java/neiro/look/Parts.kt UnusedImport import androidx.compose.foundation.combinedClickable
@@ -147,7 +143,6 @@ app/src/main/java/neiro/look/line/LineReader.kt UnusedImport import mihon.icons.
 app/src/main/java/neiro/match/MatchDownloads.kt KotlinWarning MatchDownloads$MatchedRows.match(series, place.uri, here.map { MatchedFile(it.match!!, it.original) }, restored = false)
 app/src/main/java/neiro/match/MatchDownloads.kt KotlinWarning MatchDownloads$files.moves.move( origin = place, target = place, files = moving, keep = false, reserved = emptyList(), series = series, onEach = { done, total -
 app/src/main/java/neiro/match/MatchDownloads.kt KotlinWarning MatchDownloads$files.recover(place)
-app/src/main/java/neiro/match/MatchEntryPoints.kt UnusedImport import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 app/src/main/java/neiro/match/MatchSheet.kt LambdaParameterInRestartableEffect preview: suspend (Chapter) -> FirstPage?
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$moves.recover(all, refs) { touched = true }
 app/src/main/java/neiro/migration/DownloadFiles.kt KotlinWarning DownloadFiles$moves.recover(places.toList(), listOf(entry.origin, entry.target)) { touched = true }
@@ -182,8 +177,6 @@ app/src/main/java/neiro/reader/ReaderLoading.kt KotlinWarning PageLoadingView$ob
 app/src/main/java/neiro/readinglog/SittingRecorder.kt KotlinWarning SittingRecorder$log.record(chapterId, whole)
 app/src/main/java/neiro/related/RelatedTitlesSheet.kt UnusedImport import androidx.compose.foundation.lazy.items
 app/src/main/java/neiro/related/RelatedTitlesStore.kt KotlinWarning RelatedTitlesStore$db.onMihonChange("manga") { mihonChanges.trySend(Unit) }
-app/src/main/java/neiro/related/SeriesRelatedRow.kt KotlinWarning SeriesRelatedViewModel$store.fetchIfMissing(source, manga, keyword = null)
-app/src/main/java/neiro/related/SeriesRelatedRow.kt KotlinWarning SeriesRelatedViewModel$store.refresh(source, manga, keyword = null, afterUpdate = true)
 app/src/main/java/neiro/series/SeriesSettings.kt ForbiddenMethodCall SeriesSettings$runBlocking { if (withTimeoutOrNull(timeout) { flush() } == null) { logcat(LogPriority.WARN) { "Series settings: writes still queued after $timeo
 app/src/main/java/neiro/series/SeriesSettings.kt ForbiddenMethodCall SeriesSettings$runBlocking { load() }
 app/src/main/java/neiro/series/SeriesSettings.kt ForbiddenMethodCall SeriesSettings$runBlocking { queue(importQueued, Op.Import) withTimeoutOrNull(flushTimeout) { flush() } ?: throw IllegalStateException("Series settings: queued
@@ -192,13 +185,8 @@ app/src/main/java/neiro/series/SeriesSettingsBackup.kt ImplicitDefaultLocale Ser
 app/src/main/java/neiro/setup/Restore.kt UnusedPrivateProperty Restore$val
 app/src/main/java/neiro/story/ChapterOrderPreferences.kt KotlinWarning ChapterOrderPreferences$pin(false, newSort)
 app/src/main/java/neiro/story/ChapterOrderPreferences.kt KotlinWarning ChapterOrderPreferences$pin(true, oldSort)
-app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.foundation.layout.calculateEndPadding
-app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.foundation.layout.calculateStartPadding
-app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.foundation.layout.consumeWindowInsets
-app/src/main/java/neiro/story/StoryBar.kt UnusedImport import androidx.compose.ui.platform.LocalLayoutDirection
 app/src/main/java/neiro/story/StoryTop.kt UnusedImport import androidx.compose.material3.Button
 app/src/main/java/neiro/tray/LibraryTray.kt KotlinWarning LibraryTray$val _ = withFrameNanos {}
-app/src/main/java/neiro/updates/UpdateSchedule.kt KotlinWarning item.subtitle?.toString()
 app/src/main/java/neiro/updates/UpdatesFeed.kt DoubleMutabilityForCollection var opened by rememberSaveable { mutableStateOf(ArrayList<String>()) }
 app/src/main/java/neiro/uploads/ChapterUploadsPreferences.kt UnusedPrivateProperty ChapterUploadsPreferences$val
 app/src/main/java/neiro/uploads/UploadPickBackup.kt KotlinWarning UploadPickBackup$mangas.zip(backups) { manga, backup -> backup.neiroUploadPicks = preferences.picks(manga).get() }
@@ -261,7 +249,6 @@ app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$withTime
 app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$withTimeout(5.seconds) { locks.state.first { it.locks == mapOf(1L to ViewLock.Locked) } }
 app/src/test/java/neiro/library/ViewLocksTest.kt RealWait ViewLocksTest$withTimeout(5.seconds) { locks.state.first { it.locks.isNotEmpty() } }
 app/src/test/java/neiro/look/BarMotionTest.kt UnusedImport import io.kotest.matchers.floats.shouldBeGreaterThan
-app/src/test/java/neiro/look/SeriesOpeningTest.kt UnusedImport import kotlinx.coroutines.launch
 app/src/test/java/neiro/look/UnfoldTest.kt InvalidRange UnfoldTest$3..<3
 app/src/test/java/neiro/oldmusic/OldMusicFixture.kt KotlinWarning/tests OldMusicFixture.Companion$KtXmlReader(text.reader())
 app/src/test/java/neiro/preview/PreviewMetaTest.kt KotlinWarning/tests PreviewMetaTest$@Test fun `a row of "all" or "und" names no language`
