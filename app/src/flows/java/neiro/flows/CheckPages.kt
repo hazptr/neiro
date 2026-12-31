@@ -21,6 +21,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 import org.robolectric.shadows.ShadowWebView
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The WebViews of the app's own tries at a check of Cloudflare's: one that wants a tap, in a box 300 by 65 on the page.
@@ -39,7 +40,7 @@ internal object CheckPages {
             0
         } else {
             Thread.getAllStackTraces().count { (thread, calls) ->
-                thread.name.startsWith("OkHttp") && calls.any { it.methodName in WAITS }
+                thread.name.startsWith("OkHttp") && calls.any { it.methodName.substringBefore('-') in WAITS }
             }
         }
 
@@ -60,10 +61,19 @@ internal object CheckPages {
         shadowOf(page).webViewClient.onPageFinished(page, url)
     }
 
+    /** Lets time go by until none waits any more. They look at it a few times a second of the real one. */
+    fun giveUp(clock: AppClock) {
+        var minutes = 0
+        while (waiting > 0 && minutes++ < 20) {
+            clock.pass(1.minutes)
+            Thread.sleep(300)
+        }
+    }
+
     fun say(page: WebView, event: String) =
         listeners[page]!!.onPostMessage(page, WebMessageCompat(event), Uri.EMPTY, true, mockk())
 
-    private val WAITS = setOf("awaitUser", "awaitFor30Seconds", "lock")
+    private val WAITS = setOf("awaitUser", "lock")
 }
 
 @Implements(WebView::class)

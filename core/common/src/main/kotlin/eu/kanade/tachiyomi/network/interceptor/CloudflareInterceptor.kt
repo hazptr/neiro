@@ -37,6 +37,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
+import kotlin.time.Duration.Companion.seconds
 
 class CloudflareInterceptor(
     private val context: Context,
@@ -113,7 +114,10 @@ class CloudflareInterceptor(
             }
         }
 
-        return chain.proceed(request)
+        return chain.proceed(request).also {
+            // Passing it doesn't help, so the next ones don't ask for that
+            if (shouldIntercept(it)) AsksUser.of(chain.call())?.turnDown()
+        }
     }
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
@@ -190,7 +194,7 @@ class CloudflareInterceptor(
                             latch.countDown()
                         }
                         // Without a world of its own the check isn't found on the page, and would only fail
-                        if (useIsolatedWorld && challengeQueue.add(interactive)) {
+                        if (useIsolatedWorld && !call.isCanceled() && challengeQueue.add(interactive)) {
                             challenge = interactive
                         } else {
                             latch.countDown()
@@ -202,7 +206,7 @@ class CloudflareInterceptor(
                     }
                     else -> {
                         val edges = event.split(',').mapNotNull { it.toIntOrNull() }
-                        if (edges.size == 4) {
+                        if (edges.size == 4 && edges[0] < edges[2] && edges[1] < edges[3]) {
                             challenge?.widget?.value = Rect(edges[0], edges[1], edges[2], edges[3])
                         }
                     }
@@ -261,7 +265,9 @@ class CloudflareInterceptor(
                             // Found the Cloudflare challenge page.
                             challengeFound = true
                         } else {
-                            // Unlock thread, the challenge wasn't found.
+                            // Unlock thread, the challenge wasn't found, or it's passed and this is the site's own answer.
+                            cloudflareBypassed =
+                                !challengeFailed && isCleared(originalRequest.url, originalClearance)
                             latch.countDown()
                         }
                     }
@@ -282,12 +288,13 @@ class CloudflareInterceptor(
             webview.loadUrl(challengeUrl, headers)
         }
 
-        latch.awaitFor30Seconds()
+        latch.awaitUser(call, within = 30.seconds)
         challenge?.let {
             latch.awaitUser(call)
-            // Neither those that wait nor the next ones ask at once again
-            if (!cloudflareBypassed) {
-                it.asker?.turnDown()
+            // Neither those that wait nor the next ones ask at once again, unless he only left
+            if (!cloudflareBypassed && !call.isCanceled()) {
+                // Behind another it wasn't seen
+                if (challengeQueue.challenges.value.firstOrNull() === it) it.asker?.turnDown()
                 val _ = hostCancels.merge(it.host, 1, Int::plus)
             }
         }

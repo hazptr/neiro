@@ -465,8 +465,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `HttpPageLoader` load it for. It asks nothing while the chapter is only loaded ahead: `seen()` with its first page
     (`ReaderViewModel.onPageSelected`) or on the transition to it (`ReaderActivity.onTransitionSelected`), `again()` when it
     is opened or on Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s, and `HttpPageLoader.retryPage`).
-  - `CloudflareInterceptor`: `latch.awaitUser(call)` in place of `latch.await` (ends with the request, and OkHttp's time
-    limit stands still), `turnDown` when it wasn't passed, and a WebView without isolated worlds isn't put in the queue.
+  - `CloudflareInterceptor`: `latch.awaitUser(call)` in place of both waits (ends with the request, and OkHttp's time
+    limit stands still), nothing shown for a cancelled request, a WebView without isolated worlds isn't put in the queue,
+    and `turnDown` when what was shown wasn't passed or the site still refuses the request after it. Three that his version
+    needs too: a passed check counts though the address answers the WebView with an error (`onReceivedHttpError`), a
+    place for the box that can't be is left out, and one that failed while it waited doesn't count as turned down.
     A check he was shown gets no toast about an outdated WebView (`isUnseen`): what he did says that it failed.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused

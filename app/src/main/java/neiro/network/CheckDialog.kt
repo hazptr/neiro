@@ -68,7 +68,9 @@ fun checkDialog(): Boolean {
     }
     if (!isSeen) return true
     val queue = context.appGraph.cloudflareChallengeQueue
-    val check = queue.challenges.collectAsState().value.firstOrNull() ?: return true
+    val check = queue.challenges.collectAsState().value.firstOrNull()
+    if (check?.host != full) full = null
+    if (check == null) return true
     key(check) {
         val widget by check.widget.collectAsState()
         CheckDialog(
