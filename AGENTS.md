@@ -1,13 +1,36 @@
 # Neiro
 
-An Android manga reader built on Mihon, which it follows release by release.
+An Android manga reader in Kotlin and Compose, built on Mihon. Read [PORTING.md](PORTING.md) before changing code: it
+says where code goes and what to run.
 
-- Neiro's code goes in its own files, with only short hooks in Mihon's. [PORTING.md](PORTING.md) has the rules and what
-  to run before a commit.
-- Keep it simple: one place for each rule, no old way next to the new one, no settings nobody asked for.
-- People's downloads, reading progress and backups come first. When in doubt, keep the file.
-- Add a test only for a fault a user would notice. One that fails by chance has a cause: find it, don't rerun it.
-- Text in the app is short and plain. Never name a source or site anywhere in this repo.
-- What users notice gets a short line in [NEIRO_CHANGES.md](NEIRO_CHANGES.md).
-- Stay on the task, and say what you couldn't check.
-- Commit, push, open pull requests or write to others only when the user asks for it.
+## Working
+
+- Read the code around a change first, and look for something to reuse before writing something new.
+- Do what was asked and nothing beside it. Mention other problems you see, don't fix them.
+- If there is a simpler way, say so. If something is unclear, ask.
+- Don't state what you haven't checked. Say what you couldn't test.
+
+## Code
+
+- Correct and clear first, fast second.
+- Match the code around it. Use full words for names.
+- No abstraction for a single use, and no option or fallback for a case that doesn't exist.
+- Never swallow an error. Show it to the user when they can do something about it, and rethrow `CancellationException`.
+- If a workaround needs a paragraph to explain it, fix the code instead.
+
+## Comments
+
+- Most code needs none. Write one only for a reason the code can't show, in a line or two.
+- Write for someone who has only the code: no history of the change, nothing from the conversation.
+
+## Tests
+
+- Test what a user would notice, not how the code does it. A fix for that comes with a test that fails without it, unless
+  another test covers it already.
+- No sleeping and no real clock. A test that fails by chance has a cause: find it, don't rerun it.
+- Run the closest tests while working and everything before a commit.
+
+## Commits
+
+- One change each, with a short subject that says what it does.
+- Commit, push, open pull requests or comment only when asked to.

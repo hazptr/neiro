@@ -84,6 +84,7 @@ After the merge:
   move trigger is an `UPDATE OR REPLACE`) can't be a `Parent`. Each trigger also counts its table's changes in a `TEMP`
   table (`NeiroDb.generation`), so a store holding a copy reads it again only when a trigger changed it. Raw SQL on
   Mihon's own tables goes through `NeiroDb` too, with `mihonChanged` after writes so Mihon's queries refresh.
+- **No source names.** Code, tests, strings and commits never name a source, a site or a series from one.
 - **Format:** the section at the end of `.editorconfig` holds `neiro` packages to ktlint's rules that Mihon leaves off, all but `comment-wrapping`
   (it takes no `/* name = */` before a Java argument). Gradle keeps the file as it was read first: `./gradlew --stop` after a change to it.
   `git config blame.ignoreRevsFile .git-blame-ignore-revs` has blame skip the commit that formatted all of it; GitHub does so by itself.
