@@ -126,7 +126,7 @@ Run what this says, once for all that goes into a release, and write down what y
 |---|---|---|
 | Anything | Update | |
 | What is stored, or moved on an update | Update, and the new data joins it once a released version has it ([PORTING.md](PORTING.md)) | |
-| The HQ reader or its viewer library | | Thumb |
+| The HQ reader or its viewer library | On the PC: `./gradlew neiroFlows --args="ReaderTouchFlow"` | Thumb |
 | Where files are kept, the folder picked | | Folder |
 | The network client, WebView, the Cloudflare check | | Cloudflare |
 | A screen or its controls | none: flows and pictures | TalkBack, on that screen |
