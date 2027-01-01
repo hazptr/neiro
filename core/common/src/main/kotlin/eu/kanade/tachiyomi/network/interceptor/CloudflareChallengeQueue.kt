@@ -36,8 +36,8 @@ class CloudflareChallengeQueue(
     private val _verifying = MutableStateFlow(emptySet<String>())
     val verifying: StateFlow<Set<String>> = _verifying.asStateFlow()
 
-    /** When a site that asked for something in the background was turned down. */
-    private val turnedDown = ConcurrentHashMap<String, TimeMark>()
+    /** Until when a site asks for nothing in the background. */
+    private val resting = ConcurrentHashMap<String, TimeMark>()
 
     /**
      * Returns false if the user turned it off or the app isn't in the foreground to show it.
@@ -45,7 +45,7 @@ class CloudflareChallengeQueue(
     fun add(challenge: CloudflareChallenge): Boolean {
         if (challenge.asker?.mayAsk != true) return false
         if (challenge.asker.isInBackground &&
-            turnedDown[challenge.host]?.let { it.elapsedNow() < REST } == true
+            resting[challenge.host]?.hasNotPassedNow() == true
         ) {
             return false
         }
@@ -85,11 +85,13 @@ class CloudflareChallengeQueue(
         remove(challenge)
     }
 
-    /** What was shown of [host] to [asker] wasn't passed, or didn't help. */
-    fun turnDown(asker: AsksUser?, host: String) {
+    /** What was shown of [host] to [asker] wasn't passed, or didn't help. He may not have seen one he left unanswered. */
+    fun turnDown(asker: AsksUser?, host: String, isAnswered: Boolean = true) {
         asker?.turnDown()
         running.value.filter { it.asker === asker && it.host == host }.forEach(::settle)
-        if (asker?.isInBackground == true) turnedDown[host] = TimeSource.Monotonic.markNow()
+        if (asker?.isInBackground == true) {
+            resting[host] = TimeSource.Monotonic.markNow() + if (isAnswered) REST else UNANSWERED_REST
+        }
     }
 
     /** It no longer waits for the user, but goes on. */
@@ -110,6 +112,7 @@ class CloudflareChallengeQueue(
 
     private companion object {
         val REST = 15.minutes
+        val UNANSWERED_REST = 3.minutes
     }
 }
 

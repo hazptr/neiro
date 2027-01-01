@@ -463,7 +463,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
     check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.
     `AsksUser.inBackground` marks `LibraryUpdateWorker` and `MangaCoverFetcher.executeNetworkRequest`, and
-    `AsksUser.background` the whole job of `Downloader.launchDownloadJob`: they ask by the line only, and a site turned down there rests for 15 minutes. For a cover only
+    `AsksUser.background` the whole job of `Downloader.launchDownloadJob`: they ask by the line only, and a site turned down there rests for 15 minutes, for 3 if he didn't answer. For a cover only
     making the call is marked, as what `inBackground` returns is lost when it is canceled. `followAsker()` in
     `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
     `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),

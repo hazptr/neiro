@@ -328,7 +328,7 @@ class CloudflareInterceptor(
             if (!cloudflareBypassed && !isLeft && isWanted()) {
                 // Behind another it wasn't seen
                 if (it.asker?.isInBackground == true || challengeQueue.challenges.value.firstOrNull() === it) {
-                    challengeQueue.turnDown(it.asker, it.host)
+                    challengeQueue.turnDown(it.asker, it.host, isAnswered = latch.count == 0L)
                 }
                 val _ = hostCancels.merge(it.host, 1, Int::plus)
             }

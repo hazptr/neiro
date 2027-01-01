@@ -1,18 +1,26 @@
 package neiro.flows
 
 import android.webkit.WebView
+import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.interceptor.CloudflareChallenge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import neiro.network.AsksUser
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Sites that covers come from have checks. One message says so, also while the cover that waits for it changes. Verify
- * goes through them, one turned down leaves the others, and the message's X ends all.
+ * goes through them, one turned down leaves the others, and the message's X ends all. One he didn't answer comes again
+ * soon.
  */
+@Config(shadows = [CheckPage::class, WorldsOfPages::class, WebViewParts::class])
 class CheckMessageFlow : Flow() {
     override val comics = listOf(Comic("Emma", 101, 201))
 
@@ -79,7 +87,25 @@ class CheckMessageFlow : Flow() {
         tap("Close")
         seeNo("2 sites need a check")
         assertEquals(listOf("d.example", "e.example"), ended)
+
+        CheckPages.install(app)
+        sites.checked += Sites.SHELF
+        val unanswered = loadCover()
+        see("${Sites.SHELF} needs a check")
+        CheckPages.giveUp(clock)
+        until("not loaded") { unanswered.isCompleted }
+        seeNo("needs a check")
+        clock.pass(4.minutes)
+        val _ = loadCover()
+        see("${Sites.SHELF} needs a check")
+        tap("Close")
+        seeNo("needs a check")
     })
+
+    private fun loadCover() = CoroutineScope(asker.context).launch {
+        val request = Request.Builder().url("https://${Sites.SHELF}/covers/1").build()
+        val _ = runCatching { app.appGraph.networkHelper.client.newCall(request).await().close() }
+    }
 
     private companion object {
         val asker = AsksUser(isInBackground = true)
