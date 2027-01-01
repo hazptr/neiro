@@ -56,7 +56,7 @@ abstract class Check {
 
     /** Installs the APK at [path] on the phone, over the one that is there, and allows the app all it may ask for. */
     protected fun install(path: String) {
-        // Android stops the app once more after it said "Success", and only then tells others that it is there
+        // Android tells others that the app is there only after it said "Success". One started before that was stopped again
         val told = CountDownLatch(1)
         val listener = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -97,15 +97,8 @@ abstract class Check {
         var before: Rect? = null
         val at = until("tap \"$words\"") {
             val height = beside?.let { find(it)?.firstOrNull()?.centerY() ?: return@until null }
-            val now = find(words)?.run {
-                if (height ==
-                    null
-                ) {
-                    firstOrNull()
-                } else {
-                    minByOrNull { abs(it.centerY() - height) }
-                }
-            }
+            val all = find(words)
+            val now = if (height == null) all?.firstOrNull() else all?.minByOrNull { abs(it.centerY() - height) }
             now.takeIf { it == before }.also { before = now }
         }
         check(device.click(at.centerX(), at.centerY()))

@@ -105,7 +105,7 @@ scripts/check-device --apk new.apk --old old.apk      # versions of the app that
 ```
 
 It needs Python 3, the Android SDK, and one phone or emulator with Android 10 or later: USB debugging on and this PC allowed, unlocked, in
-English, on Wi-Fi. With several, say which in `ANDROID_SERIAL`. No root, no account and no site: the series come from a source of ours,
+English, on Wi-Fi, on a cable or charging. With several, say which in `ANDROID_SERIAL`. No root, no account and no site: the series come from a source of ours,
 which asks a server on the phone itself. It checks the benchmark build, `app.neiro.benchmark`, and takes it off the phone after. Neiro itself isn't touched.
 
 Leave the phone alone while it runs. It stays awake, without animations, notifications that pop up, or Android's check of apps that come from

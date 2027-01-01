@@ -124,11 +124,11 @@ def check_phone(app, may_replace):
         print("Wi-Fi is off. The app waits for it with downloads, so most checks will fail")
 
 
-def log():
+def log(app):
     """What was logged by or about the app, the checks and the source, and crashes. Not the rest of somebody's phone."""
-    ours = re.findall(r"^package:(app\.neiro\.(?:benchmark|next)|neiro\.device\S*) uid:(\d+)$", shell("pm list packages -U"), re.M)
-    mark = re.compile("|".join([*(rf"\b{re.escape(name)}\b" for name, _ in ours),
-                                *(rf"\b(?:{uid}|u0_a{int(uid) - 10000})\b" for _, uid in ours)]))
+    names = "|".join(map(re.escape, (app, CHECKS, SOURCE)))
+    uids = re.findall(rf"^package:(?:{names}) uid:(\d+)", shell("pm list packages -U"), re.M)
+    mark = re.compile(rf"\b(?:{'|'.join([names, *uids])})\b")
     lines = adb("logcat", "-d", "-v", "uid").splitlines()
     return "\n".join([*filter(mark.search, lines), "", adb("logcat", "-d", "-b", "crash")])
 
@@ -147,7 +147,7 @@ def run(check, folder, handed):
         return True
     folder.mkdir(parents=True)
     (folder / "said.txt").write_text(said)
-    (folder / "log.txt").write_text(log())
+    (folder / "log.txt").write_text(log(handed["app"]))
     # Nothing there when the checks themselves ended early
     subprocess.run([tool("adb"), "pull", f"/sdcard/Android/data/{CHECKS}/files/.", str(folder)], capture_output=True)
     reason = re.search(r"^1\) .*\n((?:.*\n)*?)\s+at ", said, re.M)
@@ -157,7 +157,8 @@ def run(check, folder, handed):
 
 def change_settings():
     before = "\n".join(f"{name} {shell(f'settings get global {name}')}" for name in SETTINGS)
-    shell(f"echo {shlex.quote(before)} > {BEFORE}.new && mv {BEFORE}.new {BEFORE}")
+    # One that is there is of another run, which has changed them by now
+    shell(f"[ -e {BEFORE} ] || {{ echo {shlex.quote(before)} > {BEFORE}.new && mv {BEFORE}.new {BEFORE}; }}")
     for name, value in SETTINGS.items():
         shell(f"settings put global {name} {value}")
 
@@ -176,13 +177,13 @@ def uninstall(name):
 
 
 def clean_up(app):
-    # The checks first, which ends them. An install they began goes on by itself
+    put_settings_back()
+    # The checks first, which ends them. An install they began goes on by itself, unless the phone asks about it
     uninstall(CHECKS)
-    shell(f"while pgrep -f '[i]nstall.*{THERE}' >/dev/null; do sleep 0.1; done")
+    shell(f"timeout 30 sh -c \"while pgrep -f '[i]nstall.*{THERE}' >/dev/null; do sleep 0.1; done\" || true")
     uninstall(SOURCE)
     uninstall(app)
     shell(f"rm -rf {THERE}")
-    put_settings_back()
 
 
 def stop_by(handler):
@@ -242,6 +243,8 @@ def main():
     if asked.build_only:
         return
 
+    if re.search(r"\(current\).*deviceLocked=1", shell("dumpsys trust")):
+        sys.exit("Unlock the phone and run this again. What was built is kept")
     passed = True
     try:
         change_settings()
@@ -265,8 +268,8 @@ def main():
         try:
             clean_up(app)
         except SystemExit as failed:
-            sys.exit(f"{failed}\nThe phone isn't cleaned up: {app} may still be there, and its settings are changed. "
-                     "The next run puts the settings back")
+            sys.exit(f"{failed}\nThe phone isn't cleaned up: {app} may still be there. If its settings are still "
+                     "changed, the next run puts them back")
     others = [name for name in there if name not in checks]
     if others:
         print(f"Not run: {', '.join(others)}")
