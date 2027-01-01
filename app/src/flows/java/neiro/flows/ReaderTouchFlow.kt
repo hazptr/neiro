@@ -70,6 +70,7 @@ class ReaderTouchFlow {
         aTouchHeldDuringATurnLeavesThePageWhole()
         whatTheSystemTakesOpensNoMenu()
         aSwipeAfterAStopScrollsTheStandardStripOn()
+        aHoldAndADragAfterAStopScrollTheStandardStripOn()
         aStopThatBouncesIsOneStopInTheStandardStrip()
         aDoubleTapZoomsTheStandardStripAlsoOutOfAFling()
         aDoubleTapZoomsTheStandardStrip()
@@ -208,6 +209,15 @@ class ReaderTouchFlow {
         }
     }
 
+    private fun aHoldAndADragAfterAStopScrollTheStandardStripOn() {
+        val strip = standardStrip()
+        swipe(middle, up)
+        pass(120)
+        tap(middle, lasts = 60)
+        pass(120)
+        strip.scrollsOn(up, held = 600)
+    }
+
     private fun aStopThatBouncesIsOneStopInTheStandardStrip() {
         val strip = standardStrip()
         swipe(middle, up)
@@ -219,10 +229,13 @@ class ReaderTouchFlow {
         strip.scrollsOn(up)
     }
 
-    /** By [by], and can be stopped again: the strip keeps its size, and no menu opens. */
-    private fun WebtoonRecyclerView.scrollsOn(by: Offset) {
+    /** By [by], after the finger was [held] still, and can be stopped again: the strip keeps its size, and no menu opens. */
+    private fun WebtoonRecyclerView.scrollsOn(by: Offset, held: Long = 0) {
         val before = computeVerticalScrollOffset()
-        swipe(middle, by)
+        down(middle)
+        pass(held)
+        drag(middle, by)
+        lift(middle + by)
         val way = (before - computeVerticalScrollOffset()) / by.y
         pass(120)
         tap(middle)

@@ -26,7 +26,10 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
     /**
      * Fling detector.
      */
-    private val flingDetector = GestureDetector(context, FlingListener())
+    private val flingDetector = GestureDetector(context, FlingListener()).apply {
+        // After a long press it reports no drag
+        setIsLongpressEnabled(false)
+    }
 
     var doubleTapZoom = true
         set(value) {
