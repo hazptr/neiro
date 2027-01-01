@@ -120,8 +120,10 @@ share them: the picture may show notifications, and the log names the extensions
 |---|---|
 | Update | The new version is installed over an old one. The series, categories, read marks, the place in a chapter, the edited title, a download and the trusted source are still there |
 | Swipes | The high quality reader's long strip, flung, stopped with a short touch and swiped on, up and down: it scrolls on, keeps its size and opens no menu |
+| Readers | The long strip and the pages, in the standard and the high quality reader: pages come in order, a pinch zooms in and out to its limits, a double tap zooms in and back, and fast swipes lead into the next chapter |
 
-Swipes takes half a minute and needs a real phone; on an emulator it isn't run. If it says "couldn't be played", the phone was too busy: run it again.
+Swipes takes 20 s, Readers 20 s for each of the four. The high quality reader needs a real phone: on an emulator Swipes isn't run, and
+Readers takes the two standard ones. If one says "couldn't be played", the phone was too busy: run it again.
 
 Run what this says, once for all that goes into a release, and write down what you chose:
 
@@ -129,7 +131,8 @@ Run what this says, once for all that goes into a release, and write down what y
 |---|---|---|
 | Anything | Update | |
 | What is stored, or moved on an update | Update, and the new data joins it once a released version has it ([PORTING.md](PORTING.md)) | |
-| The HQ reader or its viewer library | Swipes, and on the PC: `./gradlew neiroFlows --args="ReaderTouchFlow"` | Thumb |
+| The reader, how pages load, the image decoder | Readers | |
+| The HQ reader or its viewer library | Readers, Swipes, and on the PC: `./gradlew neiroFlows --args="ReaderTouchFlow"` | Thumb |
 | Where files are kept, the folder picked | | Folder |
 | The network client, WebView, the Cloudflare check | | Cloudflare |
 | A screen or its controls | none: flows and pictures | TalkBack, on that screen |
@@ -149,7 +152,8 @@ fails at "New version available!", with `HTTP error 403` in the log.
 
 - `tap`, `see` and `seeNo` go by the words on the screen and wait by themselves. Never sleep.
 - `fill()` is the library to start from. What is in it is in the [README](neiro/device/README.md) there.
-- `site` is the server. It can be gone, and knows what it was asked. Its pages are rulers: `seen()` tells from the screen which one is there, how far down and at what size.
+- `site` is the server. It can be gone, and knows what it was asked. Its pages are rulers: `seen()` tells from the screen which one is there, how far down and at what size,
+  and `rest()` once it stands still.
 - `play` is for touches that need exact times, and says if it was too late. Anything else can do with `tap`.
 - Break the app once and see the check fail. Then it has to pass twenty times in a row. One that fails by chance has a cause: find it, or delete the check.
 

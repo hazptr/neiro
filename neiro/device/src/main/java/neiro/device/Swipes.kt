@@ -52,13 +52,4 @@ class Swipes : Check() {
         // The menu has the title
         seeNo("Treasure Island")
     }
-
-    /** The strip once it stands still, after a touch somewhere else than [before]. */
-    private fun rest(before: Seen? = null): Seen {
-        var last: Seen? = null
-        return until("see pages that stand still") {
-            val now = seen()
-            now.takeIf { it == last && it != before }.also { last = now }
-        }
-    }
 }

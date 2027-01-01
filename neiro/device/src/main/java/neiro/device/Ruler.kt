@@ -59,14 +59,14 @@ internal object Ruler {
         val edges = (1 until row.size).filter { (row[it].blue > 127) != (row[it - 1].blue > 127) }
         val widths = edges.zipWithNext { from, to -> to - from }
         // Else something lies over the page, or it is no page. Small letters are narrower than a page's stripes at 0.1x
-        if (widths.size < 5 || widths.average() < 2.5 ||
+        if (widths.size < 4 || widths.average() < 2.5 ||
             widths.max() - widths.min() > 2 + widths.min() / 10
         ) {
             return null
         }
-        val middle = edges.size / 2
-        val color = row[(edges[middle - 1] + edges[middle]) / 2].takeIf { it.blue > 127 }
-            ?: row[(edges[middle] + edges[middle + 1]) / 2]
+        // Nearest to the middle, as the first page has the tap zones over its sides. White is a letter's
+        val color = row.withIndex().filter { (_, it) -> it.blue > 250 && it.red < 250 }
+            .minByOrNull { (x) -> abs(x - row.size / 2) }?.value ?: return null
         return Seen(
             scale = widths.average().toFloat() / STRIPE * WIDTH / screen.width,
             page = (color.red / RED.toFloat()).roundToInt(),

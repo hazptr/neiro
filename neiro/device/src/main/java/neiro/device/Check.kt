@@ -4,10 +4,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.graphics.createBitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.Condition
 import androidx.test.uiautomator.UiDevice
@@ -16,6 +17,8 @@ import androidx.test.uiautomator.descendants
 import org.junit.Rule
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -42,7 +45,7 @@ abstract class Check {
     val onFailure = object : TestWatcher() {
         override fun failed(e: Throwable, description: Description) {
             val folder = checkNotNull(context.getExternalFilesDir(null))
-            folder.resolve("screen.png").writeBytes(screen())
+            folder.resolve("screen.png").outputStream().use { screen().compress(Bitmap.CompressFormat.PNG, 100, it) }
             device.dumpWindowHierarchy(folder.resolve("screen.xml"))
             folder.resolve("asked.txt").writeText(site.asked.joinToString("\n"))
         }
@@ -88,6 +91,9 @@ abstract class Check {
         val _ = until("see \"$words\"") { find(words)?.firstOrNull() }
     }
 
+    /** Whether [words] are there, without waiting for them. */
+    internal fun shows(words: String) = find(words)?.isNotEmpty() == true
+
     internal fun seeNo(words: String) {
         until("see \"$words\" gone") { Unit.takeIf { find(words)?.isEmpty() == true } }
     }
@@ -105,11 +111,30 @@ abstract class Check {
     }
 
     /** The page of the site in the middle of the screen, if one is there. */
-    internal fun seen(): Seen? = Ruler.read(screen().let { BitmapFactory.decodeByteArray(it, 0, it.size) })
+    internal fun seen(): Seen? = Ruler.read(screen())
 
-    /** A picture of the screen. The one of `UiAutomation` is black on some emulators. */
-    private fun screen(): ByteArray =
-        AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p")).use { it.readBytes() }
+    /** What is [seen] once it stands still; after a touch, something else than [before] it. */
+    internal fun rest(before: Seen? = null): Seen {
+        var last: Seen? = null
+        return until("see pages that stand still") {
+            val now = seen()
+            now.takeIf { it == last && it != before }.also { last = now }
+        }
+    }
+
+    /** A picture of the screen. The one of `UiAutomation` is black on some emulators, and a PNG takes longer. */
+    private fun screen(): Bitmap {
+        // Width, height, format and colour space, then the pixels
+        val size = 16 + 4 * device.displayWidth * device.displayHeight
+        val said = ByteBuffer.allocateDirect(size).order(ByteOrder.LITTLE_ENDIAN)
+        AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap")).use {
+            do {
+                val more = it.channel.read(said)
+            } while (more > 0)
+        }
+        said.flip()
+        return createBitmap(said.getInt(), said.getInt()).apply { copyPixelsFromBuffer(said.position(16)) }
+    }
 
     /** Waits for [look] to bring something. The check fails without it, and says that it couldn't do [what]. */
     protected fun <T : Any> until(what: String, look: () -> T?): T =
