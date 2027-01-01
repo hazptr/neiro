@@ -58,8 +58,12 @@ internal object Ruler {
         val row = IntArray(screen.width).also { screen.getPixels(it, 0, it.size, 0, y, it.size, 1) }
         val edges = (1 until row.size).filter { (row[it].blue > 127) != (row[it - 1].blue > 127) }
         val widths = edges.zipWithNext { from, to -> to - from }
-        // Else something lies over the page, or it is no page
-        if (widths.size < 5 || widths.max() - widths.min() > 2 + widths.min() / 10) return null
+        // Else something lies over the page, or it is no page. Small letters are narrower than a page's stripes at 0.1x
+        if (widths.size < 5 || widths.average() < 2.5 ||
+            widths.max() - widths.min() > 2 + widths.min() / 10
+        ) {
+            return null
+        }
         val middle = edges.size / 2
         val color = row[(edges[middle - 1] + edges[middle]) / 2].takeIf { it.blue > 127 }
             ?: row[(edges[middle] + edges[middle + 1]) / 2]
