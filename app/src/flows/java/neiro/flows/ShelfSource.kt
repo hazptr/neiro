@@ -55,8 +55,10 @@ class ShelfSource : HttpSource() {
         return getPopularManga(page)
     }
 
-    override suspend fun getPageList(chapter: SChapter): List<Page> =
-        (0..1).map { Page(it, imageUrl = "$baseUrl${chapter.url}/$it.png") }
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
+        if (listsPagesOnSite) client.newCall(Request.Builder().url("$baseUrl${chapter.url}").build()).await().close()
+        return (0..1).map { Page(it, imageUrl = "$baseUrl${chapter.url}/$it.png") }
+    }
 
     /** What the app has already, and what is [new]. */
     override suspend fun getMangaUpdate(
@@ -94,6 +96,10 @@ class ShelfSource : HttpSource() {
         /** A search asks [Sites.SHELF] for its last page. */
         @Volatile
         var searchesOnSite = false
+
+        /** The pages of a chapter are only known once [Sites.SHELF] was asked. */
+        @Volatile
+        var listsPagesOnSite = false
 
         /** The setting by which the user trusts it. */
         val trusted: Pair<String, Set<String>>
