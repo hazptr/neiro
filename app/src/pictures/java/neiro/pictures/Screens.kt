@@ -450,6 +450,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "check-rows" to { CheckRows() },
     "check-message" to { CheckSaid(setOf("harbour.example")) { History(message = null) } },
     "check-message-sites" to { CheckSaid(setOf("a", "b", "c")) { History("Marked 128 chapters as read", "Undo") } },
+    "check-message-series" to { CheckSaidOnSeries("harbour.example") },
     "check-reader" to { CheckInReader(isFound = true) },
     "check-reader-unfound" to { CheckInReader(isFound = false) },
     "check-reader-silent" to { CheckInReaderRuns() },

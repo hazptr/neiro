@@ -125,7 +125,7 @@ internal fun SilentCheck(
         Column(
             modifier = Modifier
                 .align(if (isCentred) Alignment.TopCenter else Alignment.TopStart)
-                .offset(y = maxHeight * at + if (maxHeight < LOW_PAGE) 24.dp else 48.dp)
+                .offset(y = maxHeight * at + if (maxHeight < LOW_PAGE) 28.dp else 48.dp)
                 .padding(horizontal = 20.dp)
                 .then(ground),
             horizontalAlignment = if (isCentred) Alignment.CenterHorizontally else Alignment.Start,

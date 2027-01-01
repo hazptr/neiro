@@ -116,6 +116,13 @@ internal fun CheckSaid(hosts: Set<String>, content: @Composable () -> Unit) {
     CheckMessage(hosts, isThere = true, onVerify = {}, onClose = {}, isWide = true)
 }
 
+/** The message over the bar of a series. */
+@Composable
+internal fun CheckSaidOnSeries(host: String) {
+    Reading()
+    CheckMessage(setOf(host), isThere = true, onVerify = {}, onClose = {}, isWide = true)
+}
+
 @Composable
 internal fun CheckSaidInReader(host: String) {
     Reader()
