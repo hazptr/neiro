@@ -18,7 +18,9 @@ internal class StoredFile(private val storage: FakeStorage, private var path: St
     UniFile(null) {
 
     private val parent get() = path.substringBeforeLast('/')
-    private val entry get() = if (path.isEmpty()) storage.dir("") else storage.dir(parent)?.children?.get(getName())
+    private val entry get() = synchronized(storage) {
+        if (path.isEmpty()) storage.dir("") else storage.dir(parent)?.children?.get(getName())
+    }
 
     private fun child(name: String) = StoredFile(storage, "$path/$name", scheme)
 
@@ -35,10 +37,10 @@ internal class StoredFile(private val storage: FakeStorage, private var path: St
     override fun length() = (entry as? FakeStorage.Entry.File)?.data?.size?.toLong() ?: 0L
 
     /** None when it can't be listed, as [FakeStorage.failList] has it. */
-    override fun listFiles(): Array<UniFile>? {
+    override fun listFiles(): Array<UniFile>? = synchronized(storage) {
         storage.listings++
         if (storage.failList.containsKey(path)) return emptyArray()
-        return storage.dir(path)?.children?.keys?.map(::child)?.toTypedArray()
+        storage.dir(path)?.children?.keys?.map(::child)?.toTypedArray()
     }
 
     override fun listFiles(filter: FilenameFilter?) = listFiles()
