@@ -100,16 +100,20 @@ library and taps through it:
 
 ```sh
 scripts/check-device                                  # Update, from the last stable version and from the last Next
+scripts/check-device Downloads                        # what you name, here without Update
+scripts/check-device all                              # all there are, 4 to 6 min once everything is built
 scripts/check-device Update --times 20                # again and again until it fails, while working on a check
 scripts/check-device --apk new.apk --old old.apk      # versions of the app that are there already; --old takes a tag too
 ```
 
-It needs Python 3, the Android SDK, and one phone or emulator with Android 10 or later: USB debugging on and this PC allowed, unlocked, in
-English, on Wi-Fi, on a cable or charging. With several, say which in `ANDROID_SERIAL`. No root, no account and no site: the series come from a source of ours,
-which asks a server on the phone itself. It checks the benchmark build, `app.neiro.benchmark`, and takes it off the phone after. Neiro itself isn't touched.
+It needs Python 3, the Android SDK, and one phone or emulator with Android 10 or later: USB debugging on and this PC allowed, unlocked, in English, on
+a cable or charging, and on Wi-Fi with internet that isn't metered, flight mode off. With several, say which in `ANDROID_SERIAL`. No root, no account
+and no site: the series come from a source of ours, which asks a server on the phone itself. It checks the benchmark build, `app.neiro.benchmark`, and
+takes it off the phone after. Neiro itself isn't touched.
 
-Leave the phone alone while it runs. It stays awake, without animations, notifications that pop up, or Android's check of apps that come from
-the PC, and Downloads turns Wi-Fi and mobile data off for a while. All of that is put back after; if the cable came out, by the next run.
+Leave the phone alone while it runs. It stays awake, without animations, notifications that pop up, or Android's check of apps that come from the PC,
+and Downloads turns Wi-Fi and mobile data off for a while. All of that is put back after. If the cable came out, Wi-Fi and mobile data may be off:
+turn them on, or run it again, which puts everything back. One run at a time on each phone.
 
 Update takes 20 to 30 s for each old version, up to a minute on a busy PC, and installing everything about as long again. The old versions are
 built from their tags once and kept in `build/device`. What is left of a check that failed is there too: a picture of the screen, its words,
@@ -121,10 +125,11 @@ share them: the picture may show notifications, and the log names the extensions
 | Update | The new version is installed over an old one. The series, categories, read marks, the place in a chapter, the edited title, a download, the paused queue and the trusted source are still there |
 | Swipes | The high quality reader's long strip, flung, stopped with a short touch and swiped on, up and down: it scrolls on, keeps its size and opens no menu |
 | Readers | The long strip and the pages, in the standard and the high quality reader: pages come in order, a pinch zooms in and out to its limits, a double tap zooms in and back, and swipes lead into the next chapter and mark the one before as read |
-| Downloads | Three chapters, while the site hangs up, the app is stopped, the connection is lost and Android ends the app in the background. A tap on "Waiting for a connection" opens the queue, it goes on by itself, no page that was there is asked for again, and all can be read with the site gone |
+| Downloads | Three chapters come whole and no page twice, though the site hangs up, the connection goes and the app is ended. A tap on "Waiting for a connection" opens the queue |
 
-Downloads takes a minute. With `adb` by Wi-Fi the connection stays, and the script says that this part wasn't run. Swipes takes 20 s, Readers 25 s for each of the four. The high quality reader needs a real phone: on an emulator Swipes isn't run, and
-Readers takes the two standard ones. If one says "couldn't be played", the phone was too busy: run it again.
+Swipes takes 20 s, Readers 25 s for each of the four, Downloads a minute. The high quality reader needs a real phone: on an emulator Swipes
+isn't run, and Readers takes the two standard ones. With `adb` by Wi-Fi, Downloads leaves the connection alone. The script says what it didn't
+run. If a check "couldn't be played", the phone was too busy: run it again.
 
 Run what this says, once for all that goes into a release, and write down what you chose:
 

@@ -8,6 +8,7 @@
   scripts/check-device --build-with <command>        builds by `<command> <folder> <tasks>` instead of that folder's gradlew
 """
 import argparse
+import fcntl
 import functools
 import os
 import pathlib
@@ -17,6 +18,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODULE = ROOT / "neiro/device"
@@ -108,6 +110,17 @@ def installed(name):
     return f"package:{name}" in shell("pm list packages").split()
 
 
+def take_phone():
+    """One run for each phone: a second would put the settings back under the first. It is free again once this process
+    is gone, however it ends."""
+    lock = open(pathlib.Path(tempfile.gettempdir(), f"check-device-{adb('get-serialno').replace(':', '-')}"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Another run is on this phone")
+    return lock
+
+
 def check_phone(app, may_replace):
     if app not in (APP, "app.neiro.next"):
         sys.exit(f"Only {APP} and app.neiro.next are checked, not {app}, which may hold someone's library")
@@ -122,8 +135,8 @@ def check_phone(app, may_replace):
     language = languages if languages != "null" else shell("getprop ro.product.locale")
     if not language.startswith("en"):
         sys.exit(f"The phone has to be in English, as the checks go by words, and is in {language}")
-    if shell("settings get global wifi_on") == "0":
-        print("Wi-Fi is off. The app waits for it with downloads, so most checks will fail")
+    if setting("wifi_on") == "0":
+        sys.exit("Turn Wi-Fi on, and run this again: the app waits for it with downloads")
 
 
 def is_emulator():
@@ -182,11 +195,12 @@ def setting(name):
 
 
 def change_settings():
-    now = {name: setting(name) for name in [*SETTINGS, *CONNECTIONS]}
-    # With two SIM cards each has its own
-    of_sim = setting(f"mobile_data{setting('multi_sim_data_call')}")
-    if of_sim != "null":
-        now["mobile_data"] = of_sim
+    now = {name: setting(name) for name in [*SETTINGS, "wifi_on"]}
+    # Without a phone part there is nothing to turn back on, and `svc` fails
+    if shell("pm has-feature android.hardware.telephony || true") == "true":
+        # With two SIM cards each has its own
+        of_sim = setting(f"mobile_data{setting('multi_sim_data_call')}")
+        now["mobile_data"] = setting("mobile_data") if of_sim == "null" else of_sim
     before = "\n".join(f"{name} {value}" for name, value in now.items())
     # One that is there is of another run, which has changed them by now
     shell(f"[ -e {BEFORE} ] || {{ echo {shlex.quote(before)} > {BEFORE}.new && mv {BEFORE}.new {BEFORE}; }}")
@@ -195,12 +209,12 @@ def change_settings():
 
 
 def put_settings_back():
-    """Those of a run that was cut off too."""
+    """Those of a run that was cut off too. Its checks may still be there, and would turn something off again."""
+    shell(f"am force-stop {CHECKS}")
     for line in shell(f"cat {BEFORE} 2>/dev/null || true").splitlines():
         name, _, value = line.partition(" ")
         if name in CONNECTIONS:
-            # 3 is off for airplane mode
-            shell(f"svc {CONNECTIONS[name]} {'disable' if value in ('0', '3') else 'enable'}")
+            shell(f"svc {CONNECTIONS[name]} {'disable' if value == '0' else 'enable'}")
         elif value == "null":
             shell(f"settings delete global {name}")
         else:
@@ -214,8 +228,6 @@ def uninstall(name):
 
 
 def clean_up(app):
-    # Else a check could turn something off again
-    shell(f"am force-stop {CHECKS}")
     put_settings_back()
     # The checks first. An install they began goes on by itself, unless the phone asks about it
     uninstall(CHECKS)
@@ -262,6 +274,10 @@ def main():
 
     app = package(asked.apk) if asked.apk else APP
     if not asked.build_only:
+        # Held until the end
+        taken = take_phone()
+        if setting("airplane_mode_on") == "1":
+            sys.exit("Turn flight mode off and Wi-Fi on, and run this again")
         put_settings_back()
         check_phone(app, asked.replace)
         no_high_quality = why_no_high_quality()
@@ -324,8 +340,8 @@ def main():
         try:
             clean_up(app)
         except SystemExit as failed:
-            sys.exit(f"{failed}\nThe phone isn't cleaned up: {app} may still be there. If its settings are still "
-                     "changed, the next run puts them back")
+            sys.exit(f"{failed}\nThe phone isn't cleaned up: {app} may still be there, and Wi-Fi and mobile data "
+                     "may be off. Turn them on, or run this again, which puts all settings back")
     for line in left_out:
         print(line)
     others = [name for name in there if name not in checks and not any(line.startswith(name) for line in left_out)]

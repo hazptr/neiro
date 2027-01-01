@@ -68,17 +68,10 @@ class Site : Closeable {
 
             path.last() == "cover.png" -> picture(png(createBitmap(300, 450).apply { eraseColor(Color.DKGRAY) }))
 
-            path.size == 2 -> lines(
-                (
-                    1..if (series in
-                        STRIPS
-                    ) {
-                        STRIP_PAGES
-                    } else {
-                        PAGES
-                    }
-                    ).map { "/$series/${path[1]}/$it.png" },
-            )
+            path.size == 2 -> {
+                val count = if (series in STRIPS) STRIP_PAGES else PAGES
+                lines((1..count).map { "/$series/${path[1]}/$it.png" })
+            }
 
             else -> {
                 val page = pages.computeIfAbsent(path.last().substringBefore('.').toInt()) { png(Ruler.page(it)) }

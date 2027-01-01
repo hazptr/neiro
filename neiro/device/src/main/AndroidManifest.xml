@@ -4,6 +4,9 @@
     <!-- For the server the test source asks -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- To tell when Wi-Fi is back -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- To open the app, whichever its package is -->
     <queries>
         <intent>

@@ -1,10 +1,14 @@
 package neiro.device
 
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.getSystemService
 import org.junit.Test
 
 /** Chapters that come whole, and no page twice, though the app is stopped, the connection lost and the app ended. */
 class Downloads : Check() {
+    private val connections = checkNotNull(context.getSystemService<ConnectivityManager>())
 
     @Test
     fun goOn() {
@@ -31,6 +35,7 @@ class Downloads : Check() {
             }
         }
         site.give(Int.MAX_VALUE)
+        awaitWifi()
         val all = CHAPTERS.indices.flatMap { index ->
             (1..Site.STRIP_PAGES).map { "treasure-island/${index + 2}/$it.png" }
         }
@@ -41,25 +46,28 @@ class Downloads : Check() {
         start()
         openChapters()
         until("see all of them downloaded") { Unit.takeIf { find("Downloaded")?.size == CHAPTERS.size } }
-        for (chapter in CHAPTERS) {
+        // In the first one the library is at page 3
+        for ((chapter, page) in CHAPTERS zip listOf(3, 1, 1)) {
             tap(chapter)
-            val _ = until("see a page of $chapter") { seen() }
+            val _ = until("see page $page of $chapter") { seen()?.takeIf { it.page == page } }
             device.pressBack()
         }
     }
 
-    /** In the background, with the queue in front, and in the background again, from where nobody opens the app. */
+    /**
+     * Once the notification is tapped, once nobody opens the app. It is open before each loss: downloads that Android itself
+     * started again never show that they wait (Android 15).
+     */
     private fun loseConnection() {
         endInBackground()
         tap(WAITING, of = NOTIFICATIONS)
         see("Download queue")
         see(WAITING)
-        reconnect()
-        seeNo(WAITING)
-
-        disconnect()
-        see(WAITING)
-        reconnect()
+        // On into the next chapter
+        site.give(16)
+        shell("svc wifi enable")
+        awaitWifi()
+        seeHalfWay()
 
         endInBackground()
         // Closes the notifications
@@ -95,11 +103,13 @@ class Downloads : Check() {
     /** All pages the app loads at once. So those before them are kept, and not asked for again. */
     private fun seeHalfWay() = until("see $AT_ONCE pages half way") { Unit.takeIf { site.halfWay == AT_ONCE } }
 
-    /** So that it gets on into the next chapter. */
-    private fun reconnect() {
-        site.give(16)
-        shell("svc wifi enable")
-        seeHalfWay()
+    /** What the app waits for too. Android first tries out where the connection leads. */
+    private fun awaitWifi() = until("have Wi-Fi with internet back") {
+        val network = connections.getNetworkCapabilities(connections.activeNetwork)
+        Unit.takeIf {
+            network?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true &&
+                network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
     }
 
     /** The app waits for Wi-Fi. `scripts/check-device` turns both back on, if they were. */
