@@ -20,10 +20,12 @@ import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewerContinuous
 import io.kotest.assertions.withClue
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +44,10 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
 import java.io.IOException
 
-/** What the high quality long strip asks for itself. The loader gives it that also when it may not load ahead. */
+/**
+ * What the high quality long strip asks for itself: the loader gives it that also when it may not load ahead. And what it
+ * does once that comes in.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class LongStripAheadTest {
 
@@ -190,6 +195,26 @@ class LongStripAheadTest {
         strip.scale = 0.17f
         drawFrame(strip)
         fillScreen(viewer, strip, chapter.pages!!, pageHeight = 1600) shouldBeGreaterThanOrEqual 8
+        viewer.destroy()
+    }
+
+    @Test
+    fun `pages that come in after zooming out leave the menu as it is`() = runTest {
+        val chapter = chapter(1).apply { load() }
+        val (viewer, strip) = open(chapter)
+        val _ = fillScreen(viewer, strip, chapter.pages!!, pageHeight = 1600)
+        strip.isPanning = true
+        drawFrame(strip)
+        strip.isScaleAnimating = true
+        strip.scale = 0.17f
+        strip.isScaleAnimating = false
+        strip.isPanning = false
+        clearMocks(viewer.activity, answers = false)
+
+        val _ = fillScreen(viewer, strip, chapter.pages!!, pageHeight = 1600)
+        verify(atLeast = 1) { viewer.activity.onPageSelected(any(), any()) }
+        verify(exactly = 0) { viewer.activity.hideMenu() }
+        verify(exactly = 0) { viewer.activity.showMenu() }
         viewer.destroy()
     }
 

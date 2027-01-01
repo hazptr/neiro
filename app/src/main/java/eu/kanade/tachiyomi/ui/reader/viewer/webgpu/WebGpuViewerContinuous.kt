@@ -95,7 +95,7 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
 
         state.backgroundColor = readerBackgroundColor()
 
-        state.onViewport = { lastWhole ->
+        state.onViewport = onViewport@{ lastWhole ->
             val readThrough = lastWhole.takeIf { isReadThrough(it) }
             val pageChanged = readThrough !== lastReadThrough
             if (pageChanged) {
@@ -108,6 +108,9 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
                 lastTop = top
                 selectMusic(readThrough, top)
             }
+
+            // Pages that load after a zoom are no reason to close the menu, nor to open it
+            if (!state.isPanning && !state.isFlinging) return@onViewport
 
             val page0 = state.getPage(0)
             val edge = (page0 is TransitionPage && page0.prevChapter == null) ||
