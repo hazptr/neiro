@@ -69,8 +69,8 @@ class CloudflareChallengeQueue(
     /** The user doesn't want [challenge], nor what else the same waits for. */
     fun turnDown(challenge: CloudflareChallenge) {
         turnDown(challenge.asker, challenge.host)
-        if (challenge.asker?.isInBackground == true) return challenge.cancel()
-        challenges.value.filter { it.asker === challenge.asker }.forEach { it.cancel() }
+        if (challenge.asker == null || challenge.asker.isInBackground) return challenge.cancel()
+        running.value.filter { it.asker === challenge.asker }.forEach { it.cancel() }
     }
 
     /** What was shown of [host] to [asker] wasn't passed, or didn't help. */

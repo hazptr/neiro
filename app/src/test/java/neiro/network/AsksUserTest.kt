@@ -134,17 +134,18 @@ class AsksUserTest {
     }
 
     @Test
-    fun `one Cancel is for all that a search asks`() = runBlocking<Unit> {
+    fun `one Cancel is for all that the same asks`() = runBlocking<Unit> {
         val screen = launch(Dispatchers.Unconfined) { queue.challenges.collect {} }
         val search = AsksUser()
         val series = AsksUser()
         val first = check("a", search)
         listOf(first, check("b", search), check("c", series), check("d", search)).forEach {
+            queue.start(it)
             queue.add(it) shouldBe true
         }
         queue.turnDown(first)
         cancelled shouldBe listOf("a", "b", "d")
-        // A source that answers later
+        // What it asks later
         queue.add(check("e", search)) shouldBe false
         // What he does next
         queue.add(check("e", AsksUser())) shouldBe true

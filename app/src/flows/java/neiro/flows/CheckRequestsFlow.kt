@@ -216,6 +216,17 @@ class CheckRequestsFlow {
     }
 
     @Test
+    fun `Cancel ends a check that Cloudflare may still pass by itself`() {
+        val asked = Asked("a.example", AsksUser(), client())
+        until("check begins", { main.runOneTask() }) { queue.running.value.isNotEmpty() }
+        assertEquals("Not for him yet", 0, queue.challenges.value.size)
+        queue.turnDown(queue.running.value.single())
+        until("over", {}) { asked.result != null || CheckPages.waiting == 0 }
+        until("over") { asked.result != null }
+        assertEquals(true, asked.result!!.isFailure)
+    }
+
+    @Test
     fun `covers that scroll out of sight leave the check to those that scroll in`() {
         val client = client()
         val first = List(client.dispatcher.maxRequestsPerHost) { Asked("a.example", AsksUser.background, client) }
