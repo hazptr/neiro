@@ -1320,7 +1320,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the
   renderer captures only that; `TransitionPage` does the same for its text. `ProgressPage.height` is the screen's until the
   renderer has measured it: a page without one takes no room, so the first frame reached all of the chapter and loaded it, also
-  with loading ahead only on Wi-Fi (`LongStripAheadTest`). For Mihon too.
+  with loading ahead only on Wi-Fi (`LongStripAheadTest`). As pages can come in shorter,
+  `WebGpuViewerContinuous.preloadReached` asks again whenever a frame reaches further than the one before. For Mihon too.
 - **Cropping a fit height page:** in `WebGpuViewer`, `previewStart` and `rehome(page, keepPan)` place a page again once its
   trim is known, also one the reader has panned. For Mihon too: once it has its own fix, take that.
 - **High quality reader as the standard one:** in `WebGpuViewerContinuous`, `onViewport`, `select`, `readerPageFor`, `setChapters` and
