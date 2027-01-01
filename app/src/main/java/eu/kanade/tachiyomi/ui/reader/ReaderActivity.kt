@@ -38,7 +38,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -257,7 +256,7 @@ class ReaderActivity : BaseActivity() {
 
             val keyViewer by viewerFlow.collectAsState()
             // Ends an ease in progress with its viewer, which is gone once replaced
-            val keyScope = key(keyViewer) { rememberCoroutineScope() }
+            val keyScope = neiro.reader.rememberViewerScope(keyViewer)
             val keyEasing = remember(keyViewer) { keyViewer?.let(::ViewerEasing) }
 
             Box(

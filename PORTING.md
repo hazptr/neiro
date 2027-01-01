@@ -460,6 +460,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     first, `EmptyScreen` takes a `content`, which each look's `empty` draws; with one it has no face (`if (content == null)`) and
     TalkBack says its words (`saidOver`). `GlobalSearchContent` takes all sources `searched`,
     as "Has results" leaves the loading ones out of its `items`. On a tab out of sight they have the message instead.
+  - `ReaderActivity`'s `keyScope` is `neiro.reader.rememberViewerScope(keyViewer)`, not Mihon's `key`: with one beside the page, Compose
+    (1.13.1) crashes now and then on the message after the page, as the reader opens (`ReaderOpensFlow`).
   - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
     check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.
     `AsksUser.inBackground` marks `LibraryUpdateWorker` and `MangaCoverFetcher.executeNetworkRequest`, and
