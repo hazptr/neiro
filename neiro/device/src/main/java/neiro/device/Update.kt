@@ -15,6 +15,12 @@ class Update : Check() {
         openMobyDick()
         tap("Download", beside = "The Carpet-Bag")
         see("Downloaded")
+        // Another one that doesn't get done, and is paused
+        site.give(0)
+        tap("Download", beside = "The Spouter-Inn")
+        start()
+        openQueue()
+        tap("Pause")
         // Versions before the edits don't take one from the backup
         val walden = if (knowsEdits(old)) "Life in the Woods" else "Walden"
         // In the old one too: what is missing after the update was there before. It also gives the app the second it
@@ -32,6 +38,10 @@ class Update : Check() {
     /** What `fill` and the download brought. [walden] is the title of the series that was given another. */
     private fun seeAll(walden: String) {
         start()
+        openQueue()
+        see("The Spouter-Inn")
+        see("Downloads paused")
+        start()
         tap("Browse")
         // Only with a source that may run
         see("A bookshelf")
@@ -48,6 +58,11 @@ class Update : Check() {
         see("1 read")
         see("Page: 3 .*")
         see("Downloaded")
+    }
+
+    private fun openQueue() {
+        tap("More")
+        tap("Download queue")
     }
 
     private fun openMobyDick() {
