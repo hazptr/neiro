@@ -1,5 +1,9 @@
 package neiro.device
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
@@ -12,6 +16,8 @@ import androidx.test.uiautomator.descendants
 import org.junit.Rule
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 
@@ -50,17 +56,31 @@ abstract class Check {
 
     /** Installs the APK at [path] on the phone, over the one that is there, and allows the app all it may ask for. */
     protected fun install(path: String) {
+        // Android stops the app once more after it said "Success", and only then tells others that it is there
+        val told = CountDownLatch(1)
+        val listener = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.data?.schemeSpecificPart == app) told.countDown()
+            }
+        }
+        val added = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }
+        val _ = context.registerReceiver(listener, added)
         // In a shell, as only what isn't an error is heard from here. It gets words without spaces
         val line = "(pm install -r -g $path)2>&1".replace(" ", "\${IFS}")
         val said = device.executeShellCommand("sh -c $line")
         check("Success" in said) { "$path can't be installed: $said" }
+        check(told.await(SOON.inWholeSeconds, TimeUnit.SECONDS)) { "Android doesn't say that $app is there" }
+        context.unregisterReceiver(listener)
     }
 
     /** Opens the app as from the launcher, with no page or sheet left of before, and waits until it is drawn. */
     internal fun start() {
         val entry = context.packageManager.getLaunchIntentForPackage(app)?.component
         val name = checkNotNull(entry) { "$app isn't there" }.flattenToShortString()
-        val said = device.executeShellCommand("am start -W --activity-clear-task -n $name")
+        // It waits for good when the app dies before it is drawn
+        val said = device.executeShellCommand(
+            "timeout ${SOON.inWholeSeconds} am start -W --activity-clear-task -n $name",
+        )
         check("Status: ok" in said) { "$app doesn't open: $said" }
     }
 
