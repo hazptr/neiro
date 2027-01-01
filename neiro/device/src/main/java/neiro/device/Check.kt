@@ -50,7 +50,9 @@ abstract class Check {
 
     /** Installs the APK at [path] on the phone, over the one that is there, and allows the app all it may ask for. */
     protected fun install(path: String) {
-        val said = device.executeShellCommand("pm install -r -g $path")
+        // In a shell, as only what isn't an error is heard from here. It gets words without spaces
+        val line = "(pm install -r -g $path)2>&1".replace(" ", "\${IFS}")
+        val said = device.executeShellCommand("sh -c $line")
         check("Success" in said) { "$path can't be installed: $said" }
     }
 
@@ -63,20 +65,20 @@ abstract class Check {
     }
 
     internal fun see(words: String) {
-        val _ = until("see \"$words\"") { find(words).firstOrNull() }
+        val _ = until("see \"$words\"") { find(words)?.firstOrNull() }
     }
 
     internal fun seeNo(words: String) {
-        until("see \"$words\" gone") { Unit.takeIf { find(words).isEmpty() } }
+        until("see \"$words\" gone") { Unit.takeIf { find(words)?.isEmpty() == true } }
     }
 
     /** Taps [words] once they stand still, those nearest to the height of [beside] if there are several. */
     internal fun tap(words: String, beside: String? = null) {
         var before: Rect? = null
         val at = until("tap \"$words\"") {
-            val height = if (beside == null) 0 else find(beside).firstOrNull()?.centerY() ?: return@until null
-            val now = find(words).run {
-                if (beside ==
+            val height = beside?.let { find(it)?.firstOrNull()?.centerY() ?: return@until null }
+            val now = find(words)?.run {
+                if (height ==
                     null
                 ) {
                     firstOrNull()
@@ -104,17 +106,24 @@ abstract class Check {
     /** Waits for [look] to bring something. The check fails without it, and says that it couldn't do [what]. */
     private fun <T : Any> until(what: String, look: () -> T?): T =
         device.wait(Condition<UiDevice, T?> { look() }, SOON.inWholeMilliseconds)
-            ?: throw AssertionError("Couldn't $what. The screen says: ${shown().flatMap { it.words() }.distinct()}")
+            ?: throw AssertionError("Couldn't $what. ${screenSays()}")
 
-    /** Where [words] are. */
-    private fun find(words: String): List<Rect> {
+    /** Where [words] are, or null while the app isn't in front. */
+    private fun find(words: String): List<Rect>? {
         val whole = Regex(words)
-        return shown().filter { it.words().any(whole::matches) }.map { it.boundsInScreen() }
+        return front()?.takeIf { it.packageName == app }?.shown()
+            ?.filter { it.words().any(whole::matches) }?.map { it.boundsInScreen() }
     }
 
-    /** All that is seen of the window in front. */
-    private fun shown(): List<AccessibilityNodeInfo> =
-        instrumentation.uiAutomation.rootInActiveWindow?.descendants { it.isVisibleToUser }.orEmpty()
+    private fun screenSays(): String {
+        val front = front() ?: return "Android names no window in front"
+        return "The screen of ${front.packageName} says: ${front.shown().flatMap { it.words() }.distinct()}"
+    }
+
+    /** The window in front, of whichever app. */
+    private fun front(): AccessibilityNodeInfo? = instrumentation.uiAutomation.rootInActiveWindow
+
+    private fun AccessibilityNodeInfo.shown() = descendants { it.isVisibleToUser }
 
     private fun AccessibilityNodeInfo.words() = listOfNotNull(text, contentDescription).filter { it.isNotBlank() }
 

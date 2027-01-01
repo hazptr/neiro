@@ -100,23 +100,27 @@ library and taps through it:
 
 ```sh
 scripts/check-device                                  # Update, from the last stable version and from the last Next
-scripts/check-device Update --only --times 20         # again and again until it fails, while working on a check
+scripts/check-device Update --times 20                # again and again until it fails, while working on a check
 scripts/check-device --apk new.apk --old old.apk      # versions of the app that are there already; --old takes a tag too
 ```
 
-It needs Python 3, `adb`, and one phone or emulator with Android 10 or later: unlocked, in English, on Wi-Fi. With several, say which in `ANDROID_SERIAL`.
-No root, no account and no site: the series come from a source of ours, which asks a server on the phone itself. It checks the benchmark
-build, `app.neiro.benchmark`, and takes it off the phone after. Neiro itself isn't touched.
+It needs Python 3, the Android SDK, and one phone or emulator with Android 10 or later: USB debugging on and this PC allowed, unlocked, in
+English, on Wi-Fi. With several, say which in `ANDROID_SERIAL`. No root, no account and no site: the series come from a source of ours,
+which asks a server on the phone itself. It checks the benchmark build, `app.neiro.benchmark`, and takes it off the phone after. Neiro itself isn't touched.
+
+Leave the phone alone while it runs. It stays awake, without animations, notifications that pop up, or Android's check of apps that come from
+the PC. All of that is put back after; if the cable came out, by the next run.
 
 Update takes 20 to 30 s for each old version, up to a minute on a busy PC, and installing everything about as long again. The old versions are
 built from their tags once and kept in `build/device`. What is left of a check that failed is there too: a picture of the screen, its words,
-what the site was asked, and the log.
+what the site was asked, and the log of our apps and of crashes. Look through them before you
+share them: the picture may show notifications, and the log names the extensions on the phone.
 
 | Check | |
 |---|---|
 | Update | The new version is installed over an old one. The series, categories, read marks, the place in a chapter, the edited title, a download and the trusted source are still there |
 
-Run `scripts/check-device` and what this says, once for all that goes into a release, and write down what you chose:
+Run what this says, once for all that goes into a release, and write down what you chose:
 
 | Changed | Checks | By hand |
 |---|---|---|
@@ -133,7 +137,8 @@ Run `scripts/check-device` and what this says, once for all that goes into a rel
 - **Cloudflare:** open a site that asks, tick the box, and the page loads.
 - **TalkBack:** go through the screen from top to bottom and back. Every button has a name and nothing is read twice.
 
-Once a Next is out, run Update on the published APKs too, by `--apk` and `--old`: only those have the release key and the updater. The old one
+Once a Next is out, run Update on the published APKs too, by `--apk` and `--old`: only those have the release key and the updater. Use an
+emulator or a phone without `app.neiro.next`, as the check takes it off. The old one
 asks GitHub for a new version, so GitHub has to answer the phone. It allows 60 requests an hour for one address; after that the check
 fails at "New version available!", with `HTTP error 403` in the log.
 

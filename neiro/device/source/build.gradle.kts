@@ -24,6 +24,9 @@ configurations.configureEach {
     if (name.endsWith("RuntimeClasspath")) exclude(group = "org.jetbrains.kotlin")
 }
 
+// Not onto the phone by `installDebug`, which is for the app
+tasks.configureEach { if (name.startsWith("install")) enabled = false }
+
 dependencies {
     compileOnly(projects.sourceApi)
     compileOnly(projects.core.common)

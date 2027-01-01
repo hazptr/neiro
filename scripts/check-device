@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Checks of the app on a phone or emulator, for what a PC can't show (TESTING.md, "Checks on a phone").
+"""Checks of the app on a phone or emulator. TESTING.md, "Checks on a phone", says what it needs and when to run what.
 
-  scripts/check-device                          Update, from the last stable and the last Next
-  scripts/check-device Update --only --times 20 these alone, again and again until one fails
-  scripts/check-device all                      all there are
+  scripts/check-device                      Update, from the last stable and the last Next
+  scripts/check-device all                  all there are
+  scripts/check-device Update --times 20    again and again until one fails
   scripts/check-device --apk new.apk --old old.apk   versions of the app that are there already; --old also takes a tag
-  scripts/check-device --build-with <command>   builds by `<command> <folder> <tasks>` instead of that folder's gradlew
-
-It needs adb and one phone: unlocked, in English, Android 10 or later. Root isn't needed. What is left of a check that
-failed is in build/device/<check>: a picture of the screen, its words, what the site was asked, and the log.
+  scripts/check-device --build-with <command>        builds by `<command> <folder> <tasks>` instead of that folder's gradlew
 """
 import argparse
+import functools
 import os
 import pathlib
 import re
@@ -24,13 +22,16 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODULE = ROOT / "neiro/device"
 KEPT = ROOT / "build/device"
 CHECKS, SOURCE = "neiro.device", "neiro.device.source"
-APP = "app/build/outputs/apk/benchmark/app-universal-benchmark.apk"
-# Android's settings that are off while checks run: its question about each app that comes by adb, notifications that come
-# down over the app, and animations
-QUIET = ("verifier_verify_adb_installs", "heads_up_notifications_enabled",
-         "window_animation_scale", "transition_animation_scale", "animator_duration_scale")
-# Where the phone has what it is handed
+APK = "app/build/outputs/apk/benchmark/app-universal-benchmark.apk"
+# The package of `:app:assembleBenchmark`
+APP = "app.neiro.benchmark"
+# Android's settings while checks run: no question about each app that comes by adb, no notifications that come down over
+# the app, no animations, and a screen that stays on
+SETTINGS = {"verifier_verify_adb_installs": 0, "heads_up_notifications_enabled": 0, "window_animation_scale": 0,
+            "transition_animation_scale": 0, "animator_duration_scale": 0, "stay_on_while_plugged_in": 15}
+# On the phone: what it is handed, and how its settings were, which the next run puts back if this one can't
 THERE = "/data/local/tmp/neiro-device"
+BEFORE = "/data/local/tmp/neiro-device-settings"
 
 
 def output(*command):
@@ -42,21 +43,22 @@ def output(*command):
 
 
 def adb(*command):
-    return output("adb", *command)
+    return output(tool("adb"), *command)
 
 
 def shell(line):
     return adb("shell", line)
 
 
+@functools.cache
 def tool(name):
-    """One of the SDK's build tools: on the PATH, else the newest there is."""
+    """One of the SDK's tools: on the PATH, else the newest there is."""
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
     settings = ROOT / "local.properties"
     if not sdk and settings.exists():
         sdk = re.search(r"^sdk\.dir=(.*)$", settings.read_text(), re.M)[1]
-    found = shutil.which(name) or max(pathlib.Path(sdk).glob(f"build-tools/*/{name}"), default=None)
-    return found or sys.exit(f"{name} isn't there: put the SDK's build tools on the PATH, or set ANDROID_HOME")
+    there = [*pathlib.Path(sdk).glob(f"build-tools/*/{name}"), *pathlib.Path(sdk).glob(f"platform-tools/{name}")]
+    return shutil.which(name) or max(there, default=None) or sys.exit(f"{name} isn't there: set ANDROID_HOME to the SDK")
 
 
 def package(apk):
@@ -84,7 +86,7 @@ def released(tag, command):
             if (ROOT / "local.properties").exists():
                 shutil.copy(ROOT / "local.properties", folder)
             build(folder, [":app:assembleBenchmark"], command)
-            shutil.copy(folder / APP, apk)
+            shutil.copy(folder / APK, apk)
         finally:
             output("git", "-C", ROOT, "worktree", "remove", "--force", folder)
     return apk
@@ -100,10 +102,16 @@ def last_tags():
     return tags
 
 
+def installed(name):
+    return f"package:{name}" in shell("pm list packages").split()
+
+
 def check_phone(app, may_replace):
-    if app == "app.neiro":
-        sys.exit("That is the app itself, which may hold someone's library. Take a benchmark or Next build")
-    if f"package:{app}" in shell("pm list packages").split() and not may_replace:
+    if app not in (APP, "app.neiro.next"):
+        sys.exit(f"Only {APP} and app.neiro.next are checked, not {app}, which may hold someone's library")
+    if installed(app) and app != APP:
+        sys.exit(f"{app} is on the phone. Use an emulator or another phone, as a check takes it off with its library")
+    if installed(app) and not may_replace:
         sys.exit(f"{app} is on the phone. --replace takes it off, with its data")
     version = int(shell("getprop ro.build.version.sdk"))
     if version < 29:
@@ -116,9 +124,20 @@ def check_phone(app, may_replace):
         print("Wi-Fi is off. The app waits for it with downloads, so most checks will fail")
 
 
+def log():
+    """What was logged by or about the app, the checks and the source, and crashes. Not the rest of somebody's phone."""
+    ours = re.findall(r"^package:(app\.neiro\.(?:benchmark|next)|neiro\.device\S*) uid:(\d+)$", shell("pm list packages -U"), re.M)
+    mark = re.compile("|".join([*(rf"\b{re.escape(name)}\b" for name, _ in ours),
+                                *(rf"\b(?:{uid}|u0_a{int(uid) - 10000})\b" for _, uid in ours)]))
+    lines = adb("logcat", "-d", "-v", "uid").splitlines()
+    return "\n".join([*filter(mark.search, lines), "", adb("logcat", "-d", "-b", "crash")])
+
+
 def run(check, folder, handed):
     """Runs [check], and keeps what is left of it in [folder] if it failed."""
     adb("logcat", "-c")
+    # The pictures of an earlier one
+    shell(f"pm clear {CHECKS}")
     shutil.rmtree(folder, ignore_errors=True)
     words = " ".join(f"-e {name} {value}" for name, value in handed.items())
     said = shell(f"am instrument -w -e class {CHECKS}.{check} {words} {CHECKS}/androidx.test.runner.AndroidJUnitRunner")
@@ -128,12 +147,54 @@ def run(check, folder, handed):
         return True
     folder.mkdir(parents=True)
     (folder / "said.txt").write_text(said)
-    (folder / "log.txt").write_text(adb("logcat", "-d"))
+    (folder / "log.txt").write_text(log())
     # Nothing there when the checks themselves ended early
-    subprocess.run(["adb", "pull", f"/sdcard/Android/data/{CHECKS}/files/.", str(folder)], capture_output=True)
+    subprocess.run([tool("adb"), "pull", f"/sdcard/Android/data/{CHECKS}/files/.", str(folder)], capture_output=True)
     reason = re.search(r"^1\) .*\n((?:.*\n)*?)\s+at ", said, re.M)
     print(f"{folder.name}: FAILED\n  {reason[1].strip() if reason else said}\n  {folder}", flush=True)
     return False
+
+
+def change_settings():
+    before = "\n".join(f"{name} {shell(f'settings get global {name}')}" for name in SETTINGS)
+    shell(f"echo {shlex.quote(before)} > {BEFORE}.new && mv {BEFORE}.new {BEFORE}")
+    for name, value in SETTINGS.items():
+        shell(f"settings put global {name} {value}")
+
+
+def put_settings_back():
+    """Those of a run that was cut off too."""
+    for line in shell(f"cat {BEFORE} 2>/dev/null || true").splitlines():
+        name, _, value = line.partition(" ")
+        shell(f"settings delete global {name}" if value == "null" else f"settings put global {name} {shlex.quote(value)}")
+    shell(f"rm -f {BEFORE}")
+
+
+def uninstall(name):
+    if installed(name):
+        adb("uninstall", name)
+
+
+def clean_up(app):
+    # The checks first, which ends them. An install they began goes on by itself
+    uninstall(CHECKS)
+    shell(f"while pgrep -f '[i]nstall.*{THERE}' >/dev/null; do sleep 0.1; done")
+    uninstall(SOURCE)
+    uninstall(app)
+    shell(f"rm -rf {THERE}")
+    put_settings_back()
+
+
+def stop_by(handler):
+    """What Ctrl-C does, and being ended, and a terminal that closes."""
+    for ending in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(ending, handler)
+
+
+def stop(*_):
+    # Once is enough: a second one would end the cleaning
+    stop_by(signal.SIG_IGN)
+    sys.exit("Stopped")
 
 
 def main():
@@ -141,7 +202,6 @@ def main():
              for name in re.findall(r"^class (\w+) : Check\(\)", file.read_text(), re.M)]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("checks", nargs="*", metavar="check", help=f"all, or some of: {', '.join(there)}")
-    parser.add_argument("--only", action="store_true", help="without Update")
     parser.add_argument("--times", type=int, default=1)
     parser.add_argument("--apk")
     parser.add_argument("--old", action="append", help="an APK or a tag, may be given several times")
@@ -152,23 +212,27 @@ def main():
     unknown = set(asked.checks) - {"all", *there}
     if unknown:
         parser.error(f"no check is called {', '.join(unknown)}")
-    wanted = there if "all" in asked.checks else [*asked.checks]
-    checks = wanted if asked.only else ["Update", *(name for name in wanted if name != "Update")]
-    for ending in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(ending, lambda *_: sys.exit("Stopped"))
+    if asked.times < 1:
+        parser.error("--times is 1 or more")
+    checks = there if "all" in asked.checks else asked.checks or ["Update"]
+    stop_by(stop)
 
-    app = package(asked.apk) if asked.apk else "app.neiro.benchmark"
+    app = package(asked.apk) if asked.apk else APP
     if not asked.build_only:
+        put_settings_back()
         check_phone(app, asked.replace)
     tasks = [":neiro:device:assembleDebug", ":neiro:device:source:assembleDebug"]
     build(ROOT, tasks if asked.apk else [*tasks, ":app:assembleBenchmark"], asked.build_with)
     KEPT.mkdir(parents=True, exist_ok=True)
-    new = pathlib.Path(asked.apk or ROOT / APP)
+    new = pathlib.Path(asked.apk or ROOT / APK)
     olds = {}
     if "Update" in checks:
         for old in asked.old or last_tags():
             path = pathlib.Path(old)
-            olds[path.stem if path.suffix == ".apk" else old] = path if path.exists() else released(old, asked.build_with)
+            name = path.stem if path.suffix == ".apk" else old
+            if name in olds:
+                sys.exit(f"Two old versions are called {name}, and so would be what is left of them")
+            olds[name] = path if path.suffix == ".apk" else released(old, asked.build_with)
 
     for name, old in olds.items():
         if package(old) != app:
@@ -178,39 +242,35 @@ def main():
     if asked.build_only:
         return
 
-    before = {name: shell(f"settings get global {name}") for name in QUIET}
     passed = True
     try:
-        for name in QUIET:
-            shell(f"settings put global {name} 0")
+        change_settings()
         shell(f"rm -rf {THERE}; mkdir {THERE}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
         for apk in MODULE.glob("**/build/outputs/apk/debug/*.apk"):
             adb("install", "-r", apk)
-        for name, apk in {"new": new, **olds}.items():
-            adb("push", apk, f"{THERE}/{name}.apk")
+        pushed = {name: f"{THERE}/old-{number}.apk" for number, name in enumerate(olds, 1)}
+        adb("push", new, f"{THERE}/new.apk")
+        for name, there_as in pushed.items():
+            adb("push", olds[name], there_as)
         for check in checks:
             for old in olds if check == "Update" else [None]:
-                handed = {"app": app, "new": f"{THERE}/new.apk"} | ({"old": f"{THERE}/{old}.apk"} if old else {})
+                handed = {"app": app, "new": f"{THERE}/new.apk"} | ({"old": pushed[old]} if old else {})
                 for _ in range(asked.times):
                     uninstall(app)
                     if not run(check, KEPT / "-".join(filter(None, (check, old))), handed):
                         passed = False
                         break
     finally:
-        for name in (app, CHECKS, SOURCE):
-            uninstall(name)
-        shell(f"rm -rf {THERE}")
-        for name, value in before.items():
-            shell(f"settings delete global {name}" if value == "null" else f"settings put global {name} {value}")
+        stop_by(signal.SIG_IGN)
+        try:
+            clean_up(app)
+        except SystemExit as failed:
+            sys.exit(f"{failed}\nThe phone isn't cleaned up: {app} may still be there, and its settings are changed. "
+                     "The next run puts the settings back")
     others = [name for name in there if name not in checks]
     if others:
         print(f"Not run: {', '.join(others)}")
     sys.exit(not passed)
-
-
-def uninstall(name):
-    """Also when it isn't there."""
-    subprocess.run(["adb", "uninstall", name], capture_output=True)
 
 
 main()

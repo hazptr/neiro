@@ -18,6 +18,9 @@ android {
     experimentalProperties["android.experimental.self-instrumenting"] = true
 }
 
+// Not onto the phone by `installDebug`, which is for the app
+tasks.configureEach { if (name.startsWith("install")) enabled = false }
+
 dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.test.junit)
