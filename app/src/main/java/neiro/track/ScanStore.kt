@@ -75,6 +75,8 @@ data class ScanResults(
     val picked: List<Picked> = emptyList(),
     /** Which [TrackDoor] a series was asked for by, by its id. */
     val doors: Map<Long, Long> = emptyMap(),
+    /** Whether the scan still had something to look at when these were read. */
+    val isOpen: Boolean = false,
 ) {
     /** Those that were asked for by the [door]. */
     fun of(door: Long) = ScanResults(
@@ -83,6 +85,7 @@ data class ScanResults(
         toCheck = toCheck.filter { doors[it.series.id] == door },
         notTracked = notTracked.filter { doors[it.series.id] == door },
         picked = picked.filter { doors[it.series.id] == door },
+        isOpen = isOpen,
     )
 
     /** [trackers] by their ids. [isTracking]: it is being put on those not [OnTracker.TRACKED] yet. */

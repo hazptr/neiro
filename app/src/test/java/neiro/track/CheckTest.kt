@@ -5,14 +5,19 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -59,7 +64,7 @@ class CheckTest {
         Dispatchers.resetMain()
     }
 
-    private fun model() = TrackPageModel(world.scan, world.app, TimeZone.UTC, {
+    private fun model(scan: LibraryScan = world.scan) = TrackPageModel(scan, world.app, TimeZone.UTC, {
         "Source $it"
     }, dispatcher = Dispatchers.Unconfined).also {
         models +=
@@ -149,6 +154,44 @@ class CheckTest {
         world.tries.shouldBeEmpty()
         world.incognito.value = false
         model.until("back") { it.toCheck() == listOf(1L) }
+    }
+
+    /** The scan's numbers and what was found reach the page one after the other. */
+    @Test
+    fun `how the scan ended is never said apart from the lists`() = runBlocking<Unit> {
+        val series = ScannedSeries(1, "Harbour", MangaCover(1, 9, true, null, null))
+        val match = Match("1", "manga", null, "", mapOf(AniList to "11"))
+        val nothing = ScanResults(emptyList(), emptyList(), emptyList(), emptyList())
+        val one = nothing.copy(toCheck = listOf(ScanResults.ToCheck(series, match)))
+        val state = MutableStateFlow<ScanState>(ScanState.Running(0, 1))
+        val results = MutableStateFlow(nothing.copy(isOpen = true))
+        val scan = mockk<LibraryScan> {
+            every { this@mockk.state } returns state
+            every { this@mockk.results } returns results
+            every { view(any()) } returns flowOf(TrackView(listOf(TrackScope.Library), 0))
+        }
+        val model = model(scan)
+        val said = ArrayList<Pair<ScanState, List<Long>>>()
+        val reading = launch(Dispatchers.Unconfined) {
+            model.state.filterNotNull().collect { said += it.scan to it.toCheck() }
+        }
+        model.until("running") { it.scan is ScanState.Running }
+        // It ends, then it is in incognito and back, each time with the other one first
+        state.value = ScanState.Over(0, 0, 1)
+        results.value = one
+        model.until("over") { it.scan is ScanState.Over }
+        results.value = nothing
+        state.value = ScanState.Over(0, 0, 0)
+        model.until("gone") { it.toCheck().isEmpty() }
+        state.value = ScanState.Over(0, 0, 1)
+        results.value = one
+        model.until("back") { it.toCheck() == listOf(1L) }
+        reading.cancelAndJoin()
+        said.distinct() shouldContainExactly listOf(
+            ScanState.Running(0, 1) to emptyList(),
+            ScanState.Over(0, 0, 1) to listOf(1L),
+            ScanState.Over(0, 0, 0) to emptyList(),
+        )
     }
 
     @Test
