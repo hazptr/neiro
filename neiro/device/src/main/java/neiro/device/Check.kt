@@ -104,20 +104,15 @@ abstract class Check {
         check(device.click(at.centerX(), at.centerY()))
     }
 
-    /** Sees the [color] in the middle of the screen. */
-    protected fun seeColor(color: Int) {
-        val _ = until("see the colour ${Integer.toHexString(color)}") {
-            val screen = screen().let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-            color.takeIf { screen.getPixel(screen.width / 2, screen.height / 2) == it }
-        }
-    }
+    /** The page of the site in the middle of the screen, if one is there. */
+    internal fun seen(): Seen? = Ruler.read(screen().let { BitmapFactory.decodeByteArray(it, 0, it.size) })
 
     /** A picture of the screen. The one of `UiAutomation` is black on some emulators. */
     private fun screen(): ByteArray =
         AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p")).use { it.readBytes() }
 
     /** Waits for [look] to bring something. The check fails without it, and says that it couldn't do [what]. */
-    private fun <T : Any> until(what: String, look: () -> T?): T =
+    protected fun <T : Any> until(what: String, look: () -> T?): T =
         device.wait(Condition<UiDevice, T?> { look() }, SOON.inWholeMilliseconds)
             ?: throw AssertionError("Couldn't $what. ${screenSays()}")
 

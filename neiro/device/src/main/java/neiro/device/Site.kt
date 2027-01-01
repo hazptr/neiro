@@ -2,6 +2,7 @@ package neiro.device
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.core.graphics.createBitmap
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -13,7 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The site of the test source (`Bookshelf`), on the phone itself: no connection is needed for it, and it goes on while the
- * app is dead. It has the series of `library.tachibk`. A page is of one colour, so the screen tells which one it is.
+ * app is dead. It has the series of `library.tachibk`. Its pages are rulers, so the screen tells which one it is.
  */
 class Site : Closeable {
 
@@ -39,18 +40,16 @@ class Site : Closeable {
         val chapters = CHAPTERS[series] ?: return MockResponse(code = 404)
         return when {
             path.size == 1 -> lines(chapters.mapIndexed { index, name -> "/$series/${index + 1} $name" })
-            path.last() == "cover.png" -> picture(Color.DKGRAY)
-            path.size == 2 -> lines(PAGES.indices.map { "/$series/${path[1]}/${it + 1}.png" })
-            else -> picture(PAGES[path.last().substringBefore('.').toInt() - 1])
+            path.last() == "cover.png" -> picture(createBitmap(300, 450).apply { eraseColor(Color.DKGRAY) })
+            path.size == 2 -> lines((1..PAGES).map { "/$series/${path[1]}/$it.png" })
+            else -> picture(Ruler.page(path.last().substringBefore('.').toInt()))
         }
     }
 
     private fun lines(all: List<String>) = MockResponse(body = all.joinToString("\n"))
 
-    private fun picture(color: Int): MockResponse {
+    private fun picture(bitmap: Bitmap): MockResponse {
         val body = Buffer()
-        val bitmap = Bitmap.createBitmap(1080, 1600, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(color)
         check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, body.outputStream()))
         return MockResponse.Builder().setHeader("Content-Type", "image/png").body(body).build()
     }
@@ -70,7 +69,7 @@ class Site : Closeable {
             "walden" to listOf("Economy", "Where I Lived", "Reading", "Sounds"),
         )
 
-        /** The colours of a chapter's pages, in order. */
-        val PAGES = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW, Color.MAGENTA)
+        /** In each chapter: more than a few flings go through. */
+        const val PAGES = 20
     }
 }

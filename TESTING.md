@@ -119,6 +119,10 @@ share them: the picture may show notifications, and the log names the extensions
 | Check | |
 |---|---|
 | Update | The new version is installed over an old one. The series, categories, read marks, the place in a chapter, the edited title, a download and the trusted source are still there |
+| Swipes | The high quality reader's long strip, flung, stopped with a short touch and swiped on, in the middle and near the edge: it scrolls on, keeps its size and opens no menu |
+
+Swipes takes half a minute and needs a real phone: most emulators can't run the high quality reader, and their touches come too late. Touches
+that do are played again. After five times the check fails with "couldn't be played", as nothing was seen then.
 
 Run what this says, once for all that goes into a release, and write down what you chose:
 
@@ -126,7 +130,7 @@ Run what this says, once for all that goes into a release, and write down what y
 |---|---|---|
 | Anything | Update | |
 | What is stored, or moved on an update | Update, and the new data joins it once a released version has it ([PORTING.md](PORTING.md)) | |
-| The HQ reader or its viewer library | On the PC: `./gradlew neiroFlows --args="ReaderTouchFlow"` | Thumb |
+| The HQ reader or its viewer library | Swipes, and on the PC: `./gradlew neiroFlows --args="ReaderTouchFlow"` | Thumb |
 | Where files are kept, the folder picked | | Folder |
 | The network client, WebView, the Cloudflare check | | Cloudflare |
 | A screen or its controls | none: flows and pictures | TalkBack, on that screen |
@@ -146,7 +150,8 @@ fails at "New version available!", with `HTTP error 403` in the log.
 
 - `tap`, `see` and `seeNo` go by the words on the screen and wait by themselves. Never sleep.
 - `fill()` is the library to start from. What is in it is in the [README](neiro/device/README.md) there.
-- `site` is the server. It can be gone, and knows what it was asked. Each page has its own colour, so the screen tells which one it is.
+- `site` is the server. It can be gone, and knows what it was asked. Its pages are rulers: `seen()` tells from the screen which one is there, how far down and at what size.
+- `play` is for touches that need exact times, and says if it was too late. Anything else can do with `tap`.
 - Break the app once and see the check fail. Then it has to pass twenty times in a row. One that fails by chance has a cause: find it, or delete the check.
 
 ## What still needs a phone

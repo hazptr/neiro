@@ -25,8 +25,8 @@ class Update : Check() {
         site.isGone = true
         seeAll(walden)
         tap("The Carpet-Bag")
-        see("3 / 5")
-        seeColor(Site.PAGES[2])
+        see("3 / ${Site.PAGES}")
+        val _ = until("see page 3") { seen()?.takeIf { it.page == 3 } }
     }
 
     /** What `fill` and the download brought. [walden] is the title of the series that was given another. */
