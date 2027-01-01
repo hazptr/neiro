@@ -6,6 +6,16 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 A Next has at most 8 bullets, a stable 12.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 24
+### Added
+- Cloudflare checks show in the page itself: tap the box, it loads
+- Covers and library updates that need a check say so, with Verify
+
+### Fixed
+- Long strips no longer zoom when you stop and swipe on
+- HQ long strip: keeps its place when you pinch far out
+- Track page: counts of tracked series were sometimes off
+
 ## 0.21.3.50
 ### Added
 - Edit details: change a series' title, cover, summary and more
