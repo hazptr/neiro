@@ -87,8 +87,8 @@ internal fun CheckMessage(
     val latestOnVerify by rememberUpdatedState(onVerify)
     val waited = checks.filter { it.asker?.isInBackground != true }
     LaunchedEffect(waited, activity) {
-        while (waited.isNotEmpty() && activity != null) {
-            // The message can't be reached under a sheet or a dialog, like the one while the next chapter loads
+        while (waited.isNotEmpty() && activity is ReaderActivity) {
+            // The message can't be reached under a dialog, like the one while the next chapter loads
             if (isCovered(activity)) latestOnVerify(waited)
             delay(LOOKS_EVERY)
         }

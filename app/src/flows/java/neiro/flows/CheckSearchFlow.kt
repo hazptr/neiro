@@ -35,6 +35,12 @@ class CheckSearchFlow : Flow() {
         tap("Library")
         see(ASKS)
         see("Verify")
+        tap("Filter")
+        // Reading it gives its window the focus, as on a phone
+        see("Downloaded")
+        clock.pass(2.seconds)
+        assertTrue("A dialog over the sheet\n$this", !says(DIALOG))
+        back()
         tap("Browse")
         see(IN_ROW)
         seeNo(ASKS)
