@@ -28,6 +28,7 @@ import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
+import kotlin.math.pow
 
 /**
  * Touches on the two viewers of the high quality reader: without the app around them, and without the pictures, which are
@@ -61,6 +62,12 @@ class ReaderTouchFlow {
         aBrushOfTheEdgeBeforeASwipeScrolls()
         aDoubleTapZoomsAlsoOutOfAFling()
         aTapAndThenTheWayHomeLeaveTheStripAsItWas()
+        pinchesPastTheLimitKeepThePlace()
+        pagesThatLoadLeaveThePlaceOfAPinch()
+        aPageThatLoadsLeavesTheOneBeingReadBelow1x()
+        aPageThatLoadsLeavesTheOneBeingReadRightAfterAPinch()
+        shortLastPagesMoveAStripFarOutOnce()
+        theSmallestSizeIsTheEnd()
         goingHomeRightAfterATurnKeepsTheNewPage()
         aTouchHeldDuringATurnLeavesThePageWhole()
         whatTheSystemTakesOpensNoMenu()
@@ -124,13 +131,173 @@ class ReaderTouchFlow {
     }
 
     private fun aTapAndThenTheWayHomeLeaveTheStripAsItWas() {
-        val strip = strip()
-        val before = strip.documentY
-        tap(low)
-        pass(120)
-        goHome(up)
-        assertEquals("The size after a tap and the way home", 1f, strip.scale)
-        assertEquals("The place after a tap and the way home", before, strip.documentY, 1f)
+        // The long way zooms out past the limit, which at the top leaves no room above
+        for ((opensAt, way) in listOf(5 to up, 0 to up * 5f)) {
+            val strip = strip(opensAt = opensAt)
+            val before = strip.documentY
+            tap(low)
+            pass(120)
+            goHome(way)
+            assertEquals("The size after a tap and the way home", 1f, strip.scale)
+            assertEquals("The place after a tap and the way home", before, strip.documentY, 1f)
+        }
+    }
+
+    /** In the middle of what is loaded that's where they began, near its ends where a pinch just to the limit leads. */
+    private fun pinchesPastTheLimitKeepThePlace() {
+        // Of the short ones the strip shows too few to fill the screen at 0.1x
+        for (height in listOf(600, 1600, 3000)) {
+            for (opensAt in listOf(1, 30, 57)) {
+                val case = "after pinches to 0.1x, from page $opensAt of 60, $height high"
+                fun pinched(vararg by: Float): Float {
+                    val strip = strip(MutableList(60) { height }, opensAt)
+                    for (each in by) pinch(each)
+                    assertEquals("The size $case", 0.1f, strip.scale, 0.001f)
+                    return strip.pageInTheMiddle()
+                }
+                val soft = pinched(0.1f)
+                if (opensAt == 30) assertEquals("The place $case", 30 + middle.y / height, soft, NEAR)
+                assertEquals("The place $case, far past it", soft, pinched(0.03f), NEAR)
+                assertEquals("The place $case, and again", soft, pinched(0.05f, 0.1f), NEAR)
+            }
+        }
+    }
+
+    /** A page is as high as the screen until it is loaded, and a pinch gets to many that aren't. */
+    private fun pagesThatLoadLeaveThePlaceOfAPinch() {
+        for (height in listOf(600, 1600, 5000)) {
+            val heights = MutableList(60) { HEIGHT }
+            val strip = strip(heights, 30)
+            heights[30] = height
+            heights[31] = height
+            strip.scrollBy(0f)
+            val before = strip.pageInTheMiddle()
+            pinch(0.05f)
+            for (loaded in 59 downTo 0) {
+                heights[loaded] = height
+                strip.scrollBy(0f)
+            }
+            assertEquals("The place once the pages $height high are loaded", before, strip.pageInTheMiddle(), NEAR)
+        }
+    }
+
+    /** Zoomed out, but reading on: what is at the top stays, whatever the next page turns out to be. */
+    private fun aPageThatLoadsLeavesTheOneBeingReadBelow1x() {
+        for (size in listOf(0.8f, 0.5f)) {
+            for (height in listOf(600, 10_000)) {
+                val heights = MutableList(60) { HEIGHT }
+                val strip = strip(heights, 30)
+                pinch(size)
+                do {
+                    down(middle)
+                    drag(middle, up * 0.5f)
+                    // Held, so that it doesn't go on by itself
+                    pass(200)
+                    lift(middle + up * 0.5f)
+                } while ((HEIGHT - strip.scrollY) * size !in 300f..1100f)
+                strip.draw()
+                val before = page + strip.scrollY / HEIGHT
+                heights[page + 1] = height
+                strip.draw()
+                val after = page + strip.scrollY / HEIGHT
+                assertEquals("The place at ${size}x once the page below is $height high", before, after, 0.001f)
+            }
+        }
+    }
+
+    /** The page still to come lies across the middle, and nothing was scrolled since. */
+    private fun aPageThatLoadsLeavesTheOneBeingReadRightAfterAPinch() {
+        for (size in listOf(0.8f, 0.5f)) {
+            for (height in listOf(600, 10_000)) {
+                val heights = MutableList(60) { HEIGHT }
+                val strip = strip(heights, 30)
+                strip.scrollBy(2000f)
+                val next = checkNotNull(strip.getPage(1))
+                next.isPlaceholder = true
+                pinch(size)
+                strip.draw()
+                val before = page + strip.scrollY / HEIGHT
+                heights[31] = height
+                next.isPlaceholder = false
+                strip.draw()
+                val after = page + strip.scrollY / HEIGHT
+                assertEquals("The place right after a pinch to ${size}x, a page $height high in", before, after, 0.001f)
+            }
+        }
+    }
+
+    /** What is missing of the screen once they are in comes from above, where pages are shorter here: all of it at once. */
+    private fun shortLastPagesMoveAStripFarOutOnce() {
+        for (opensAt in 46..54 step 2) {
+            for (height in listOf(300, 600)) {
+                val heights = MutableList(60) { if (it <= opensAt) 300 + it * 30 else HEIGHT }
+                val strip = strip(heights, opensAt)
+                pinch(0.1f)
+                strip.draw()
+                for (loaded in opensAt + 1 until 60) heights[loaded] = height
+                strip.draw()
+                val before = strip.pageInTheMiddle()
+                strip.draw()
+                val after = strip.pageInTheMiddle()
+                assertEquals("The place a frame after the pages past $opensAt, $height high", before, after, 0.001f)
+            }
+        }
+    }
+
+    private fun theSmallestSizeIsTheEnd() {
+        fun ImageViewerContinuousState.isAt(size: Float, after: String) = assertEquals(
+            "The size $after",
+            size,
+            scale,
+            size / 50,
+        )
+        for (smallest in listOf(0.1f, 1f)) {
+            val strip = strip(List(60) { HEIGHT }, 30)
+            strip.minScale = smallest
+            val before = strip.pageInTheMiddle()
+            pinch(0.04f)
+            strip.isAt(smallest, "after a pinch past the smallest")
+            assertEquals("The place after it", before, strip.pageInTheMiddle(), NEAR)
+            pinch(0.5f, 0.8f)
+            strip.isAt(smallest * 1.6f, "once the fingers go apart again")
+
+            // Double tap, and drag: 1 in 10 of the size for half of the screen
+            pinch(0.04f)
+            tap(middle)
+            pass(80)
+            down(middle)
+            drag(middle, up * 2.5f)
+            strip.isAt(smallest, "after a drag past the smallest")
+            drag(middle + up * 2.5f, -up * 0.5f)
+            strip.isAt(smallest * 10f.pow(400f / HEIGHT), "once the finger comes back")
+            lift(middle + up * 2f)
+            pass(SETTLES)
+
+            // Fingers that go on together take the strip along, and leave it where they lift
+            pinch(0.04f)
+            val from = strip.pageInTheMiddle()
+            pinch(0.5f, pan = up)
+            strip.isAt(smallest, "after a pinch that goes on")
+            val way = strip.pageInTheMiddle() - from
+            assertEquals("The way of fingers that pinched", -up.y * 1.2f / smallest / HEIGHT, way, 0.02f / smallest)
+        }
+    }
+
+    private fun ImageViewerContinuousState.draw() {
+        val _ = javaClass.getDeclaredMethod("captureRenderState").apply { isAccessible = true }.invoke(this)
+    }
+
+    /** The page in the middle of the screen, and how much of it is above that. */
+    private fun ImageViewerContinuousState.pageInTheMiddle(): Float {
+        var ahead = scrollY + middle.y / scale
+        var at = 0
+        while (true) {
+            val height = getPageSlotHeight(getPage(at) ?: break)
+            if (ahead < height) return page + at + ahead / height
+            ahead -= height
+            at++
+        }
+        return page + at.toFloat()
     }
 
     /** By [by], from [at]: the strip goes along, and keeps its size. */
@@ -176,7 +343,7 @@ class ReaderTouchFlow {
     // Both
 
     private fun whatTheSystemTakesOpensNoMenu() {
-        for (viewer in listOf(::strip, ::pages)) {
+        for (viewer in listOf({ strip() }, { pages() })) {
             val _ = viewer()
             down(low)
             drag(low, Offset(0f, -6f), steps = 1)
@@ -186,21 +353,21 @@ class ReaderTouchFlow {
         }
     }
 
-    private fun strip() = ImageViewerContinuousState().also {
+    private fun strip(heights: List<Int> = List(12) { HEIGHT }, opensAt: Int = 5) = ImageViewerContinuousState().also {
         // As the app has it, unless zooming out is switched off
         it.minScale = 0.1f
-        show(it)
+        show(it, heights, opensAt)
     }
 
-    private fun pages() = ImageViewerState().also(::show)
+    private fun pages() = ImageViewerState().also { show(it) }
 
-    private fun show(state: ImageViewerState) {
+    private fun show(state: ImageViewerState, heights: List<Int> = List(12) { HEIGHT }, opensAt: Int = 5) {
         state.renderer.width = WIDTH
         state.renderer.height = HEIGHT
-        val pages = List(12) {
+        val pages = heights.indices.map {
             object : ImagePage() {
                 override val width = WIDTH
-                override val height = HEIGHT
+                override val height get() = heights[it]
             }
         }
         state.fetchPage = { pages.getOrNull(page + it) }
@@ -208,7 +375,7 @@ class ReaderTouchFlow {
         // The reader's menu and the page's
         state.onTap = { menus++ }
         state.onLongTap = { menus++ }
-        page = 5
+        page = opensAt
         menus = 0
         val activity = Robolectric.buildActivity(ComponentActivity::class.java)
         activity.get().setTheme(R.style.Theme_Tachiyomi)
@@ -247,6 +414,37 @@ class ReaderTouchFlow {
         pass(SETTLES)
     }
 
+    /**
+     * Two fingers, one over the other. They go [by] times as far from each other as they began, one after the other, and then
+     * both by [pan], not quite as steadily, and one of them a little further.
+     */
+    private fun pinch(vararg by: Float, pan: Offset = Offset.Zero) {
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        var fingers = emptyList<Offset>()
+        fun place(apart: Float, at: Offset = middle) {
+            fingers = listOf(at - Offset(0f, SPREAD * apart / 2), at + Offset(0f, SPREAD * apart / 2))
+        }
+        fun move(to: (Float) -> Unit) = repeat(20) {
+            pass(FRAME)
+            to((it + 1) / 20f)
+            send(MotionEvent.ACTION_MOVE, fingers)
+        }
+        place(1f)
+        down(fingers[0])
+        send(MotionEvent.ACTION_POINTER_DOWN or second, fingers)
+        var apart = 1f
+        for (next in by) {
+            move { place(apart + (next - apart) * it) }
+            apart = next
+        }
+        if (pan != Offset.Zero) move { place(apart * (1 + 0.01f * it), middle + pan * it) }
+        send(MotionEvent.ACTION_POINTER_UP or second, fingers)
+        // The one that is left still moves
+        drag(fingers[0], pan * 0.2f)
+        lift(fingers[0] + pan * 0.2f)
+        pass(SETTLES)
+    }
+
     private fun down(at: Offset) = send(MotionEvent.ACTION_DOWN, at)
 
     private fun drag(from: Offset, by: Offset, steps: Int = 8) = repeat(steps) {
@@ -256,11 +454,20 @@ class ReaderTouchFlow {
 
     private fun lift(at: Offset) = send(MotionEvent.ACTION_UP, at)
 
-    private fun send(action: Int, at: Offset) {
+    private fun send(action: Int, at: Offset) = send(action, listOf(at))
+
+    private fun send(action: Int, at: List<Offset>) {
         val now = SystemClock.uptimeMillis()
         if (action == MotionEvent.ACTION_DOWN) downAt = now
-        val event = MotionEvent.obtain(downAt, now, action, at.x, at.y, 0)
-        event.source = InputDevice.SOURCE_TOUCHSCREEN
+        val fingers = Array(at.size) { MotionEvent.PointerProperties().apply { id = it } }
+        val places = Array(at.size) {
+            MotionEvent.PointerCoords().apply {
+                x = at[it].x
+                y = at[it].y
+            }
+        }
+        val screen = InputDevice.SOURCE_TOUCHSCREEN
+        val event = MotionEvent.obtain(downAt, now, action, at.size, fingers, places, 0, 0, 1f, 1f, 0, 0, screen, 0)
         val _ = view.dispatchTouchEvent(event)
         event.recycle()
         main.idle()
@@ -277,5 +484,11 @@ class ReaderTouchFlow {
         const val HEIGHT = 2399
         const val FRAME = 8L
         const val SETTLES = 2500L
+
+        /** How far apart fingers begin a pinch. */
+        const val SPREAD = 2000f
+
+        /** In pages. */
+        const val NEAR = 0.2f
     }
 }
