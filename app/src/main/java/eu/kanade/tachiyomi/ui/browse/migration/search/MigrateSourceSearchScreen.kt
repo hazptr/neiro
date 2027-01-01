@@ -53,6 +53,8 @@ fun MigrateSourceSearchScreen(
         }
     val state by viewModel.state.collectAsState()
 
+    neiro.network.AskingHere(viewModel.neiroAsking)
+
     val source = state.source
     if (source == null) {
         LoadingScreen()

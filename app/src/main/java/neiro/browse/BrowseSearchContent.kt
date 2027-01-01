@@ -65,6 +65,7 @@ import mihon.icons.materialsymbols.rounded.TravelExplore
 import neiro.app.OfflineErrors
 import neiro.browse.TitleSearchViewModel.SearchedIn
 import neiro.look.SectionHeader
+import neiro.network.AskingHere
 import neiro.network.searchChecks
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
@@ -89,6 +90,7 @@ internal fun BrowseSearchContent(
     onToggleStore: (ExtensionStore) -> Unit,
     contentPadding: PaddingValues,
 ) {
+    AskingHere(titleSearch.neiroAsking)
     val navigator = LocalNavigator.current
     var storeLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var everyLanguage by rememberSaveable { mutableStateOf(false) }

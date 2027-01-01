@@ -21,6 +21,7 @@ fun MigrateSearchScreen(mangaId: Long) {
     val viewModel =
         assistedMetroViewModel<MigrateSearchViewModel, MigrateSearchViewModel.Factory> { create(mangaId = mangaId) }
     val state by viewModel.state.collectAsState()
+    neiro.network.AskingHere(viewModel.neiroAsking)
 
     MigrateSearchScreen(
         state = state,

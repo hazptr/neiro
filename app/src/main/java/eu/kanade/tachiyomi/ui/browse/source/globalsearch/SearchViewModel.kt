@@ -41,6 +41,7 @@ abstract class SearchViewModel(
 
     val state: StateFlow<State>
         field = MutableStateFlow<State>(initialState)
+    val neiroAsking = neiro.network.AskingPage()
     private val neiroHidden = neiro.library.HiddenSearchResults(viewModelScope, state)
 
     // Subclasses can't touch the backing field (Kotlin forbids a visibility modifier on one),
@@ -147,7 +148,7 @@ abstract class SearchViewModel(
 
         searchJob?.cancel()
 
-        searchJob = viewModelScope.launch(Dispatchers.IO + neiro.network.AsksUser().context) {
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
             val sources = getSelectedSources()
             val defaults = neiro.filters.DefaultFilters.load()
 
@@ -166,7 +167,7 @@ abstract class SearchViewModel(
             }
 
             sources.map { source ->
-                async {
+                async(neiroAsking.asker().context) {
                     if (state.value.items[source] !is SearchItemResult.Loading) {
                         return@async
                     }

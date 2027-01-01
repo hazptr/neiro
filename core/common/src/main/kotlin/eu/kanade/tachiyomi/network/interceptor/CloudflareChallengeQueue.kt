@@ -43,7 +43,7 @@ class CloudflareChallengeQueue(
      * Returns false if the user turned it off or the app isn't in the foreground to show it.
      */
     fun add(challenge: CloudflareChallenge): Boolean {
-        if (challenge.isLeft || challenge.asker?.mayAsk != true) return false
+        if (challenge.asker?.mayAsk != true) return false
         if (challenge.asker.isInBackground &&
             turnedDown[challenge.host]?.let { it.elapsedNow() < REST } == true
         ) {
@@ -73,6 +73,13 @@ class CloudflareChallengeQueue(
         running.value.filter { it.asker === challenge.asker }.forEach { it.cancel() }
     }
 
+    /** The user left the page that shows [challenge]. What else waits for it asks for itself. */
+    fun leave(challenge: CloudflareChallenge) {
+        challenge.leave()
+        // The request is slower to end it, and it would show elsewhere meanwhile
+        remove(challenge)
+    }
+
     /** What was shown of [host] to [asker] wasn't passed, or didn't help. */
     fun turnDown(asker: AsksUser?, host: String) {
         asker?.turnDown()
@@ -100,11 +107,9 @@ class CloudflareChallenge(
     val webView: WebView,
     val asker: AsksUser?,
     private val show: (CloudflareChallenge) -> Unit = {},
+    val leave: () -> Unit = {},
     val cancel: () -> Unit,
 ) {
-    /** Whether the user left the page it held up, so it isn't worth asking them. Main thread only. */
-    var isLeft = false
-
     /** Has the user look at it, which gives it more time. */
     fun show() = show(this)
 

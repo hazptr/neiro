@@ -439,8 +439,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   A Cloudflare check that the app can't pass throws `CheckNeeded` and leaves the login: only a page of the site with an
   empty `TOKEN` logs out. Mihon's `trackAuthExpired` keeps that there is one; the app then asks again every 15 minutes at most.
   Chapters wait in Mihon's `DelayedTrackingStore`. Once the check is gone, passed in the dialog (below) or on the site's page or by itself,
-  `AnimePlanet.sendWaiting` has them, automatic tracking and an open library scan go on, once. `GetTracks.awaitOne` lets a cancellation through, else a worker that is replaced drops them. What the user does himself doesn't wait
-  the 15 minutes as long as he can be shown the check. A change of his that failed for it is told by `tellOfCheck` alone: hook in
+  `AnimePlanet.sendWaiting` has them, automatic tracking and an open library scan go on, once. `GetTracks.awaitOne` lets a
+  cancellation through, else a worker that is replaced drops them. What the user does himself doesn't wait the 15 minutes as long as he can be shown the check. A change of his that failed for it is told by `tellOfCheck` alone: hook in
   `BaseTracker.updateRemote`, `if (neiro.track.isToldOfCheck(this, e)) return`, before its toast. Hooks: the user's name in
   `TrackingPreferenceWidget` is `neiro.track.checkWords(tracker) ?: ...`, and Mihon's `TrackingLogoutDialog` in
   `SettingsTrackingScreen` begins with `if (neiro.track.checkDialog(...)) return`, which offers the site's page beside logging out.
@@ -456,7 +456,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - Pages that show a check themselves, by the host of their source (`pageChecks`): `SourceLoading` in place of the
     `LoadingScreen` in `BrowseSourceContent`, `ReaderCheck` after `ChapterLoading` in `ReaderActivity`, and
     `searchChecks` in `GlobalSearchContent` and `BrowseSearchContent`, whose loading rows go through its `Row`. For the
-    first, `EmptyScreen` takes a `content`, which each look's `empty` draws.
+    first, `EmptyScreen` takes a `content`, which each look's `empty` draws. `GlobalSearchContent` takes all sources `searched`,
+    as "Has results" leaves the loading ones out of its `items`. On a tab out of sight they have the message instead.
   - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
     check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.
     `AsksUser.inBackground` marks `LibraryUpdateWorker` and `MangaCoverFetcher.executeNetworkRequest`, and
@@ -468,6 +469,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
     `HttpPageLoader` load it for. It asks nothing while the chapter is only loaded ahead: `seen()` with its first page
     (`ReaderViewModel.onPageSelected`) or on the transition to it (`ReaderActivity.onTransitionSelected`), `again()` when it
     is opened or on Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s, and `HttpPageLoader.retryPage`).
+  - A page that is left asks nothing more until he is back (`AskingPage`): `neiroAsking` in `SearchViewModel`, with an
+    `asker()` for each source, and in `BrowseSourceViewModel`, in the scope of its `cachedIn`. `AskingHere` in the screens of
+    both, and in those of the migration's search, says whether he is there.
   - `CloudflareInterceptor`: `CheckLock` in place of its `ReentrantReadWriteLock` (time limits stand still for those that wait,
     canceled ones go, and a cover's check goes on for the other covers), `latch.awaitUser(call)` in place of both waits
     (ends once nothing wants it, and OkHttp's time limit stands still), nothing shown for a cancelled request, a WebView without isolated worlds isn't put in the queue,

@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import neiro.library.HiddenSeries
+import neiro.network.AsksUser
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -33,6 +34,7 @@ import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -139,6 +141,30 @@ class TitleSearchTest {
         search.searchTitles("b", "")
         search.answers(1) shouldBe mapOf(1L to 1)
         search.state.value.sourceFilter shouldBe SourceFilter.PinnedOnly
+    }
+
+    @Test
+    fun `a check turned down for one source leaves the others theirs, and all ask only while he is there`() {
+        val askers = ConcurrentHashMap<Long, AsksUser>()
+        val sources = (1L..3L).map { id ->
+            source(id, listOf(found)).also {
+                coEvery { it.getSearchManga(any(), any(), any()) } answers {
+                    askers[id] = AsksUser.here()!!
+                    MangasPage(listOf(found), false)
+                }
+            }
+        }
+        val search = search(sources, pinned = sources)
+        search.searchTitles("a", "")
+        search.answers(3).size shouldBe 3
+        fun mayAsk() = askers.filterValues { it.mayAsk }.keys
+
+        askers.getValue(1).turnDown()
+        mayAsk() shouldBe setOf(2L, 3L)
+        search.neiroAsking.isLeft = true
+        mayAsk() shouldBe emptySet()
+        search.neiroAsking.isLeft = false
+        mayAsk() shouldBe setOf(2L, 3L)
     }
 
     @Test

@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import mihon.app.di.appGraph
+import neiro.look.LocalTabSeen
 import neiro.network.CloudflareChecks.of
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -46,43 +47,46 @@ internal class InPage(val sites: Set<String>, val isInMessage: Boolean)
 internal val inPages = MutableStateFlow(emptyList<InPage>())
 
 /**
- * The page shows the checks of the sites it has [shown] itself, and those of its other [sites] get no dialog. Once it is
- * left, those of all of them end: nothing waits for them any more.
+ * The page shows the checks of the sites it has [shown] itself, and those of its other [sites] get no dialog, nor do any
+ * while its tab is out of sight. Once it is left, those of all of them end that no other page shows.
  */
 @Composable
 internal fun pageChecks(shown: Set<String>, sites: Set<String> = shown): PageChecks {
     val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
     val activity = LocalActivity.current
     val latestSites by rememberUpdatedState(sites)
-    DisposableEffect(shown, sites) {
-        val here = listOf(InPage(shown, isInMessage = false), InPage(sites - shown, isInMessage = true))
-        inPages.update { it + here }
-        onDispose { inPages.update { it - here.toSet() } }
-    }
-    DisposableEffect(queue, sites) {
-        queue.running.value.of(sites).forEach { it.isLeft = false }
-        onDispose { }
-    }
-    // Last, so it ends the checks before the page lets go of them
+    // First, as the last one goes first: by then the page has let go of its sites
     DisposableEffect(queue) {
         onDispose {
             // When the screen turns, the page goes on with its check
             if (activity?.isChangingConfigurations != true) {
-                queue.running.value.of(latestSites).filter { it.asker?.isInBackground != true }.forEach {
-                    it.isLeft = true
-                    if (it in queue.challenges.value) {
-                        it.cancel()
-                        // The request is slower to end it, and it would show elsewhere meanwhile
-                        queue.remove(it)
-                    }
-                }
+                val asked = queue.challenges.value
+                val elsewhere = asked.of(inPages.value.filterNot { it.isInMessage }.flatMap { it.sites })
+                asked.of(latestSites).filter { it !in elsewhere && it.asker?.isInBackground != true }
+                    .forEach(queue::leave)
             }
         }
+    }
+    val inSight = if (LocalTabSeen.current) shown else emptySet()
+    DisposableEffect(inSight, sites) {
+        val here = listOf(InPage(inSight, isInMessage = false), InPage(sites - inSight, isInMessage = true))
+        inPages.update { it + here }
+        onDispose { inPages.update { it - here.toSet() } }
     }
     // Only in front: the queue takes who collects them as somebody to show them to
     val asked by queue.challenges.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
     val running by queue.running.collectAsState()
     return PageChecks(asked.of(shown), running.of(shown))
+}
+
+/** What [page] loads may ask the user while this is on the screen, also on a tab out of sight. */
+@Composable
+fun AskingHere(page: AskingPage) {
+    val activity = LocalActivity.current
+    DisposableEffect(page) {
+        page.isLeft = false
+        onDispose { page.isLeft = activity?.isChangingConfigurations != true }
+    }
 }
 
 /** Cloudflare's checkbox. */

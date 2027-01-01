@@ -17,22 +17,26 @@ import kotlin.time.TimeSource
  * Something the user does and looks at, like a page he opened. Only requests made in its [context] may ask him to pass a
  * site's check: any other one fails there. Once a check wasn't passed, nothing of the same asks him again. Nor does what
  * he hasn't [seen] yet, like a chapter loaded ahead. One [isInBackground] only gets a line he may tap, and the queue
- * keeps which sites he turned down there.
+ * keeps which sites he turned down there. One of a [page] asks only while he is on it.
  */
-class AsksUser(@Volatile private var isSeen: Boolean = true, val isInBackground: Boolean = false) {
+class AsksUser(
+    @Volatile private var isSeen: Boolean = true,
+    val isInBackground: Boolean = false,
+    private val page: AskingPage? = null,
+) {
 
     @Volatile
     var isTurnedDown = false
         private set
 
-    val mayAsk: Boolean get() = isSeen && !isTurnedDown
+    val mayAsk: Boolean get() = isSeen && !isTurnedDown && page?.isLeft != true
 
     val context: CoroutineContext get() = here.asContextElement(this)
 
     fun turnDown() {
         if (isInBackground) return
         // Not before he could
-        isTurnedDown = isSeen
+        if (mayAsk) isTurnedDown = true
     }
 
     /** He has come to it. What he turned down stays so. */
@@ -63,6 +67,15 @@ class AsksUser(@Volatile private var isSeen: Boolean = true, val isInBackground:
     }
 }
 
+/** A page that loads for the user. What it still loads once he [isLeft] it asks him nothing until he is back. */
+class AskingPage {
+    @Volatile
+    var isLeft = false
+
+    /** For a part of it that he can turn down by itself. */
+    fun asker() = AsksUser(page = this)
+}
+
 /** Notes for each call what it was made for. One that is made on the way of another, as for a token, is for the same. */
 fun OkHttpClient.Builder.followAsker(): OkHttpClient.Builder = eventListenerFactory {
     AsksUser.here()?.let(::MadeFor) ?: EventListener.NONE
@@ -76,8 +89,12 @@ fun OkHttpClient.Builder.followAsker(): OkHttpClient.Builder = eventListenerFact
     }
 }
 
-/** Runs [block] as something the user does now and looks at. */
-suspend fun <T> askingUser(block: suspend () -> T): T = withContext(AsksUser().context) { block() }
+/** Runs [block] as something the user does now and looks at, on the page that has it if it belongs to one. */
+suspend fun <T> askingUser(block: suspend () -> T): T {
+    val asker = AsksUser.here() ?: AsksUser()
+    asker.again()
+    return withContext(asker.context) { block() }
+}
 
 /** A call takes no note yet while it is made, only once it starts. */
 private class MadeFor(private val asker: AsksUser) : EventListener() {

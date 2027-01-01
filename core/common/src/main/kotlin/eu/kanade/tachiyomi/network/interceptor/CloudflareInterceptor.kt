@@ -173,6 +173,7 @@ class CloudflareInterceptor(
         var webview: WebView? = null
         var challenge: CloudflareChallenge? = null
         var isShown = false
+        var isLeft = false
         var listenerScriptHandler: ScriptHandler? = null
         val useIsolatedWorld = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)
 
@@ -203,6 +204,10 @@ class CloudflareInterceptor(
                     // Without a world of its own the check isn't found on the page, and would only fail
                     val canShow = useIsolatedWorld && latch.count > 0 && isWanted()
                     if (canShow && challengeQueue.add(it)) isShown = true
+                },
+                leave = {
+                    isLeft = true
+                    latch.countDown()
                 },
                 cancel = {
                     hostCancels.merge(host, 1, Int::plus)
@@ -320,7 +325,7 @@ class CloudflareInterceptor(
         challenge?.takeIf { isShown }?.let {
             latch.awaitUser(call, isWanted = isWanted)
             // Neither those that wait nor the next ones ask at once again, unless he only left
-            if (!cloudflareBypassed && isWanted()) {
+            if (!cloudflareBypassed && !isLeft && isWanted()) {
                 // Behind another it wasn't seen
                 if (it.asker?.isInBackground == true || challengeQueue.challenges.value.firstOrNull() === it) {
                     challengeQueue.turnDown(it.asker, it.host)
