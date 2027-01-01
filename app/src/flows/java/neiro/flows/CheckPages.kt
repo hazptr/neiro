@@ -73,7 +73,7 @@ internal object CheckPages {
     fun say(page: WebView, event: String) =
         listeners[page]!!.onPostMessage(page, WebMessageCompat(event), Uri.EMPTY, true, mockk())
 
-    private val WAITS = setOf("awaitUser", "lock")
+    private val WAITS = setOf("awaitUser", "awaitTurn")
 }
 
 @Implements(WebView::class)

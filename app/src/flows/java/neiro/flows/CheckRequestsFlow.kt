@@ -25,6 +25,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.AsyncTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,7 +38,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 
 /** Not the whole app: requests through the real interceptor, with a fake WebView, where the time is real. */
 @RunWith(RobolectricTestRunner::class)
@@ -52,6 +56,8 @@ class CheckRequestsFlow {
     private val queue = CloudflareChallengeQueue(mockk { every { showCloudflareChallenges.get() } returns true })
     private val screen = Job()
     private val jar = AndroidCookieJar()
+
+    private val calls = CopyOnWriteArrayList<Call>()
 
     /** Whether the site is content with a request that has the cookie. */
     private var holds = true
@@ -77,7 +83,9 @@ class CheckRequestsFlow {
                 .body("".toResponseBody()).build()
         }.build()
 
-    private inner class Asked(host: String, asker: AsksUser, client: OkHttpClient) {
+    private inner class Asked(host: String, asker: CoroutineContext, client: OkHttpClient) {
+        constructor(host: String, asker: AsksUser, client: OkHttpClient) : this(host, asker.context, client)
+
         @Volatile lateinit var call: Call
 
         @Volatile var result: Result<Int>? = null
@@ -85,8 +93,9 @@ class CheckRequestsFlow {
         init {
             val _ = thread {
                 result = runCatching {
-                    runBlocking(asker.context) {
+                    runBlocking(asker) {
                         call = client.newCall(Request.Builder().url("https://$host/api").build())
+                        calls += call
                         call.await().use { it.code }
                     }
                 }
@@ -113,7 +122,11 @@ class CheckRequestsFlow {
     }
 
     @After
-    fun leave() = screen.cancel()
+    fun leave() {
+        calls.forEach { it.cancel() }
+        until("nobody waits") { CheckPages.waiting == 0 }
+        screen.cancel()
+    }
 
     @Test
     fun `a screen left before the check wants a tap shows none`() {
@@ -200,5 +213,46 @@ class CheckRequestsFlow {
         until("over") { asked.result != null && CheckPages.open.isEmpty() }
         assertEquals(Result.success(200), asked.result)
         assertEquals(0, queue.running.value.size)
+    }
+
+    @Test
+    fun `covers that scroll out of sight leave the check to those that scroll in`() {
+        val client = client()
+        val first = List(client.dispatcher.maxRequestsPerHost) { Asked("a.example", AsksUser.background, client) }
+        until("message") { queue.challenges.value.isNotEmpty() && CheckPages.waiting == first.size }
+        val check = queue.challenges.value.single()
+        // OkHttp has no room for them yet
+        val next = List(7) { Asked("a.example", AsksUser.background, client) }
+        until("in the queue") { client.dispatcher.queuedCallsCount() == next.size }
+
+        first.forEach { it.call.cancel() }
+        until("the next ones wait") { client.dispatcher.queuedCallsCount() < next.size && CheckPages.waiting > 1 }
+        assertEquals("The same message", listOf(check), queue.challenges.value)
+        CheckPages.pass()
+        until("all over") { next.all { it.result != null } }
+        assertEquals(List(next.size) { Result.success(200) }, next.map { it.result })
+        assertEquals(1, CheckPages.opened.size)
+    }
+
+    @Test
+    fun `covers come in however long he takes to pass the check`() {
+        val client = client()
+        val first = Asked("a.example", AsksUser.background, client)
+        until("message") { queue.challenges.value.isNotEmpty() }
+        val hasty = client.newBuilder().callTimeout(Duration.ofSeconds(1)).build()
+        val covers = List(4) { Asked("a.example", AsksUser.background, hasty) } + first
+        until("all wait") { CheckPages.waiting == covers.size }
+        val limit = object : AsyncTimeout() {
+            @Volatile var isOver = false
+            override fun timedOut() {
+                isOver = true
+            }
+        }
+        val _ = limit.timeout(1, TimeUnit.SECONDS)
+        limit.enter()
+        until("their time would be up") { limit.isOver }
+        CheckPages.pass()
+        until("all over") { covers.all { it.result != null } }
+        assertEquals(List(covers.size) { Result.success(200) }, covers.map { it.result })
     }
 }

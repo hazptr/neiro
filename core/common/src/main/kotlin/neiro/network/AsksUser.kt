@@ -87,20 +87,29 @@ private class MadeFor(private val asker: AsksUser) : EventListener() {
 }
 
 /**
- * Waits until this is down, for [within] at most and only as long as [call] is still wanted. Its own time limit stands
+ * Waits until this is down, for [within] at most and only as long as it [isWanted]. The time limit of [call] stands
  * still meanwhile: a check passed in the last second counts too.
  */
-fun CountDownLatch.awaitUser(call: Call, within: Duration = 3.minutes) {
-    val limit = call.timeout() as? AsyncTimeout
+fun CountDownLatch.awaitUser(
+    call: Call,
+    within: Duration = 3.minutes,
+    isWanted: () -> Boolean = { !call.isCanceled() },
+) = call.withoutLimit {
+    val end = TimeSource.Monotonic.markNow() + within
+    while (isWanted() && end.hasNotPassedNow()) {
+        if (await(LOOKS_EVERY_MS, TimeUnit.MILLISECONDS)) break
+    }
+}
+
+/** Runs [block] with the time limit of this call standing still. */
+internal inline fun Call.withoutLimit(block: () -> Unit) {
+    val limit = timeout() as? AsyncTimeout
     val _ = limit?.exit()
     try {
-        val end = TimeSource.Monotonic.markNow() + within
-        while (!call.isCanceled() && end.hasNotPassedNow()) {
-            if (await(LOOKS_EVERY_MS, TimeUnit.MILLISECONDS)) return
-        }
+        block()
     } finally {
         limit?.enter()
     }
 }
 
-private const val LOOKS_EVERY_MS = 250L
+internal const val LOOKS_EVERY_MS = 250L

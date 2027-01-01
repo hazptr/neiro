@@ -172,7 +172,7 @@ class MangaCoverFetcher(
     private suspend fun executeNetworkRequest(): Response {
         val source = getSource()
         val client = source?.client ?: callFactoryLazy.value
-        val response = neiro.network.AsksUser.inBackground { client.newCall(newRequest(source)).await() }
+        val response = neiro.network.AsksUser.inBackground { client.newCall(newRequest(source)) }.await()
         if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
             response.close()
             throw IOException(response.message)

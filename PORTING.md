@@ -460,15 +460,17 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
     check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.
     `AsksUser.inBackground` marks `LibraryUpdateWorker` and `MangaCoverFetcher.executeNetworkRequest`, and
-    `AsksUser.background` the whole job of `Downloader.launchDownloadJob`: they ask by the line only, and a site turned down there rests for 15 minutes. `followAsker()` in
+    `AsksUser.background` the whole job of `Downloader.launchDownloadJob`: they ask by the line only, and a site turned down there rests for 15 minutes. For a cover only
+    making the call is marked, as what `inBackground` returns is lost when it is canceled. `followAsker()` in
     `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
     `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),
     `neiro.track.SeriesTracking`, and the reader: each `ReaderChapter` has its own `asker`, which `ChapterLoader` and
     `HttpPageLoader` load it for. It asks nothing while the chapter is only loaded ahead: `seen()` with its first page
     (`ReaderViewModel.onPageSelected`) or on the transition to it (`ReaderActivity.onTransitionSelected`), `again()` when it
     is opened or on Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s, and `HttpPageLoader.retryPage`).
-  - `CloudflareInterceptor`: `latch.awaitUser(call)` in place of both waits (ends with the request, and OkHttp's time
-    limit stands still), nothing shown for a cancelled request, a WebView without isolated worlds isn't put in the queue,
+  - `CloudflareInterceptor`: `CheckLock` in place of its `ReentrantReadWriteLock` (time limits stand still for those that wait,
+    canceled ones go, and a cover's check goes on for the other covers), `latch.awaitUser(call)` in place of both waits
+    (ends once nothing wants it, and OkHttp's time limit stands still), nothing shown for a cancelled request, a WebView without isolated worlds isn't put in the queue,
     and `turnDown` when what was shown wasn't passed or the site still refuses the request after it. Three that his version
     needs too: a passed check counts though the address answers the WebView with an error (`onReceivedHttpError`), a
     place for the box that can't be is left out, and one that failed while it waited doesn't count as turned down.

@@ -23,6 +23,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import logcat.LogPriority
 import neiro.network.AsksUser
+import neiro.network.CheckLock
 import neiro.network.awaitUser
 import okhttp3.Call
 import okhttp3.HttpUrl
@@ -35,9 +36,6 @@ import tachiyomi.i18n.MR
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.read
-import kotlin.concurrent.write
 import kotlin.time.Duration.Companion.seconds
 
 class CloudflareInterceptor(
@@ -52,7 +50,7 @@ class CloudflareInterceptor(
 
     // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
     // one WebView instead of each opening their own
-    private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
+    private val hostLocks = ConcurrentHashMap<String, CheckLock>()
 
     // How often the user cancelled a host's challenge
     private val hostCancels = ConcurrentHashMap<String, Int>()
@@ -92,18 +90,16 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
+        val lock = hostLocks.computeIfAbsent(request.url.host) { CheckLock() }
         val cancels = hostCancels[request.url.host]
 
-        val (response, clearance) = lock.read {
+        val (response, clearance) = lock.shared(chain.call()) {
             val response = chain.proceed(request)
             if (!shouldIntercept(response)) return response
             response to clearance(request.url)
         }
 
-        // write releases the read hold of a request made from within another to the same host, like an extension
-        // refreshing a token, which would otherwise wait on itself
-        lock.write {
+        lock.alone(chain.call(), onCanceled = response::close) {
             // Another request may have solved the challenge while this one waited
             if (isCleared(request.url, clearance)) {
                 response.close()
@@ -114,7 +110,7 @@ class CloudflareInterceptor(
                     throw bypassFailure(CloudflareBypassException())
                 }
                 if (!prepareWebView()) return response
-                solve(chain.call(), request, response, clearance)
+                solve(chain.call(), request, response, clearance, lock.Wanted(chain.call()))
             }
         }
 
@@ -125,7 +121,7 @@ class CloudflareInterceptor(
     }
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
-        solve(chain.call(), request, response, clearance(request.url))
+        solve(chain.call(), request, response, clearance(request.url)) { !chain.call().isCanceled() }
         return chain.proceed(request)
     }
 
@@ -138,11 +134,17 @@ class CloudflareInterceptor(
         return !clearance.isNullOrBlank() && clearance != previousClearance
     }
 
-    private fun solve(call: Call, request: Request, response: Response, clearance: String?) {
+    private fun solve(
+        call: Call,
+        request: Request,
+        response: Response,
+        clearance: String?,
+        isWanted: () -> Boolean,
+    ) {
         try {
             response.close()
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
-            resolveWithWebView(call, request, clearance)
+            resolveWithWebView(call, request, clearance, isWanted)
         }
         // Because OkHttp's enqueue only handles IOExceptions, wrap the exception so that
         // we don't crash the entire app
@@ -158,7 +160,12 @@ class CloudflareInterceptor(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun resolveWithWebView(call: Call, originalRequest: Request, originalClearance: String?) {
+    private fun resolveWithWebView(
+        call: Call,
+        originalRequest: Request,
+        originalClearance: String?,
+        isWanted: () -> Boolean,
+    ) {
         // We need to lock this thread until the WebView finds the challenge solution url, because
         // OkHttp doesn't support asynchronous interceptors.
         val latch = CountDownLatch(1)
@@ -194,7 +201,7 @@ class CloudflareInterceptor(
                 asker = AsksUser.of(call),
                 show = {
                     // Without a world of its own the check isn't found on the page, and would only fail
-                    val canShow = useIsolatedWorld && latch.count > 0 && !call.isCanceled()
+                    val canShow = useIsolatedWorld && latch.count > 0 && isWanted()
                     if (canShow && challengeQueue.add(it)) isShown = true
                 },
                 cancel = {
@@ -309,11 +316,11 @@ class CloudflareInterceptor(
             webview.loadUrl(challengeUrl, headers)
         }
 
-        latch.awaitUser(call, within = 30.seconds)
+        latch.awaitUser(call, within = 30.seconds, isWanted)
         challenge?.takeIf { isShown }?.let {
-            latch.awaitUser(call)
+            latch.awaitUser(call, isWanted = isWanted)
             // Neither those that wait nor the next ones ask at once again, unless he only left
-            if (!cloudflareBypassed && !call.isCanceled()) {
+            if (!cloudflareBypassed && isWanted()) {
                 // Behind another it wasn't seen
                 if (it.asker?.isInBackground == true || challengeQueue.challenges.value.firstOrNull() === it) {
                     challengeQueue.turnDown(it.asker, it.host)
