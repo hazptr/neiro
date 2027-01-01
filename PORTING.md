@@ -1347,8 +1347,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   draws; `WebtoonViewer.extraLayoutSpace` lays pages out 1.5 screens ahead; `WebtoonPageHolder` and `PagerPageHolder`
   import `neiro.reader.PageLoadingView as ReaderProgressIndicator`, a plain view (Mihon's keeps animating on every loaded
   page), with `themeColorScheme` in `TachiyomiTheme.kt` for its colours.
-- **A stop isn't half a double tap (standard long strip):** in `WebtoonFrame.dispatchTouchEvent`, `lastTouchStoppedScroll` and
-  `forgetLastTap`, which `WebtoonRecyclerView` has too for its own detector. For Mihon too: once it has its own fix, take that.
+- **A swipe after a stop scrolls on (standard long strip):** in `WebtoonFrame`, `lastTouchStoppedScroll` and `lastDownTime` in
+  `dispatchTouchEvent`, and `FlingListener.onScroll` with `WebtoonRecyclerView.cancelDoubleTap`. For Mihon too: once it has its own
+  fix, take that.
 - **One loading sign from the tap to the page:** each look's is a `LoadingMark` (`neiro.look.Loading.kt`, `LineLoadingMark`,
   `CutLoadingMark`; Material's is `LoadingRing`), drawn by the uptime clock, so one goes on where another stopped. The
   hooks, all in `neiro.reader.ReaderLoading.kt`: `ChapterLoading` for `LoadingScreen` (before the

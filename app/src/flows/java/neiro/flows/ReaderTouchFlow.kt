@@ -70,6 +70,8 @@ class ReaderTouchFlow {
         aTouchHeldDuringATurnLeavesThePageWhole()
         whatTheSystemTakesOpensNoMenu()
         aSwipeAfterAStopScrollsTheStandardStripOn()
+        aStopThatBouncesIsOneStopInTheStandardStrip()
+        aDoubleTapZoomsTheStandardStripAlsoOutOfAFling()
         aDoubleTapZoomsTheStandardStrip()
     }
 
@@ -202,14 +204,45 @@ class ReaderTouchFlow {
             pass(120)
             tap(middle, lasts = 60)
             pass(120)
-            val before = strip.computeVerticalScrollOffset()
-            swipe(middle, by)
-            val way = (before - strip.computeVerticalScrollOffset()) / by.y
-            pass(SETTLES)
-            assertEquals("The standard strip's size after a stop and a swipe by $by", 1f, strip.scaleY)
-            assertTrue("A swipe by $by after a stop scrolled the standard strip $way of its way", way > 0.5f)
-            assertEquals("Menus after a stop and a swipe", 0, menus)
+            strip.scrollsOn(by)
         }
+    }
+
+    private fun aStopThatBouncesIsOneStopInTheStandardStrip() {
+        val strip = standardStrip()
+        swipe(middle, up)
+        pass(40)
+        tap(middle, lasts = 16)
+        pass(24)
+        tap(middle)
+        pass(100)
+        strip.scrollsOn(up)
+    }
+
+    /** By [by], and can be stopped again: the strip keeps its size, and no menu opens. */
+    private fun WebtoonRecyclerView.scrollsOn(by: Offset) {
+        val before = computeVerticalScrollOffset()
+        swipe(middle, by)
+        val way = (before - computeVerticalScrollOffset()) / by.y
+        pass(120)
+        tap(middle)
+        pass(SETTLES)
+        assertEquals("Menus after a swipe by $by and a stop", 0, menus)
+        assertEquals("The standard strip's size after a swipe by $by", 1f, scaleY)
+        assertTrue("A swipe by $by scrolled the standard strip $way of its way", way > 0.5f)
+    }
+
+    private fun aDoubleTapZoomsTheStandardStripAlsoOutOfAFling() {
+        val strip = standardStrip()
+        swipe(middle, up)
+        pass(120)
+        repeat(2) {
+            tap(middle)
+            pass(100)
+        }
+        pass(SETTLES)
+        assertEquals("The standard strip's size after a double tap out of a fling", 2f, strip.scaleY)
+        assertEquals("Menus after a double tap out of a fling", 0, menus)
     }
 
     private fun aDoubleTapZoomsTheStandardStrip() {
