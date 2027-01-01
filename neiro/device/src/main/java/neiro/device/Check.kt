@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import android.graphics.Rect
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
 import android.view.accessibility.AccessibilityNodeInfo
@@ -19,6 +20,7 @@ import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.channels.FileChannel
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -45,9 +47,9 @@ abstract class Check {
     val onFailure = object : TestWatcher() {
         override fun failed(e: Throwable, description: Description) {
             val folder = checkNotNull(context.getExternalFilesDir(null))
-            folder.resolve("screen.png").outputStream().use { screen().compress(Bitmap.CompressFormat.PNG, 100, it) }
-            device.dumpWindowHierarchy(folder.resolve("screen.xml"))
             folder.resolve("asked.txt").writeText(site.asked.joinToString("\n"))
+            device.dumpWindowHierarchy(folder.resolve("screen.xml"))
+            folder.resolve("screen.png").outputStream().use { screen().compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
 
         override fun finished(description: Description) = site.close()
@@ -123,17 +125,21 @@ abstract class Check {
     }
 
     /** A picture of the screen. The one of `UiAutomation` is black on some emulators, and a PNG takes longer. */
-    private fun screen(): Bitmap {
-        // Width, height, format and colour space, then the pixels
-        val size = 16 + 4 * device.displayWidth * device.displayHeight
-        val said = ByteBuffer.allocateDirect(size).order(ByteOrder.LITTLE_ENDIAN)
-        AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap")).use {
-            do {
-                val more = it.channel.read(said)
-            } while (more > 0)
+    private fun screen(): Bitmap =
+        AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap")).channel.use { said ->
+            val (width, height, _, colors) = said.next(16).asIntBuffer().let { head -> List(4) { head.get() } }
+            val space = ColorSpace.get(if (colors == 2) ColorSpace.Named.DISPLAY_P3 else ColorSpace.Named.SRGB)
+            createBitmap(width, height, colorSpace = space)
+                .apply { copyPixelsFromBuffer(said.next(4 * width * height)) }
         }
-        said.flip()
-        return createBitmap(said.getInt(), said.getInt()).apply { copyPixelsFromBuffer(said.position(16)) }
+
+    private fun FileChannel.next(bytes: Int): ByteBuffer {
+        val read = ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        do {
+            val more = read(read)
+        } while (more > 0)
+        read.flip()
+        return read
     }
 
     /** Waits for [look] to bring something. The check fails without it, and says that it couldn't do [what]. */
