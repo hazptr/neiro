@@ -1,6 +1,7 @@
 package neiro.device
 
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.boundsInScreen
 import org.junit.Test
 import kotlin.math.abs
 
@@ -14,8 +15,8 @@ class Readers : Check() {
         if (handed("highQuality") == "true") {
             read("At sea", "Treasure Island", "Black Dog Appears", Swipe.UP, .1f..4f)
             read("At sea", "Moby-Dick", "The Carpet-Bag", Swipe.LEFT, 1f..4f)
-            takeStandardReader()
         }
+        takeStandardReader()
         read("On land", "Life in the Woods", "Where I Lived", Swipe.UP, .5f..3f)
         read("On land", "Dracula", "A Prisoner", Swipe.RIGHT, 1f..5f)
     }
@@ -80,16 +81,27 @@ class Readers : Check() {
         see("2 read")
     }
 
+    /** An emulator may have the high quality one on by itself, or not. */
     private fun takeStandardReader() {
         start()
         tap("More")
         tap("Settings")
         tap("Advanced")
-        until("find the switch") {
+        val isOn = until("find the switch") {
             swipe(Swipe.UP, lasts = 100)
-            Unit.takeIf { shows("Use high quality renderer") }
+            isHighQualityOn()
         }
-        tap("Use high quality renderer")
+        if (isOn) tap(HIGH_QUALITY)
+        until("switch it off") { Unit.takeIf { isHighQualityOn() == false } }
+    }
+
+    // What replaces it needs Android 16
+    @Suppress("DEPRECATION")
+    private fun isHighQualityOn(): Boolean? {
+        val title = find(HIGH_QUALITY)?.firstOrNull() ?: return null
+        return front()?.shown()
+            ?.find { it.isCheckable && it.boundsInScreen().contains(it.boundsInScreen().centerX(), title.centerY()) }
+            ?.isChecked
     }
 
     private fun doubleTap() {
@@ -112,6 +124,8 @@ class Readers : Check() {
     }
 
     private companion object {
+        const val HIGH_QUALITY = "Use high quality renderer"
+
         /** In pixels a second. */
         const val PINCH_SPEED = 5000
     }
