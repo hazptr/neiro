@@ -74,6 +74,10 @@ internal fun GlobalSearchContent(
     onLongClickItem: (Manga) -> Unit,
     fromSourceId: Long? = null,
 ) {
+    val checks = neiro.network.searchChecks(
+        loading = items.filterValues { it == SearchItemResult.Loading }.keys,
+        searched = items.keys,
+    )
     LazyColumn(
         contentPadding = contentPadding,
     ) {
@@ -90,7 +94,7 @@ internal fun GlobalSearchContent(
                 ) {
                     when (result) {
                         SearchItemResult.Loading -> {
-                            GlobalSearchLoadingResultItem()
+                            checks.Row(source) { GlobalSearchLoadingResultItem() }
                         }
                         is SearchItemResult.Success -> {
                             GlobalSearchCardRow(

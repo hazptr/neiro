@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.icerock.moko.resources.StringResource
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
@@ -56,9 +57,15 @@ fun TrackMessages(snackbars: SnackbarHostState, mangaId: Long, onTracking: () ->
                 val tracker = trackers.animePlanet
                 tracker.tellsOfCheck.collect {
                     val message = "${tracker.name}: ${context.stringResource(MR.strings.neiro_tracking_check)}"
+                    // Not said any more once he passed it another way
+                    val passed = launch {
+                        val _ = tracker.needsCheckFlow.first { !it }
+                        snackbars.currentSnackbarData?.dismiss()
+                    }
                     say(message, context.stringResource(MR.strings.neiro_explorer_open)) {
                         val _ = openCheck(context, tracker)
                     }
+                    passed.cancel()
                 }
             }
             graph.autoTracking.picks(mangaId).collect { picks ->

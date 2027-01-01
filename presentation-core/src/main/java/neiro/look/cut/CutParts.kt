@@ -402,7 +402,12 @@ internal object CutParts : LookParts() {
     override val dialogWindow = R.style.NeiroWindow
 
     @Composable
-    override fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean {
+    override fun empty(
+        message: String,
+        actions: List<EmptyScreenAction>?,
+        modifier: Modifier,
+        content: (@Composable () -> Unit)?,
+    ): Boolean {
         val colors = lookColors
         BoxWithConstraints(modifier) {
             // Over a keyboard the words matter more than the picture
@@ -423,6 +428,7 @@ internal object CutParts : LookParts() {
                     style = CutType.body,
                     textAlign = TextAlign.Center,
                 )
+                content?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
                 if (!actions.isNullOrEmpty()) {
                     Row(
                         modifier = Modifier.padding(top = 20.dp),

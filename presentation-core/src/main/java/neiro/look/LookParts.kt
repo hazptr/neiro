@@ -116,11 +116,19 @@ abstract class LookParts {
     open val dialogWindow: Int? = null
 
     @Composable
-    open fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean = false
+    open fun empty(
+        message: String,
+        actions: List<EmptyScreenAction>?,
+        modifier: Modifier,
+        content: (@Composable () -> Unit)?,
+    ): Boolean = false
 
     /** The whole page is loading. */
     @Composable
     open fun loading(modifier: Modifier): Boolean = false
+
+    /** How far down the page [loading] draws its sign. */
+    open val loadingAt: Float = 0.5f
 
     /** What follows a pull to refresh; [modifier] puts it at the top centre of what's pulled, whose top is [behind]
      * the clock. */
@@ -432,14 +440,21 @@ fun lookSheetTop(): Boolean {
 }
 
 @Composable
-fun lookEmpty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean =
-    LocalLookParts.current.empty(message, actions, modifier)
+fun lookEmpty(
+    message: String,
+    actions: List<EmptyScreenAction>?,
+    modifier: Modifier,
+    content: (@Composable () -> Unit)? = null,
+): Boolean = LocalLookParts.current.empty(message, actions, modifier, content)
 
 @Composable
 fun lookLoading(modifier: Modifier): Boolean {
     KeepsLastTab()
     return LocalLookParts.current.loading(modifier)
 }
+
+@Composable
+fun lookLoadingAt(): Float = LocalLookParts.current.loadingAt
 
 @Composable
 fun lookPull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier, behind: Dp = 0.dp): Boolean =

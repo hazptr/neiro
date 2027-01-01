@@ -38,6 +38,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
+import neiro.network.AsksUser
 import neiro.series.SeriesSettings
 import neiro.series.SeriesSettingsImport
 import neiro.story.StoryTrack
@@ -701,7 +702,7 @@ class SeriesTracking internal constructor(
     }
 
     private fun act(block: suspend (Manga) -> Unit) {
-        val _ = app.appScope.launch { app.getManga.await(mangaId)?.let { block(it) } }
+        val _ = app.appScope.launch(AsksUser().context) { app.getManga.await(mangaId)?.let { block(it) } }
     }
 
     private companion object {

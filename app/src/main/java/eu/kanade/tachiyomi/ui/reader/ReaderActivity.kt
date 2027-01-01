@@ -84,6 +84,7 @@ import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.presentation.util.LEGACY_STORAGE_PERMISSION
 import eu.kanade.presentation.util.hasLegacyStoragePermission
+import eu.kanade.presentation.webview.CloudflareChallengeDialog
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -289,6 +290,7 @@ class ReaderActivity : BaseActivity() {
                 }
 
                 neiro.reader.ChapterLoading(isLoadingViewer, hasFailedToOpen())
+                neiro.network.ReaderCheck(state, isLoadingViewer, ::openChapterInWebView)
                 if (isLoadingViewer) {
                     return@Box
                 }
@@ -388,6 +390,8 @@ class ReaderActivity : BaseActivity() {
                 }
                 null -> {}
             }
+
+            CloudflareChallengeDialog()
         }
 
         if (!viewModel.hasValidArgs) {
@@ -963,9 +967,10 @@ class ReaderActivity : BaseActivity() {
         viewModel.onPageSelected(page, selectMusic)
     }
 
-    /** Called from the viewer when a chapter transition is selected instead of a page. */
-    fun onTransitionSelected() {
+    /** Called from the viewer when the transition [to] a chapter is selected instead of a page. */
+    fun onTransitionSelected(vararg to: ReaderChapter?) {
         viewModel.bgm.onChapterEnd()
+        to.forEach { it?.asker?.seen() }
     }
 
     /** Called from the viewer when the music of [page] is to play, for the long strip, which selects it apart. */
@@ -987,6 +992,12 @@ class ReaderActivity : BaseActivity() {
      */
     fun requestPreloadChapter(chapter: ReaderChapter) {
         lifecycleScope.launch(Dispatchers.IO) { viewModel.preload(chapter) }
+    }
+
+    /** Neiro: [requestPreloadChapter] as the user asks for it, who may be shown a site's check again. */
+    fun retryChapter(chapter: ReaderChapter) {
+        chapter.asker.again()
+        requestPreloadChapter(chapter)
     }
 
     /**

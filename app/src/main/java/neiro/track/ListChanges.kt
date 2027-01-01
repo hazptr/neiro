@@ -13,7 +13,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
-import neiro.network.CheckNeeded
 import neiro.network.FailedAnswers
 import neiro.network.NetworkErrors
 import tachiyomi.core.common.util.system.logcat
@@ -139,13 +138,8 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
         logcat(LogPriority.WARN, e) { "${tracker.name}: not changed" }
         when (val refusal = Refusal.of(tracker, e)) {
             null -> when {
-                e is CheckNeeded && tracker is AnimePlanet -> {
-                    tracker.tellOfCheck()
-                    null
-                }
-
+                isToldOfCheck(tracker, e) -> null
                 NetworkErrors.isUnreached(e) -> MR.strings.exception_unknown_host
-
                 else -> MR.strings.neiro_tracking_not_changed
             }
 
