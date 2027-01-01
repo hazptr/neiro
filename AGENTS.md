@@ -10,6 +10,7 @@ says where code goes. [TESTING.md](TESTING.md) says what to run.
 - `app/`: the app: screens, reader, downloads, trackers, backups. Ours in `app/src/main/java/neiro/`
 - `neiro/series/`: our rules for series, chapters and downloaded files, without Android
 - `neiro/testing/`: what our tests share
+- `neiro/device/`: the checks on a phone, and the source they read
 - `domain/`: models and use cases
 - `data/`: the database, our tables in `neiro.data.db`
 - `core/`, `core-metadata/`: network, storage, preferences, archives, navigation, ComicInfo

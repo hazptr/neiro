@@ -16,6 +16,7 @@ Times are with Gradle already running, on a machine with 16 threads that also do
 | Before a merge | the same, then `./gradlew strict neiroLint` and `git diff --exit-code -- strict/baseline.txt` | 2 to 3 min more |
 | A screen looks different | `./gradlew neiroPictures --args="home series"`, see [Pictures](#pictures) | 1 min for two screens, 20 to 40 min for all |
 | What the app does over several screens, requests or restarts | `./gradlew neiroFlows`, see [Flows](#flows) | 5 min for all, about 15 s for one |
+| Before a release, on the merged build | `scripts/check-device` and what [its table](#checks-on-a-phone) says | 2 min, and 3 more for each old version the first time |
 
 `scripts/check-boundaries` needs Python 3. The first build downloads about 1 GB and takes 6 min or more.
 
@@ -92,10 +93,60 @@ same day, as dates in them go by today.
 - They need a PC with an x86-64 processor, or a Mac. On Windows also Developer Mode, as flows link folders. So far they have only run on Linux.
 - No real series, source or site of one in either. Use old books, or make something up.
 
+## Checks on a phone
+
+A few things only show on a real phone, with the app minified as a release is. One command builds it, installs it, fills it with a small
+library and taps through it:
+
+```sh
+scripts/check-device                                  # Update, from the last stable version and from the last Next
+scripts/check-device Update --only --times 20         # again and again until it fails, while working on a check
+scripts/check-device --apk new.apk --old old.apk      # versions of the app that are there already; --old takes a tag too
+```
+
+It needs Python 3, `adb`, and one phone or emulator with Android 10 or later: unlocked, in English, on Wi-Fi. With several, say which in `ANDROID_SERIAL`.
+No root, no account and no site: the series come from a source of ours, which asks a server on the phone itself. It checks the benchmark
+build, `app.neiro.benchmark`, and takes it off the phone after. Neiro itself isn't touched.
+
+Update takes 20 to 30 s for each old version, up to a minute on a busy PC, and installing everything about as long again. The old versions are
+built from their tags once and kept in `build/device`. What is left of a check that failed is there too: a picture of the screen, its words,
+what the site was asked, and the log.
+
+| Check | |
+|---|---|
+| Update | The new version is installed over an old one. The series, categories, read marks, the place in a chapter, the edited title, a download and the trusted source are still there |
+
+Run `scripts/check-device` and what this says, once for all that goes into a release, and write down what you chose:
+
+| Changed | Checks | By hand |
+|---|---|---|
+| Anything | Update | |
+| What is stored, or moved on an update | Update, and the new data joins it once a released version has it ([PORTING.md](PORTING.md)) | |
+| The HQ reader or its viewer library | | Thumb |
+| Where files are kept, the folder picked | | Folder |
+| The network client, WebView, the Cloudflare check | | Cloudflare |
+| A screen or its controls | none: flows and pictures | TalkBack, on that screen |
+| A new Mihon version, a large library update | `all` | all four |
+
+- **Thumb:** scroll fast through a long chapter with one thumb, stop and go on, near the edge too. It never zooms and never opens the menu.
+- **Folder:** pick a folder, download a chapter, restart, read it offline.
+- **Cloudflare:** open a site that asks, tick the box, and the page loads.
+- **TalkBack:** go through the screen from top to bottom and back. Every button has a name and nothing is read twice.
+
+Once a Next is out, run Update on the published APKs too, by `--apk` and `--old`: only those have the release key and the updater. The old one
+asks GitHub for a new version, so GitHub has to answer the phone. It allows 60 requests an hour for one address; after that the check
+fails at "New version available!", with `HTTP error 403` in the log.
+
+**A new one** is a class that extends `Check`, in `neiro/device/src/main/java/neiro/device`. Copy `Update`. Only for what flows and pictures can't show.
+
+- `tap`, `see` and `seeNo` go by the words on the screen and wait by themselves. Never sleep.
+- `fill()` is the library to start from. What is in it is in the [README](neiro/device/README.md) there.
+- `site` is the server. It can be gone, and knows what it was asked. Each page has its own colour, so the screen tells which one it is.
+- Break the app once and see the check fail. Then it has to pass twenty times in a row. One that fails by chance has a cause: find it, or delete the check.
+
 ## What still needs a phone
 
 - The reader's pages, zoom and scrolling: what draws them is only built for phones.
 - How notifications look. Flows only press their buttons.
 - TalkBack itself, and anything that moves.
 - Frame times. Take a release build for that, `./gradlew assembleBenchmark`.
-- An update from an old version, with its data.

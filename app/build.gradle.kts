@@ -576,11 +576,30 @@ mapOf(
 // Neiro's own code is held to more than Mihon's: strict/detekt.yml, and strict/baseline.txt for what was there before
 val neiroStrict = configurations.create("neiroStrict") { isCanBeConsumed = false }
 dependencies.add(neiroStrict.name, projects.strict)
+// What `:neiro:device` has that the app and its tests don't
+val neiroDevice = configurations.create("neiroDevice") {
+    isCanBeConsumed = false
+    // What is made for running lacks the list of Kotlin's functions
+    attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_API))
+}
+listOf(libs.androidx.test.uiautomator, libs.androidx.test.junit, neiro.okhttp.server).forEach {
+    dependencies.add(neiroDevice.name, it)
+}
 tasks.register<JavaExec>("strict") {
     group = "verification"
     description = "Checks Neiro's own code"
     val root = layout.settingsDirectory
-    val modules = listOf("app", "core/common", "data", "domain", "presentation-core", "neiro/series", "neiro/testing")
+    val modules = listOf(
+        "app",
+        "core/common",
+        "data",
+        "domain",
+        "presentation-core",
+        "neiro/device",
+        "neiro/device/source",
+        "neiro/series",
+        "neiro/testing",
+    )
     val folders = modules.flatMap { module ->
         listOf("main/java", "main/kotlin", "test/java", "test/kotlin").map { root.dir("$module/src/$it/neiro").asFile }
     }
@@ -591,7 +610,12 @@ tasks.register<JavaExec>("strict") {
     val compile = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileDebugKotlin")
     // Without compiling the tests: only what they use
     val testCompile = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileDebugUnitTestKotlin").get()
-    val analyzed = files(testCompile.libraries, compile.map { it.libraries })
+    val deviceLibraries = neiroDevice.incoming.artifactView {
+        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-classes-jar")
+    }.files
+    val analyzed = files(testCompile.libraries, compile.map { it.libraries }, deviceLibraries)
+    // So GitHub sees that the checks on a phone still compile
+    dependsOn(":neiro:device:compileDebugKotlin", ":neiro:device:source:compileDebugKotlin")
     val options = compile.flatMap { it.compilerOptions.optIn }
     val freeOptions = compile.flatMap { it.compilerOptions.freeCompilerArgs }
     val jvmTarget = compile.flatMap { it.compilerOptions.jvmTarget }
