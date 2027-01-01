@@ -483,7 +483,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     Also there: `running` in the queue has a check from its start, for the pages to say so; it leaves the queue on
     Cloudflare's `complete`; it ends when the site's page starts (`onPageStarted`), not when it has loaded; and the script
     minds `visualViewport`.
-    A check he was shown gets no toast about an outdated WebView (`isUnseen`): what he did says that it failed.
+    A check he was shown gets no toast about an outdated WebView (`isShown`): what he did says that it failed.
+  - `SettingsAdvancedScreen`: the setting is "Cloudflare checks" (the value of Mihon's string), without his subtitle.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused
   (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into
