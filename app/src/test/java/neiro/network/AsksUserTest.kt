@@ -178,10 +178,10 @@ class AsksUserTest {
         val check = check("a", AsksUser())
         queue.start(check)
         queue.add(check) shouldBe true
-        queue.verify(check)
+        queue.verify(listOf(check.host))
         queue.answered(check)
         queue.challenges.value shouldBe emptyList()
-        queue.verifying.value shouldBe null
+        queue.verifying.value shouldBe emptySet()
         queue.running.value shouldBe listOf(check)
         queue.remove(check)
         queue.running.value shouldBe emptyList()

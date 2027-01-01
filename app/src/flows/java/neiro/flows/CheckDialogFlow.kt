@@ -38,6 +38,7 @@ class CheckDialogFlow : Flow() {
         tap("Tracking, Anime-Planet")
         tap("On hold")
         see("Cloudflare check")
+        see("www.anime-planet.com")
         see(ASKS)
         tap("Cancel")
         seeNo(ASKS)
@@ -52,12 +53,12 @@ class CheckDialogFlow : Flow() {
         see(ASKS)
         comeBack()
         see(ASKS)
-        tap("Full screen")
+        tap(ASKS)
         seeNo(ASKS)
         see("www.anime-planet.com")
         back()
         see(ASKS)
-        tap("Full screen")
+        tap(ASKS)
         seeNo(ASKS)
         comeBack()
         seeNo(ASKS)
@@ -104,7 +105,7 @@ class CheckDialogFlow : Flow() {
     })
 
     private companion object {
-        /** Its title is in the message after it too. */
-        const val ASKS = "www.anime-planet.com wants to check you're human."
+        /** What only the small dialog has. */
+        const val ASKS = "Full screen"
     }
 }

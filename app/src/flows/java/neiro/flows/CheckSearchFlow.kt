@@ -50,9 +50,9 @@ class CheckSearchFlow : Flow() {
 
         // The page waits for the row's check, which goes on there
         tap("Shelf")
-        see(ASKS)
+        see(IN_PAGE)
         clock.pass(1.minutes)
-        see(ASKS)
+        see(IN_PAGE)
         sites.checked.clear()
         CheckPages.pass()
         see("No results found")
@@ -72,7 +72,7 @@ class CheckSearchFlow : Flow() {
         val before = CheckPages.opened.size
         clock.pass(1.minutes)
         assertEquals("Needed one", before + 1, CheckPages.opened.size)
-        assertTrue("Over the series\n$this", !says(DIALOG) && !says(ASKS))
+        assertTrue("Over the series\n$this", !says(CHECK) && !says(ASKS))
         sites.slow.clear()
         back()
         tap("Retry")
@@ -80,8 +80,16 @@ class CheckSearchFlow : Flow() {
     })
 
     private companion object {
-        const val ASKS = "${Sites.SHELF} wants to check you're human."
-        const val IN_ROW = "Cloudflare wants to check you're human."
-        const val DIALOG = "Cloudflare check"
+        const val ASKS = "${Sites.SHELF} needs a check"
+        const val CHECK = "Cloudflare check"
+
+        /** TalkBack reads the row as one. */
+        const val IN_ROW = "Cloudflare check Verify"
+
+        /** What only the page has. */
+        const val IN_PAGE = "Cancel"
+
+        /** What only the dialog has. */
+        const val DIALOG = "Full screen"
     }
 }

@@ -32,9 +32,9 @@ class CloudflareChallengeQueue(
     private val _running = MutableStateFlow(emptyList<CloudflareChallenge>())
     val running: StateFlow<List<CloudflareChallenge>> = _running.asStateFlow()
 
-    /** The one the user wants to see to in the dialog. */
-    private val _verifying = MutableStateFlow<CloudflareChallenge?>(null)
-    val verifying: StateFlow<CloudflareChallenge?> = _verifying.asStateFlow()
+    /** The sites whose checks the user wants to see to in the dialog, one after the other. */
+    private val _verifying = MutableStateFlow(emptySet<String>())
+    val verifying: StateFlow<Set<String>> = _verifying.asStateFlow()
 
     /** When a site that asked for something in the background was turned down. */
     private val turnedDown = ConcurrentHashMap<String, TimeMark>()
@@ -58,9 +58,10 @@ class CloudflareChallengeQueue(
         if (preferences.showCloudflareChallenges.get()) _running.update { it + challenge }
     }
 
-    fun verify(challenge: CloudflareChallenge) {
-        if (challenge in _challenges.value) _verifying.value = challenge
-    }
+    fun verify(hosts: Collection<String>) = _verifying.update { it + hosts }
+
+    /** No check of [host]'s came that could be shown. */
+    fun forget(host: String) = _verifying.update { it - host }
 
     /** Whether a check would be shown to the user for [asker]. */
     fun canAsk(asker: AsksUser?): Boolean = asker?.mayAsk == true && !asker.isInBackground &&
@@ -70,11 +71,15 @@ class CloudflareChallengeQueue(
     fun turnDown(challenge: CloudflareChallenge) {
         turnDown(challenge.asker, challenge.host)
         if (challenge.asker == null || challenge.asker.isInBackground) return challenge.cancel()
-        running.value.filter { it.asker === challenge.asker }.forEach { it.cancel() }
+        running.value.filter { it.asker === challenge.asker }.forEach {
+            settle(it)
+            it.cancel()
+        }
     }
 
     /** The user left the page that shows [challenge]. What else waits for it asks for itself. */
     fun leave(challenge: CloudflareChallenge) {
+        settle(challenge)
         challenge.leave()
         // The request is slower to end it, and it would show elsewhere meanwhile
         remove(challenge)
@@ -83,18 +88,24 @@ class CloudflareChallengeQueue(
     /** What was shown of [host] to [asker] wasn't passed, or didn't help. */
     fun turnDown(asker: AsksUser?, host: String) {
         asker?.turnDown()
+        running.value.filter { it.asker === asker && it.host == host }.forEach(::settle)
         if (asker?.isInBackground == true) turnedDown[host] = TimeSource.Monotonic.markNow()
     }
 
     /** It no longer waits for the user, but goes on. */
     fun answered(challenge: CloudflareChallenge) {
+        settle(challenge)
         _challenges.update { it - challenge }
-        _verifying.update { if (it === challenge) null else it }
     }
 
     fun remove(challenge: CloudflareChallenge) {
         _running.update { it - challenge }
-        answered(challenge)
+        _challenges.update { it - challenge }
+    }
+
+    private fun settle(challenge: CloudflareChallenge) {
+        challenge.isSettled = true
+        forget(challenge.host)
     }
 
     private companion object {
@@ -112,6 +123,11 @@ class CloudflareChallenge(
 ) {
     /** Has the user look at it, which gives it more time. */
     fun show() = show(this)
+
+    /** Passed, turned down or left: the user is done with it. Else it only ended with what needed it. */
+    @Volatile
+    var isSettled = false
+        internal set
 
     /** Where the captcha is in [webView], null until known. */
     val widget = MutableStateFlow<Rect?>(null)

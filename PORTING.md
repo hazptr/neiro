@@ -451,12 +451,14 @@ The changes inside Mihon's files, so a conflict is quick to place:
   strings) and put back only ours, which is:
   - `neiro.network.checkDialog()`, the first line of `CloudflareChallengeDialog`: always true, so his dialog after it is
     unused. Shows nothing while the app is locked or not in front; the queue then refuses. It leaves out what a page
-    shows itself (`inPages`), and has only a line at the foot with Verify (`CheckMessage`) for the background and for
-    what a page has no place for.
+    shows itself (`inPages`), and has only one message at the foot with Verify (`CheckMessage`) for the background and for
+    what a page has no place for, whichever sites they are. It stays 5 s after a check that only ended with what needed it
+    (`HeldChecks`): `isSettled` in the queue has the others, and `verifying` the sites Verify goes through.
   - Pages that show a check themselves, by the host of their source (`pageChecks`): `SourceLoading` in place of the
     `LoadingScreen` in `BrowseSourceContent`, `ReaderCheck` after `ChapterLoading` in `ReaderActivity`, and
     `searchChecks` in `GlobalSearchContent` and `BrowseSearchContent`, whose loading rows go through its `Row`. For the
-    first, `EmptyScreen` takes a `content`, which each look's `empty` draws. `GlobalSearchContent` takes all sources `searched`,
+    first, `EmptyScreen` takes a `content`, which each look's `empty` draws; with one it has no face (`if (content == null)`) and
+    TalkBack says its words (`saidOver`). `GlobalSearchContent` takes all sources `searched`,
     as "Has results" leaves the loading ones out of its `items`. On a tab out of sight they have the message instead.
   - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
     check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.

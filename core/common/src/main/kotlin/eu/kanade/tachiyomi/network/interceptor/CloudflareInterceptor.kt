@@ -335,6 +335,7 @@ class CloudflareInterceptor(
         }
 
         executor.execute {
+            if (cloudflareBypassed) challenge?.let(challengeQueue::answered)
             challenge?.let(challengeQueue::remove)
 
             // Only destroy can be called on a WebView whose renderer is gone

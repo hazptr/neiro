@@ -37,7 +37,7 @@ class CheckAgainFlow : Flow() {
         clock.pass(1.seconds)
         see(ASKS)
 
-        tap("Full screen")
+        tap(ASKS)
         seeNo(ASKS)
         sites.checked.clear()
         CheckPages.pass()
@@ -58,6 +58,7 @@ class CheckAgainFlow : Flow() {
     })
 
     private companion object {
-        const val ASKS = "www.anime-planet.com wants to check you're human."
+        /** What only the small dialog has. */
+        const val ASKS = "Full screen"
     }
 }

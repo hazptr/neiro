@@ -54,8 +54,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Shows the first of the checks of Cloudflare's that wait for the user and that no page shows itself, while the app is in
- * front and unlocked: else the queue has nobody to show them to, and refuses them. One of the background is only a line
- * at first. Always true: it stands in for Mihon's own.
+ * front and unlocked: else the queue has nobody to show them to, and refuses them. Those of the background are only a
+ * line at first. Always true: it stands in for Mihon's own.
  */
 @Composable
 fun checkDialog(): Boolean {
@@ -73,11 +73,32 @@ fun checkDialog(): Boolean {
     val asked by queue.challenges.collectAsState()
     val verifying by queue.verifying.collectAsState()
     val pages by inPages.collectAsState()
-    val left = asked - asked.of(pages.filterNot { it.isInMessage }.flatMap { it.sites }).toSet()
-    val inMessage = left.of(pages.filter { it.isInMessage }.flatMap { it.sites }) +
-        left.filter { it.asker?.isInBackground == true }
-    val check = verifying?.takeIf { it in asked } ?: (left - inMessage.toSet()).firstOrNull()
-    CheckMessage(inMessage.firstOrNull().takeIf { check == null }, onVerify = queue::verify, onClose = queue::turnDown)
+    val inPage = pages.filterNot { it.isInMessage }.flatMap { it.sites }
+    val left = asked - asked.of(inPage).toSet()
+    val inMessage = left.of(pages.filter { it.isInMessage }.flatMap { it.sites })
+        .union(left.filter { it.asker?.isInBackground == true })
+    val check = asked.firstOrNull { it.host in verifying } ?: (left - inMessage).firstOrNull()
+    (verifying - asked.map { it.host }.toSet()).forEach { host ->
+        key(host) {
+            LaunchedEffect(queue) {
+                delay(NEXT_WITHIN)
+                queue.forget(host)
+            }
+        }
+    }
+    val held = remember { HeldChecks() }
+    val shown = held.with(inMessage)
+    CheckMessage(
+        checks = if (check == null) shown - shown.of(inPage).toSet() else emptyList(),
+        onVerify = { checks ->
+            held.clear()
+            queue.verify(checks.map { it.host })
+        },
+        onClose = { checks ->
+            held.clear()
+            checks.forEach(queue::turnDown)
+        },
+    )
     if (check?.host != full) full = null
     if (check == null) return true
     key(check) {
@@ -147,7 +168,7 @@ internal fun CheckText(host: String, page: View, widget: Rect?, isLate: Boolean,
     modifier = Modifier.verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(16.dp),
 ) {
-    Text(stringResource(MR.strings.neiro_check_message, host))
+    Text(host)
     CheckBox(page, widget, isLate, window, Modifier.align(Alignment.CenterHorizontally))
 }
 
@@ -201,6 +222,8 @@ private fun Page(page: View, modifier: Modifier = Modifier) = AndroidView(
     modifier = modifier,
 )
 
+/** How long a site is remembered whose check ended with what needed it. */
+internal val NEXT_WITHIN = 5.seconds
 private val FINDS_IT_WITHIN = 2.seconds
 private val BOX_WIDTH = 300.dp
 private val BOX_HEIGHT = 65.dp

@@ -617,9 +617,8 @@
     <string name="neiro_tracking_not_changed">Not changed on %1$s</string>
     <string name="neiro_tracking_check">Cloudflare check needed</string>
     <string name="neiro_tracking_check_blocked">Cloudflare still blocks Neiro. Try another network.</string>
-    <string name="neiro_check_message">%1$s wants to check you\'re human.</string>
+    <string name="neiro_check_message">%1$s needs a check</string>
     <string name="neiro_check_running">Checking with Cloudflare…</string>
-    <string name="neiro_check_asks">Cloudflare wants to check you\'re human.</string>
     <string name="neiro_check_verify">Verify</string>
     <string name="neiro_check_show">Show</string>
     <string name="neiro_check_full">Full screen</string>
