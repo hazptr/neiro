@@ -9,7 +9,9 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
 import okio.Buffer
+import okio.ByteString
 import java.io.Closeable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -24,6 +26,9 @@ class Site : Closeable {
     /** It hangs up on whoever asks. */
     @Volatile
     var isGone = false
+
+    /** Each made once: some phones end a process that is busy for long, and packing a picture is most of the work here. */
+    private val pages = ConcurrentHashMap<Int, ByteString>()
 
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
@@ -40,18 +45,21 @@ class Site : Closeable {
         val chapters = CHAPTERS[series] ?: return MockResponse(code = 404)
         return when {
             path.size == 1 -> lines(chapters.mapIndexed { index, name -> "/$series/${index + 1} $name" })
-            path.last() == "cover.png" -> picture(createBitmap(300, 450).apply { eraseColor(Color.DKGRAY) })
+            path.last() == "cover.png" -> picture(png(createBitmap(300, 450).apply { eraseColor(Color.DKGRAY) }))
             path.size == 2 -> lines((1..PAGES).map { "/$series/${path[1]}/$it.png" })
-            else -> picture(Ruler.page(path.last().substringBefore('.').toInt()))
+            else -> picture(pages.computeIfAbsent(path.last().substringBefore('.').toInt()) { png(Ruler.page(it)) })
         }
     }
 
     private fun lines(all: List<String>) = MockResponse(body = all.joinToString("\n"))
 
-    private fun picture(bitmap: Bitmap): MockResponse {
-        val body = Buffer()
-        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, body.outputStream()))
-        return MockResponse.Builder().setHeader("Content-Type", "image/png").body(body).build()
+    private fun picture(png: ByteString) =
+        MockResponse.Builder().setHeader("Content-Type", "image/png").body(Buffer().write(png)).build()
+
+    private fun png(bitmap: Bitmap): ByteString {
+        val packed = Buffer()
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, packed.outputStream()))
+        return packed.readByteString()
     }
 
     override fun close() = server.close()
