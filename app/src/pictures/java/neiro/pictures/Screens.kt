@@ -444,6 +444,16 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "check-long" to { Check("a-very-long-name-of-a-site-that-goes-on.example.invalid", isFound = true) },
     "check-unfound" to { Check("harbour.example", isFound = false) },
     "check-full" to { CheckInFull() },
+    "check-source" to { CheckOfSource(isFound = true) },
+    "check-source-unfound" to { CheckOfSource(isFound = false) },
+    "check-source-silent" to { CheckOfSourceRuns() },
+    "check-rows" to { CheckRows() },
+    "check-message" to { CheckSaid(setOf("harbour.example")) { History(message = null) } },
+    "check-message-sites" to { CheckSaid(setOf("a", "b", "c")) { History("Marked 128 chapters as read", "Undo") } },
+    "check-reader" to { CheckInReader(isFound = true) },
+    "check-reader-unfound" to { CheckInReader(isFound = false) },
+    "check-reader-silent" to { CheckInReaderRuns() },
+    "check-reader-message" to { CheckSaidInReader("harbour.example") },
 )
 
 /** [content] in the sheet it has in the app, which opens it in a window of its own. */
@@ -562,7 +572,7 @@ private fun Tracking(isFull: Boolean) {
 
 /** [content] as [tab], with the app's bar and Home's words. */
 @Composable
-private fun Tab(tab: TopLevelRoute, need: Need? = null, content: Screen) {
+internal fun Tab(tab: TopLevelRoute, need: Need? = null, content: Screen) {
     val bar = HomeTabs.parse("")
     HomeLayout(
         tabNavigator = rememberNavigator(tab),
@@ -878,6 +888,11 @@ internal val turned =
         "question-library",
         "unclear",
         "unclear-three",
+        "check-source",
+        "check-source-silent",
+        "check-reader",
+        "check-reader-unfound",
+        "check-reader-silent",
     )
 
 /** Those with fields beside each other. */
@@ -1128,7 +1143,7 @@ private fun ColumnScope.Languages(state: BrowseHomeState) {
 }
 
 @Composable
-private fun History(message: String?, action: String? = null) {
+internal fun History(message: String?, action: String? = null) {
     val snackbars = remember { SnackbarHostState() }
     if (message != null) {
         LaunchedEffect(Unit) { val _ = snackbars.showSnackbar(message, action, duration = SnackbarDuration.Indefinite) }
@@ -1182,14 +1197,18 @@ private fun Toasts() = Surface(Modifier.fillMaxSize()) {
     }
 }
 
+/** A page of a chapter. */
 @Composable
-private fun Reader() = Box(Modifier.fillMaxSize()) {
-    Image(
-        bitmap = remember { Drawn.picture("https://neiro.invalid/page/0").asImageBitmap() },
-        contentDescription = null,
-        modifier = Modifier.fillMaxSize(),
-        contentScale = ContentScale.Fit,
-    )
+internal fun Art() = Image(
+    bitmap = remember { Drawn.picture("https://neiro.invalid/page/0").asImageBitmap() },
+    contentDescription = null,
+    modifier = Modifier.fillMaxSize(),
+    contentScale = ContentScale.Fit,
+)
+
+@Composable
+internal fun Reader() = Box(Modifier.fillMaxSize()) {
+    Art()
     ReaderAppBars(
         visible = true,
         mangaTitle = Shelf.reading.title,

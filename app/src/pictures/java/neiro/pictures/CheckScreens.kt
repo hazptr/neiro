@@ -9,11 +9,14 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,13 +27,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.browse.components.GlobalSearchCardRow
+import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
+import eu.kanade.presentation.browse.components.GlobalSearchResultItem
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import neiro.look.LoadingSign
+import neiro.look.lookLoadingAt
+import neiro.network.CheckBox
+import neiro.network.CheckMessage
+import neiro.network.CheckRow
 import neiro.network.CheckText
 import neiro.network.CheckTitle
 import neiro.network.FullCheck
+import neiro.network.ReaderCheckPanel
+import neiro.network.SilentCheck
+import neiro.network.SourceCheck
+import neiro.network.readerGround
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.AlertDialogContent
+import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.LoadingScreen
 
 /** The dialog for a site's check, over a series; [isFound]: the box on its page. */
 @Composable
@@ -60,6 +79,68 @@ internal fun Check(host: String, isFound: Boolean) {
 
 @Composable
 internal fun CheckInFull() = FullCheck("harbour.example", drawnPage()) {}
+
+/** In the page of a source, in place of its covers. */
+@Composable
+internal fun CheckOfSource(isFound: Boolean) = SourcePage {
+    SourceCheck(onCancel = {}, onWebViewClick = {}) { DrawnBox(isFound) }
+}
+
+@Composable
+internal fun CheckOfSourceRuns() = SourcePage {
+    LoadingScreen()
+    SilentCheck(isSlow = true, onShow = {}, onCancel = {}, at = lookLoadingAt())
+}
+
+@Composable
+private fun SourcePage(content: @Composable () -> Unit) = Scaffold(topBar = { AppBar("Harbour") }) { padding ->
+    Box(Modifier.padding(padding)) { content() }
+}
+
+/** A search in several sources: one wants a check, one still looks, one has nothing. */
+@Composable
+internal fun CheckRows() = Scaffold(topBar = { AppBar("Search") }) { padding ->
+    Column(Modifier.padding(padding)) {
+        GlobalSearchResultItem("Harbour", "English", onClick = {}) { CheckRow {} }
+        GlobalSearchResultItem("Lighthouse", "English", onClick = {}) { GlobalSearchLoadingResultItem() }
+        GlobalSearchResultItem("Pier", "English", onClick = {}) {
+            GlobalSearchCardRow(emptyList(), { error("None") }, {}, {})
+        }
+    }
+}
+
+/** The message of [hosts] over a tab. */
+@Composable
+internal fun CheckSaid(hosts: Set<String>, content: @Composable () -> Unit) {
+    Tab(TopLevelRoute.History, content = content)
+    CheckMessage(hosts, isThere = true, onVerify = {}, onClose = {}, isWide = true)
+}
+
+@Composable
+internal fun CheckSaidInReader(host: String) {
+    Reader()
+    CheckMessage(setOf(host), isThere = true, onVerify = {}, onClose = {}, isWide = false)
+}
+
+@Composable
+internal fun CheckInReader(isFound: Boolean) {
+    Art()
+    ReaderCheckPanel(MaterialTheme.colorScheme.background, onCancel = {}, onWebViewClick = {}) { DrawnBox(isFound) }
+}
+
+@Composable
+internal fun CheckInReaderRuns() {
+    Art()
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingSign() }
+    val ground = readerGround(MaterialTheme.colorScheme.background)
+    SilentCheck(isSlow = true, onShow = {}, onCancel = {}, at = 0.5f, ground)
+}
+
+@Composable
+private fun DrawnBox(isFound: Boolean) {
+    val page = drawnPage()
+    CheckBox(page, page.box.takeIf { isFound }, !isFound, LocalWindowInfo.current.containerSize)
+}
 
 @Composable
 private fun drawnPage(): DrawnPage {
