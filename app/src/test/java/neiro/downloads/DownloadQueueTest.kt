@@ -30,6 +30,7 @@ import io.mockk.spyk
 import io.mockk.unmockkObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -132,8 +133,12 @@ class DownloadQueueTest {
     @Volatile
     private var free: Long? = null
 
-    private inner class App(left: List<Download> = emptyList(), restoring: suspend () -> Unit = {}) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
+    private inner class App(
+        left: List<Download> = emptyList(),
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        restoring: suspend () -> Unit = {},
+    ) {
+        val scope = CoroutineScope(SupervisorJob() + dispatcher).also { scopes += it }
         val queue = DownloadQueue(mockk(relaxed = true), DownloadPreferences(store), store).also {
             it.connection = { connection }
             it.connections = { others + connection }
@@ -252,6 +257,16 @@ class DownloadQueueTest {
         app.states shouldBe mapOf(9L to Download.State.ERROR)
         asked.size shouldBe 1
     }
+
+    @Test
+    fun `the downloader ends when its last chapter fails, also when it sees that before the chapter's job ends`() =
+        runBlocking<Unit> {
+            // Unconfined: the downloader looks at the queue, and cancels the source's job, from within `status = ERROR`
+            val app = App(dispatcher = Dispatchers.Unconfined)
+            app.add(9)
+            app.run() shouldBe Result.success()
+            app.downloader.isRunning shouldBe false
+        }
 
     @Test
     fun `a failed chapter is tried again only when asked for, where it was`() = runBlocking<Unit> {

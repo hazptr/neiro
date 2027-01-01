@@ -49,10 +49,11 @@ class AsksUser(@Volatile private var isSeen: Boolean = true, val isInBackground:
     companion object {
         internal val here = ThreadLocal<AsksUser?>()
 
-        private val background = AsksUser(isInBackground = true)
+        /** For what goes on by itself, as a whole job: [inBackground] throws when its caller is canceled as it ends. */
+        val background: CoroutineContext = AsksUser(isInBackground = true).context
 
         /** Runs [block] as what goes on by itself: a library update, a download, a cover. */
-        suspend fun <T> inBackground(block: suspend () -> T): T = withContext(background.context) { block() }
+        suspend fun <T> inBackground(block: suspend () -> T): T = withContext(background) { block() }
 
         /** What the code that runs now belongs to, null for anything in the background. */
         fun here(): AsksUser? = here.get()

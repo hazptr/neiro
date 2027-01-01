@@ -340,14 +340,12 @@ class Downloader(
         slots: Semaphore,
         pagesStarted: CompletableDeferred<Unit>,
         owner: Job,
-    ) = launch(Dispatchers.IO) {
+    ) = launch(Dispatchers.IO + neiro.network.AsksUser.background) {
         try {
             // Removed from the queue between being picked and starting
             if (download !in queueState.value) return@launch
 
-            neiroQueue.trying(download) {
-                neiro.network.AsksUser.inBackground { downloadChapter(download, slots, pagesStarted) }
-            }
+            neiroQueue.trying(download) { downloadChapter(download, slots, pagesStarted) }
 
             // Remove successful download from queue
             if (download.status == Download.State.DOWNLOADED) {

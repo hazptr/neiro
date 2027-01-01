@@ -465,8 +465,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
     first, `EmptyScreen` takes a `content`, which each look's `empty` draws.
   - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
     check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.
-    `AsksUser.inBackground` marks `Downloader.launchDownloadJob`, `LibraryUpdateWorker` and
-    `MangaCoverFetcher.executeNetworkRequest`: they ask by the line only, and a site turned down there rests for 15 minutes. `followAsker()` in
+    `AsksUser.inBackground` marks `LibraryUpdateWorker` and `MangaCoverFetcher.executeNetworkRequest`, and
+    `AsksUser.background` the whole job of `Downloader.launchDownloadJob`: they ask by the line only, and a site turned down there rests for 15 minutes. `followAsker()` in
     `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
     `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),
     `neiro.track.SeriesTracking`, and the reader: each `ReaderChapter` has its own `asker`, which `ChapterLoader` and
