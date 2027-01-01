@@ -30,15 +30,22 @@ class Readers : Check() {
         tap(chapter)
         var now = rest()
         check(now.page == 3) { "$chapter opens at page ${now.page}, not at 3" }
-
-        for (number in listOf("\\d\\d", "\\d")) {
-            until("get to page $number of $chapter or the next") {
-                swipe(onward, lasts = 60)
-                Unit.takeIf { shows("$number / ${Site.PAGES}") }
-            }
+        // A whole page is narrower than the screen of a tablet
+        val whole = now.scale
+        fun checkSize(to: Float, by: String) = check(abs(now.scale / whole / to - 1) < .05f) {
+            "$by zooms the page from ${whole}x to ${now.scale}x, not by $to"
         }
+
+        val pages = if (onward == Swipe.UP) Site.STRIP_PAGES else Site.PAGES
+        fun swipeTo(numbers: IntRange, lasts: Long) = until("get from $chapter to a page of $numbers by swipes") {
+            swipe(onward, lasts)
+            Unit.takeIf { shows("(${numbers.joinToString("|")}) / $pages") }
+        }
+        swipeTo(pages / 2 + 1..pages, lasts = 60)
+        // Slower, as a fling could go through all of the next chapter
+        swipeTo(1..pages / 2, lasts = 300)
         now = rest()
-        check(now.page < 10 && abs(now.scale - 1) < .05f) { "Fast swipes lead from $chapter to $now" }
+        checkSize(1f, "A fast way through")
         repeat(3) {
             val before = now
             swipe(onward, lasts = 300)
@@ -46,18 +53,31 @@ class Readers : Check() {
             check(now.down > before.down && now.page <= before.page + 1) { "After $before behind $chapter comes $now" }
         }
 
-        val page = checkNotNull(device.findObject(By.pkg(app).depth(0)))
-        fun zoom(to: Float, by: String, touch: () -> Unit) {
-            touch()
-            now = rest(now)
-            check(abs(now.scale / to - 1) < .05f) { "$by zooms the page to ${now.scale}x, not ${to}x" }
+        for (size in listOf(2f, 1f)) {
+            val before = now
+            doubleTap()
+            now = rest(before)
+            checkSize(size, "A double tap")
+            check(now.page == before.page && abs(now.row - before.row) < 20) {
+                "A double tap jumps from $before to $now"
+            }
         }
-        zoom(to = 2f, by = "A double tap", ::doubleTap)
-        zoom(to = 1f, by = "A double tap", ::doubleTap)
-        // One pinch alone doesn't get to the limit
-        zoom(to = sizes.endInclusive, by = "A pinch") { repeat(2) { page.pinchOpen(.9f, PINCH_SPEED) } }
-        zoom(to = sizes.start, by = "A pinch") { repeat(2) { page.pinchClose(.9f, PINCH_SPEED) } }
-        if (sizes.start < 1) zoom(to = 1f, by = "A double tap", ::doubleTap)
+        val page = checkNotNull(device.findObject(By.pkg(app).depth(0)))
+        fun pinch(to: Float, once: () -> Unit) {
+            // Until one more changes nothing: how far one gets depends on the screen
+            do {
+                val before = now
+                once()
+                now = rest()
+            } while (abs(now.scale / before.scale - 1) > .05f)
+            checkSize(to, "A pinch")
+        }
+        pinch(sizes.endInclusive) { page.pinchOpen(.9f, PINCH_SPEED) }
+        pinch(sizes.start) { page.pinchClose(.9f, PINCH_SPEED) }
+
+        // The one it was opened at, besides the one that was read before
+        device.pressBack()
+        see("2 read")
     }
 
     private fun takeStandardReader() {
@@ -80,9 +100,9 @@ class Readers : Check() {
         }
     }
 
-    /** Over a third of the screen, in so many milliseconds. */
+    /** In so many milliseconds. A page needs more than half the width: after less, a slow one goes back as it should. */
     private fun swipe(way: Swipe, lasts: Long) {
-        val length = device.displayWidth / 3 * abs(way.x) + device.displayHeight / 3 * abs(way.y)
+        val length = device.displayWidth * 2 / 3 * abs(way.x) + device.displayHeight / 3 * abs(way.y)
         fun at(share: Float, size: Int, way: Int) = size / 2 + way * length * (share - .5f)
         val touches = swipe(0, 0f, 0f, 1f, lasts).map {
             Touch(it.at, at(it.y, device.displayWidth, way.x), at(it.y, device.displayHeight, way.y), it.lifts)

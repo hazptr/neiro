@@ -45,8 +45,21 @@ class Site : Closeable {
         val chapters = CHAPTERS[series] ?: return MockResponse(code = 404)
         return when {
             path.size == 1 -> lines(chapters.mapIndexed { index, name -> "/$series/${index + 1} $name" })
+
             path.last() == "cover.png" -> picture(png(createBitmap(300, 450).apply { eraseColor(Color.DKGRAY) }))
-            path.size == 2 -> lines((1..PAGES).map { "/$series/${path[1]}/$it.png" })
+
+            path.size == 2 -> lines(
+                (
+                    1..if (series in
+                        STRIPS
+                    ) {
+                        STRIP_PAGES
+                    } else {
+                        PAGES
+                    }
+                    ).map { "/$series/${path[1]}/$it.png" },
+            )
+
             else -> picture(pages.computeIfAbsent(path.last().substringBefore('.').toInt()) { png(Ruler.page(it)) })
         }
     }
@@ -77,7 +90,12 @@ class Site : Closeable {
             "walden" to listOf("Economy", "Where I Lived", "Reading", "Sounds"),
         )
 
-        /** In each chapter: more than a few flings go through. */
-        const val PAGES = 20
+        private val STRIPS = setOf("treasure-island", "walden")
+
+        /** In each chapter. */
+        const val PAGES = 8
+
+        /** In each chapter of a strip: more than a few flings go through. */
+        const val STRIP_PAGES = 20
     }
 }
