@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import neiro.look.LOW_PAGE
 import neiro.look.LoadingColors
 import neiro.look.LoadingFill
 import neiro.look.LoadingMark
@@ -51,6 +52,7 @@ import neiro.look.lookColors
 import neiro.look.lookMotion
 import neiro.look.partOf
 import neiro.look.reveal
+import neiro.look.saidOver
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import kotlin.math.PI
@@ -83,7 +85,7 @@ internal fun LineEmpty(
 ) {
     val colors = lookColors
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val above = maxHeight * LINE_STATE_AT
+        val above = if (content != null && maxHeight < LOW_PAGE) 16.dp else maxHeight * LINE_STATE_AT
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(above))
             Canvas(Modifier.fillMaxWidth().height(32.dp)) {
@@ -97,7 +99,7 @@ internal fun LineEmpty(
             }
             Text(
                 text = message,
-                modifier = Modifier.padding(start = LineMargin, end = LineMargin, top = 20.dp),
+                modifier = Modifier.saidOver(content).padding(start = LineMargin, end = LineMargin, top = 20.dp),
                 color = colors.ink,
                 style = MaterialTheme.typography.bodyMedium,
             )

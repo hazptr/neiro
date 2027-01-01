@@ -4,10 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,10 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.network.interceptor.CloudflareChallenge
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -58,37 +63,53 @@ fun ReaderCheck(state: ReaderViewModel.State, isOpening: Boolean, onWebViewClick
 
     val context = LocalContext.current
     ReaderThemedContent(remember(context) { context.createReaderThemeContext() }) {
+        val theme by context.appGraph.readerPreferences.readerTheme.collectAsState()
+        val background = Color(context.readerBackgroundColor(ReaderPreferences.ReaderTheme.fromValue(theme)))
         if (asked != null) {
             key(asked) {
                 val queue = context.appGraph.cloudflareChallengeQueue
-                AskedCheck(asked, onCancel = { queue.turnDown(asked) }, onWebViewClick)
+                ReaderCheckPanel(background, onCancel = { queue.turnDown(asked) }, onWebViewClick) { Checkbox(asked) }
             }
         } else {
-            key(running) { SilentCheck(running, at = 0.5f) }
+            key(running) { SilentCheck(running, at = 0.5f, readerGround(background)) }
         }
     }
 }
 
+/** Under the words on a page of a chapter. */
 @Composable
-private fun AskedCheck(check: CloudflareChallenge, onCancel: () -> Unit, onWebViewClick: () -> Unit) {
-    val context = LocalContext.current
-    val theme by context.appGraph.readerPreferences.readerTheme.collectAsState()
-    val background = Color(context.readerBackgroundColor(ReaderPreferences.ReaderTheme.fromValue(theme)))
+internal fun readerGround(background: Color): Modifier =
+    Modifier.background(background, MaterialTheme.shapes.extraLarge).padding(horizontal = 12.dp, vertical = 8.dp)
+
+/** The [checkbox] on a page of a chapter, over its loading sign. */
+@Composable
+internal fun ReaderCheckPanel(
+    background: Color,
+    onCancel: () -> Unit,
+    onWebViewClick: () -> Unit,
+    checkbox: @Composable () -> Unit,
+) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
-            // As the reader itself, over the page's loading sign
-            modifier = Modifier.fillMaxWidth().background(background).padding(16.dp),
+            modifier = Modifier
+                .widthIn(max = 332.dp)
+                .background(background, MaterialTheme.shapes.extraLarge)
+                // A tap beside the box would turn the page
+                .pointerInput(Unit) {}
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = stringResource(MR.strings.neiro_check_message, check.host),
+                text = stringResource(MR.strings.cloudflare_challenge_title),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
-            Checkbox(check)
-            Row {
+            checkbox()
+            FlowRow(horizontalArrangement = Arrangement.Center) {
                 TextButton(onClick = onCancel) { Text(stringResource(MR.strings.action_cancel)) }
                 TextButton(
                     onClick = {

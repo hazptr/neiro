@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import mihon.app.di.appGraph
+import neiro.look.LOW_PAGE
 import neiro.look.LocalTabSeen
 import neiro.network.CloudflareChecks.of
 import tachiyomi.i18n.MR
@@ -98,23 +99,35 @@ internal fun Checkbox(check: CloudflareChallenge) {
 
 /**
  * Under a loading sign that is [at] a share of the page's height: most checks pass by themselves, so only a slow one
- * can be looked at.
+ * can be looked at. [ground] is for words that lie on something.
  */
 @Composable
-internal fun SilentCheck(check: CloudflareChallenge, at: Float) {
+internal fun SilentCheck(check: CloudflareChallenge, at: Float, ground: Modifier = Modifier) {
     val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
     var isSlow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(SLOW)
         isSlow = true
     }
+    SilentCheck(isSlow, onShow = check::show, onCancel = { queue.turnDown(check) }, at, ground)
+}
+
+@Composable
+internal fun SilentCheck(
+    isSlow: Boolean,
+    onShow: () -> Unit,
+    onCancel: () -> Unit,
+    at: Float,
+    ground: Modifier = Modifier,
+) {
     val isCentred = at == 0.5f
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .align(if (isCentred) Alignment.TopCenter else Alignment.TopStart)
-                .offset(y = maxHeight * at + 48.dp)
-                .padding(horizontal = 20.dp),
+                .offset(y = maxHeight * at + if (maxHeight < LOW_PAGE) 24.dp else 48.dp)
+                .padding(horizontal = 20.dp)
+                .then(ground),
             horizontalAlignment = if (isCentred) Alignment.CenterHorizontally else Alignment.Start,
         ) {
             Text(
@@ -124,8 +137,8 @@ internal fun SilentCheck(check: CloudflareChallenge, at: Float) {
             )
             if (isSlow) {
                 Row(Modifier.offset(x = if (isCentred) 0.dp else (-12).dp).padding(top = 4.dp)) {
-                    TextButton(onClick = check::show) { Text(stringResource(MR.strings.neiro_check_show)) }
-                    TextButton(onClick = { queue.turnDown(check) }) { Text(stringResource(MR.strings.action_cancel)) }
+                    TextButton(onClick = onShow) { Text(stringResource(MR.strings.neiro_check_show)) }
+                    TextButton(onClick = onCancel) { Text(stringResource(MR.strings.action_cancel)) }
                 }
             }
         }

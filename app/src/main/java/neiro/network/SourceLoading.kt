@@ -6,7 +6,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import eu.kanade.tachiyomi.network.interceptor.CloudflareChallenge
 import eu.kanade.tachiyomi.source.Source
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -25,7 +24,10 @@ fun SourceLoading(source: Source?, onWebViewClick: () -> Unit, modifier: Modifie
     val checks = pageChecks(remember(source) { setOfNotNull(CloudflareChecks.siteOf(source)) })
     val asked = checks.asked.firstOrNull()
     if (asked != null) {
-        key(asked) { AskedCheck(asked, onWebViewClick, modifier) }
+        val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
+        key(asked) {
+            SourceCheck(onCancel = { queue.turnDown(asked) }, onWebViewClick, modifier) { Checkbox(asked) }
+        }
     } else {
         Box(modifier) {
             LoadingScreen()
@@ -35,19 +37,20 @@ fun SourceLoading(source: Source?, onWebViewClick: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun AskedCheck(check: CloudflareChallenge, onWebViewClick: () -> Unit, modifier: Modifier) {
-    val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
-    EmptyScreen(
-        message = stringResource(MR.strings.neiro_check_message, check.host),
-        modifier = modifier,
-        actions = listOf(
-            EmptyScreenAction(MR.strings.action_cancel, MaterialSymbols.Rounded.Close) { queue.turnDown(check) },
-            EmptyScreenAction(MR.strings.action_open_in_web_view, MaterialSymbols.Rounded.Public) {
-                queue.turnDown(check)
-                onWebViewClick()
-            },
-        ),
-    ) {
-        Checkbox(check)
-    }
-}
+internal fun SourceCheck(
+    onCancel: () -> Unit,
+    onWebViewClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    checkbox: @Composable () -> Unit,
+) = EmptyScreen(
+    message = stringResource(MR.strings.cloudflare_challenge_title),
+    modifier = modifier,
+    actions = listOf(
+        EmptyScreenAction(MR.strings.action_cancel, MaterialSymbols.Rounded.Close, onCancel),
+        EmptyScreenAction(MR.strings.action_open_in_web_view, MaterialSymbols.Rounded.Public) {
+            onCancel()
+            onWebViewClick()
+        },
+    ),
+    content = checkbox,
+)

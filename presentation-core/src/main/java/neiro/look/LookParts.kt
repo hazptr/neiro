@@ -24,7 +24,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -446,6 +449,13 @@ fun lookEmpty(
     modifier: Modifier,
     content: (@Composable () -> Unit)? = null,
 ): Boolean = LocalLookParts.current.empty(message, actions, modifier, content)
+
+/** Under this a page is too low for a check where its loading sign was. */
+val LOW_PAGE = 400.dp
+
+/** What stands over a [content] that takes the place of a loading sign is said as it appears. */
+internal fun Modifier.saidOver(content: Any?): Modifier =
+    if (content == null) this else semantics { liveRegion = LiveRegionMode.Polite }
 
 @Composable
 fun lookLoading(modifier: Modifier): Boolean {
