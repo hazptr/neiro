@@ -5,7 +5,9 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.Lock
+import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -15,10 +17,13 @@ import kotlin.time.TimeSource
  */
 internal class CheckLock {
     private val lock = ReentrantReadWriteLock()
+
+    /** Held by the one that waits to have [lock] alone, so that no others get in before it. */
+    private val door = ReentrantLock()
     private val waiting = ConcurrentHashMap.newKeySet<Call>()
 
     inline fun <T> shared(call: Call, block: () -> T): T {
-        lock.readLock().awaitTurn(call)
+        awaitShare(call)
         try {
             return block()
         } finally {
@@ -31,7 +36,12 @@ internal class CheckLock {
         val shares = if (lock.isWriteLockedByCurrentThread) 0 else lock.readHoldCount
         repeat(shares) { lock.readLock().unlock() }
         try {
-            lock.writeLock().awaitTurn(call)
+            val _ = door.awaitTurn(call)
+            try {
+                val _ = lock.writeLock().awaitTurn(call)
+            } finally {
+                door.unlock()
+            }
         } catch (e: Exception) {
             onCanceled()
             repeat(shares) { lock.readLock().lock() }
@@ -45,14 +55,24 @@ internal class CheckLock {
         }
     }
 
-    private fun Lock.awaitTurn(call: Call) {
+    private fun awaitShare(call: Call) {
+        // Not for ever: one that is in may wait for this one, made on another thread
+        if (lock.readHoldCount == 0 && door.awaitTurn(call, AT_DOOR)) door.unlock()
+        val _ = lock.readLock().awaitTurn(call)
+    }
+
+    /** Whether it has this now, which it waits for [within] at most. */
+    private fun Lock.awaitTurn(call: Call, within: Duration = Duration.INFINITE): Boolean {
+        val end = TimeSource.Monotonic.markNow() + within
         waiting += call
         try {
             call.withoutLimit {
                 while (!tryLock(LOOKS_EVERY_MS, TimeUnit.MILLISECONDS)) {
                     if (call.isCanceled()) throw IOException("Canceled")
+                    if (end.hasPassedNow()) return false
                 }
             }
+            return true
         } finally {
             waiting -= call
         }
@@ -77,5 +97,6 @@ internal class CheckLock {
 
     private companion object {
         val NEXT_WITHIN = 2.seconds
+        val AT_DOOR = 30.seconds
     }
 }
