@@ -109,7 +109,7 @@ English, on Wi-Fi, on a cable or charging. With several, say which in `ANDROID_S
 which asks a server on the phone itself. It checks the benchmark build, `app.neiro.benchmark`, and takes it off the phone after. Neiro itself isn't touched.
 
 Leave the phone alone while it runs. It stays awake, without animations, notifications that pop up, or Android's check of apps that come from
-the PC. All of that is put back after; if the cable came out, by the next run.
+the PC, and Downloads turns Wi-Fi and mobile data off for a while. All of that is put back after; if the cable came out, by the next run.
 
 Update takes 20 to 30 s for each old version, up to a minute on a busy PC, and installing everything about as long again. The old versions are
 built from their tags once and kept in `build/device`. What is left of a check that failed is there too: a picture of the screen, its words,
@@ -118,11 +118,12 @@ share them: the picture may show notifications, and the log names the extensions
 
 | Check | |
 |---|---|
-| Update | The new version is installed over an old one. The series, categories, read marks, the place in a chapter, the edited title, a download and the trusted source are still there |
+| Update | The new version is installed over an old one. The series, categories, read marks, the place in a chapter, the edited title, a download, the paused queue and the trusted source are still there |
 | Swipes | The high quality reader's long strip, flung, stopped with a short touch and swiped on, up and down: it scrolls on, keeps its size and opens no menu |
 | Readers | The long strip and the pages, in the standard and the high quality reader: pages come in order, a pinch zooms in and out to its limits, a double tap zooms in and back, and swipes lead into the next chapter and mark the one before as read |
+| Downloads | Three chapters, while the site hangs up, the app is stopped, the connection is lost and Android ends the app in the background. A tap on "Waiting for a connection" opens the queue, it goes on by itself, no page that was there is asked for again, and all can be read with the site gone |
 
-Swipes takes 20 s, Readers 25 s for each of the four. The high quality reader needs a real phone: on an emulator Swipes isn't run, and
+Downloads takes a minute. With `adb` by Wi-Fi the connection stays, and the script says that this part wasn't run. Swipes takes 20 s, Readers 25 s for each of the four. The high quality reader needs a real phone: on an emulator Swipes isn't run, and
 Readers takes the two standard ones. If one says "couldn't be played", the phone was too busy: run it again.
 
 Run what this says, once for all that goes into a release, and write down what you chose:
@@ -133,8 +134,9 @@ Run what this says, once for all that goes into a release, and write down what y
 | What is stored, or moved on an update | Update, and the new data joins it once a released version has it ([PORTING.md](PORTING.md)) | |
 | The reader, how pages load, the image decoder | Readers | |
 | The HQ reader or its viewer library | Readers, Swipes, and on the PC: `./gradlew neiroFlows --args="ReaderTouchFlow"` | Thumb |
-| Where files are kept, the folder picked | | Folder |
-| The network client, WebView, the Cloudflare check | | Cloudflare |
+| Downloads, their queue, its notifications | Downloads | |
+| Where files are kept, the folder picked | Downloads | Folder |
+| The network client, WebView, the Cloudflare check | Downloads | Cloudflare |
 | A screen or its controls | none: flows and pictures | TalkBack, on that screen |
 | A new Mihon version, a large library update | `all` | all four |
 
@@ -152,7 +154,7 @@ fails at "New version available!", with `HTTP error 403` in the log.
 
 - `tap`, `see` and `seeNo` go by the words on the screen and wait by themselves. Never sleep.
 - `fill()` is the library to start from. What is in it is in the [README](neiro/device/README.md) there.
-- `site` is the server. It can be gone, and knows what it was asked. Its pages are rulers: `seen()` tells from the screen which one is there, how far down and at what size,
+- `site` is the server. It can be gone, stop in the middle of a page, and knows what it was asked. Its pages are rulers: `seen()` tells from the screen which one is there, how far down and at what size,
   and `rest()` once it stands still.
 - `play` is for touches that need exact times, and says if it was too late. Anything else can do with `tap`.
 - Break the app once and see the check fail. Then it has to pass twenty times in a row. One that fails by chance has a cause: find it, or delete the check.

@@ -5,14 +5,18 @@ import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
+import mockwebserver3.MockResponseBody
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
 import okio.Buffer
+import okio.BufferedSink
 import okio.ByteString
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The site of the test source (`Bookshelf`), on the phone itself: no connection is needed for it, and it goes on while the
@@ -26,6 +30,22 @@ class Site : Closeable {
     /** It hangs up on whoever asks. */
     @Volatile
     var isGone = false
+
+    /** The pages it gave whole, in order. */
+    val given = CopyOnWriteArrayList<String>()
+
+    @Volatile
+    private var share = Share(Int.MAX_VALUE)
+
+    /** How many pages are half way, and stay there. */
+    val halfWay get() = share.halfWay.get()
+
+    /** From now on it gives so many [pages] whole, and only the first half of each after them. Those that are half way end. */
+    fun give(pages: Int) {
+        val before = share
+        share = Share(pages)
+        before.isOver.countDown()
+    }
 
     /** Each made once: some phones end a process that is busy for long, and packing a picture is most of the work here. */
     private val pages = ConcurrentHashMap<Int, ByteString>()
@@ -60,7 +80,17 @@ class Site : Closeable {
                     ).map { "/$series/${path[1]}/$it.png" },
             )
 
-            else -> picture(pages.computeIfAbsent(path.last().substringBefore('.').toInt()) { png(Ruler.page(it)) })
+            else -> {
+                val page = pages.computeIfAbsent(path.last().substringBefore('.').toInt()) { png(Ruler.page(it)) }
+                val share = share
+                if (share.left.getAndDecrement() > 0) {
+                    given += path.joinToString("/")
+                    picture(page)
+                } else {
+                    MockResponse.Builder().setHeader("Content-Type", "image/png").body(Half(page, share))
+                        .onResponseEnd(SocketEffect.CloseSocket()).build()
+                }
+            }
         }
     }
 
@@ -75,13 +105,33 @@ class Site : Closeable {
         return packed.readByteString()
     }
 
-    override fun close() = server.close()
+    override fun close() {
+        give(0)
+        server.close()
+    }
+
+    private class Share(pages: Int) {
+        val left = AtomicInteger(pages)
+        val halfWay = AtomicInteger()
+        val isOver = CountDownLatch(1)
+    }
+
+    /** As a connection that is lost in the middle of a [page]. */
+    private class Half(private val page: ByteString, private val share: Share) : MockResponseBody {
+        override val contentLength = page.size.toLong()
+
+        override fun writeTo(sink: BufferedSink) {
+            sink.write(page, 0, page.size / 2).flush()
+            share.halfWay.incrementAndGet()
+            share.isOver.await()
+        }
+    }
 
     companion object {
         /** As in `Bookshelf`. */
         private const val PORT = 47110
 
-        private val HANGS_UP = MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build()
+        private val HANGS_UP = MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
 
         private val CHAPTERS = mapOf(
             "moby-dick" to listOf("Loomings", "The Carpet-Bag", "The Spouter-Inn", "The Counterpane"),

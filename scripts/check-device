@@ -29,6 +29,8 @@ APP = "app.neiro.benchmark"
 # the app, no animations, and a screen that stays on
 SETTINGS = {"verifier_verify_adb_installs": 0, "heads_up_notifications_enabled": 0, "window_animation_scale": 0,
             "transition_animation_scale": 0, "animator_duration_scale": 0, "stay_on_while_plugged_in": 15}
+# What `Downloads` turns off, by the names Android keeps them under and the ones `svc` has for them
+CONNECTIONS = {"wifi_on": "wifi", "mobile_data": "data"}
 # On the phone: what it is handed, and how its settings were, which the next run puts back if this one can't
 THERE = "/data/local/tmp/neiro-device"
 BEFORE = "/data/local/tmp/neiro-device-settings"
@@ -124,10 +126,19 @@ def check_phone(app, may_replace):
         print("Wi-Fi is off. The app waits for it with downloads, so most checks will fail")
 
 
+def is_emulator():
+    return "1" in shell("getprop ro.boot.qemu; getprop ro.kernel.qemu").split()
+
+
+def is_adb_by_wifi():
+    """Whether the phone is gone for adb with its Wi-Fi off. An emulator has an address too, and isn't."""
+    return bool(re.search(r":\d+$|_adb-tls-connect", adb("get-serialno"))) and not is_emulator()
+
+
 def why_no_high_quality():
     """Why the phone can't run the high quality reader, if so. Not by the reader that opens: on a phone that
     can, the standard one in its place is a fault."""
-    if "1" in shell("getprop ro.boot.qemu; getprop ro.kernel.qemu").split():
+    if is_emulator():
         return "needs a real phone"
     # Vulkan 1.1, which the app asks for too
     if shell("pm has-feature android.hardware.vulkan.version 4198400 || true") != "true":
@@ -147,8 +158,8 @@ def log(app):
 def run(check, folder, handed):
     """Runs [check], and keeps what is left of it in [folder] if it failed."""
     adb("logcat", "-c")
-    # The pictures of an earlier one
-    shell(f"pm clear {CHECKS}")
+    # The pictures of an earlier one, and the notifications it may have left open
+    shell(f"pm clear {CHECKS}; cmd statusbar collapse")
     shutil.rmtree(folder, ignore_errors=True)
     words = " ".join(f"-e {name} {value}" for name, value in handed.items())
     said = shell(f"am instrument -w -e class {CHECKS}.{check} {words} {CHECKS}/androidx.test.runner.AndroidJUnitRunner")
@@ -166,8 +177,17 @@ def run(check, folder, handed):
     return False
 
 
+def setting(name):
+    return shell(f"settings get global {name}")
+
+
 def change_settings():
-    before = "\n".join(f"{name} {shell(f'settings get global {name}')}" for name in SETTINGS)
+    now = {name: setting(name) for name in [*SETTINGS, *CONNECTIONS]}
+    # With two SIM cards each has its own
+    of_sim = setting(f"mobile_data{setting('multi_sim_data_call')}")
+    if of_sim != "null":
+        now["mobile_data"] = of_sim
+    before = "\n".join(f"{name} {value}" for name, value in now.items())
     # One that is there is of another run, which has changed them by now
     shell(f"[ -e {BEFORE} ] || {{ echo {shlex.quote(before)} > {BEFORE}.new && mv {BEFORE}.new {BEFORE}; }}")
     for name, value in SETTINGS.items():
@@ -178,7 +198,13 @@ def put_settings_back():
     """Those of a run that was cut off too."""
     for line in shell(f"cat {BEFORE} 2>/dev/null || true").splitlines():
         name, _, value = line.partition(" ")
-        shell(f"settings delete global {name}" if value == "null" else f"settings put global {name} {shlex.quote(value)}")
+        if name in CONNECTIONS:
+            # 3 is off for airplane mode
+            shell(f"svc {CONNECTIONS[name]} {'disable' if value in ('0', '3') else 'enable'}")
+        elif value == "null":
+            shell(f"settings delete global {name}")
+        else:
+            shell(f"settings put global {name} {shlex.quote(value)}")
     shell(f"rm -f {BEFORE}")
 
 
@@ -188,8 +214,10 @@ def uninstall(name):
 
 
 def clean_up(app):
+    # Else a check could turn something off again
+    shell(f"am force-stop {CHECKS}")
     put_settings_back()
-    # The checks first, which ends them. An install they began goes on by itself, unless the phone asks about it
+    # The checks first. An install they began goes on by itself, unless the phone asks about it
     uninstall(CHECKS)
     shell(f"timeout 30 sh -c \"while pgrep -f '[i]nstall.*{THERE}' >/dev/null; do sleep 0.1; done\" || true")
     uninstall(SOURCE)
@@ -229,6 +257,7 @@ def main():
     checks = there if "all" in asked.checks else asked.checks or ["Update"]
     left_out = []
     no_high_quality = None
+    adb_by_wifi = False
     stop_by(stop)
 
     app = package(asked.apk) if asked.apk else APP
@@ -236,6 +265,9 @@ def main():
         put_settings_back()
         check_phone(app, asked.replace)
         no_high_quality = why_no_high_quality()
+        adb_by_wifi = is_adb_by_wifi()
+        if adb_by_wifi and "Downloads" in checks:
+            left_out.append("Downloads: the lost connection not run, as adb goes by Wi-Fi")
         if no_high_quality:
             if "Readers" in checks:
                 left_out.append(f"Readers: the high quality ones not run, {no_high_quality}")
@@ -280,7 +312,8 @@ def main():
         for check in checks:
             for old in olds if check == "Update" else [None]:
                 handed = {"app": app, "new": f"{THERE}/new.apk",
-                          "highQuality": "false" if no_high_quality else "true"} | ({"old": pushed[old]} if old else {})
+                          "highQuality": "false" if no_high_quality else "true",
+                          "connection": "false" if adb_by_wifi else "true"} | ({"old": pushed[old]} if old else {})
                 for _ in range(asked.times):
                     uninstall(app)
                     if not run(check, KEPT / "-".join(filter(None, (check, old))), handed):

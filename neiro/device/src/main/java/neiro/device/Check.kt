@@ -101,11 +101,11 @@ abstract class Check {
     }
 
     /** Taps [words] once they stand still, those nearest to the height of [beside] if there are several. */
-    internal fun tap(words: String, beside: String? = null) {
+    internal fun tap(words: String, beside: String? = null, of: String = app) {
         var before: Rect? = null
         val at = until("tap \"$words\"") {
-            val height = beside?.let { find(it)?.firstOrNull()?.centerY() ?: return@until null }
-            val all = find(words)
+            val height = beside?.let { find(it, of)?.firstOrNull()?.centerY() ?: return@until null }
+            val all = find(words, of)
             val now = if (height == null) all?.firstOrNull() else all?.minByOrNull { abs(it.centerY() - height) }
             now.takeIf { it == before }.also { before = now }
         }
@@ -147,10 +147,10 @@ abstract class Check {
         device.wait(Condition<UiDevice, T?> { look() }, SOON.inWholeMilliseconds)
             ?: throw AssertionError("Couldn't $what. ${screenSays()}")
 
-    /** Where [words] are, or null while the app isn't in front. */
-    private fun find(words: String): List<Rect>? {
+    /** Where [words] are, or null while the app they are [of] isn't in front. */
+    internal fun find(words: String, of: String = app): List<Rect>? {
         val whole = Regex(words)
-        return front()?.takeIf { it.packageName == app }?.shown()
+        return front()?.takeIf { it.packageName == of }?.shown()
             ?.filter { it.words().any(whole::matches) }?.map { it.boundsInScreen() }
     }
 
@@ -160,9 +160,9 @@ abstract class Check {
     }
 
     /** The window in front, of whichever app. */
-    private fun front(): AccessibilityNodeInfo? = instrumentation.uiAutomation.rootInActiveWindow
+    internal fun front(): AccessibilityNodeInfo? = instrumentation.uiAutomation.rootInActiveWindow
 
-    private fun AccessibilityNodeInfo.shown() = descendants { it.isVisibleToUser }
+    internal fun AccessibilityNodeInfo.shown() = descendants { it.isVisibleToUser }
 
     private fun AccessibilityNodeInfo.words() = listOfNotNull(text, contentDescription).filter { it.isNotBlank() }
 
