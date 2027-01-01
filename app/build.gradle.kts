@@ -541,6 +541,7 @@ mapOf(
         testImplementation(neiro.robolectric)
         testImplementation(neiro.junit4)
         if (kind == "flows") testImplementation(neiro.bundles.server)
+        if (kind == "flows") testImplementation(libs.androidx.webkit)
     }
     val androidJarDir = layout.buildDirectory.dir("neiro/robolectric")
     if ("neiroRobolectric" !in tasks.names) {

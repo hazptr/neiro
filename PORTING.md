@@ -438,10 +438,53 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `brand_animeplanet` and the `neiro_animeplanet_*` strings.
   A Cloudflare check that the app can't pass throws `CheckNeeded` and leaves the login: only a page of the site with an
   empty `TOKEN` logs out. Mihon's `trackAuthExpired` keeps that there is one; the app then asks again every 15 minutes at most.
-  Chapters wait in Mihon's `DelayedTrackingStore`, and `AnimePlanet.signIn` has them sent, as does the first answer once the check is gone by itself. `GetTracks.awaitOne` lets a cancellation through, else a worker that is replaced drops them. Hooks: the user's name in
+  Chapters wait in Mihon's `DelayedTrackingStore`. Once the check is gone, passed in the dialog (below) or on the site's page or by itself,
+  `AnimePlanet.sendWaiting` has them, automatic tracking and an open library scan go on, once. `GetTracks.awaitOne` lets a
+  cancellation through, else a worker that is replaced drops them. What the user does himself doesn't wait the 15 minutes as long as he can be shown the check. A change of his that failed for it is told by `tellOfCheck` alone: hook in
+  `BaseTracker.updateRemote`, `if (neiro.track.isToldOfCheck(this, e)) return`, before its toast. Hooks: the user's name in
   `TrackingPreferenceWidget` is `neiro.track.checkWords(tracker) ?: ...`, and Mihon's `TrackingLogoutDialog` in
   `SettingsTrackingScreen` begins with `if (neiro.track.checkDialog(...)) return`, which offers the site's page beside logging out.
   `WebViewScreenContent` hands out a loaded page (`onHtml`): `SignInCheck` says when Cloudflare lets that in and not the app.
+- **Cloudflare check in a dialog:** Mihon's open pull request `mihonapp/mihon#4351` by AwkwardPeak7, picked in two commits
+  under his name. **Once Mihon has merged it, take Mihon's version of all he touched** (`CloudflareInterceptor`,
+  `CloudflareChallengeQueue`, `CloudflareChallengeDialog`, the switch in `SettingsAdvancedScreen`, the `cloudflare_challenge_*`
+  strings) and put back only ours, which is:
+  - `neiro.network.checkDialog()`, the first line of `CloudflareChallengeDialog`: always true, so his dialog after it is
+    unused. Shows nothing while the app is locked or not in front; the queue then refuses. It leaves out what a page
+    shows itself (`inPages`), and has only one message at the foot with Verify (`CheckMessage`) for the background and for
+    what a page has no place for, whichever sites they are. It stays 5 s after a check that only ended with what needed it
+    (`HeldChecks`): `isSettled` in the queue has the others, and `verifying` the sites Verify goes through.
+  - Pages that show a check themselves, by the host of their source (`pageChecks`): `SourceLoading` in place of the
+    `LoadingScreen` in `BrowseSourceContent`, `ReaderCheck` after `ChapterLoading` in `ReaderActivity`, and
+    `searchChecks` in `GlobalSearchContent` and `BrowseSearchContent`, whose loading rows go through its `Row`. For the
+    first, `EmptyScreen` takes a `content`, which each look's `empty` draws; with one it has no face (`if (content == null)`) and
+    TalkBack says its words (`saidOver`). `GlobalSearchContent` takes all sources `searched`,
+    as "Has results" leaves the loading ones out of its `items`. On a tab out of sight they have the message instead.
+  - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
+    check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.
+    `AsksUser.inBackground` marks `LibraryUpdateWorker` and `MangaCoverFetcher.executeNetworkRequest`, and
+    `AsksUser.background` the whole job of `Downloader.launchDownloadJob`: they ask by the line only, and a site turned down there rests for 15 minutes, for 3 if he didn't answer. For a cover only
+    making the call is marked, as what `inBackground` returns is lost when it is canceled. `followAsker()` in
+    `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
+    `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),
+    `neiro.track.SeriesTracking`, and the reader: each `ReaderChapter` has its own `asker`, which `ChapterLoader` and
+    `HttpPageLoader` load it for. It asks nothing while the chapter is only loaded ahead: `seen()` with its first page
+    (`ReaderViewModel.onPageSelected`) or on the transition to it (`ReaderActivity.onTransitionSelected`), `again()` when it
+    is opened or on Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s, and `HttpPageLoader.retryPage`).
+  - A page that is left asks nothing more until he is back (`AskingPage`): `neiroAsking` in `SearchViewModel`, with an
+    `asker()` for each source, and in `BrowseSourceViewModel`, in the scope of its `cachedIn`. `AskingHere` in the screens of
+    both, and in those of the migration's search, says whether he is there.
+  - `CloudflareInterceptor`: `CheckLock` in place of its `ReentrantReadWriteLock` (time limits stand still for those that wait,
+    canceled ones go, and a cover's check goes on for the other covers), `latch.awaitUser(call)` in place of both waits
+    (ends once nothing wants it, and OkHttp's time limit stands still), nothing shown for a cancelled request, a WebView without isolated worlds isn't put in the queue,
+    and `turnDown` when what was shown wasn't passed or the site still refuses the request after it. Three that his version
+    needs too: a passed check counts though the address answers the WebView with an error (`onReceivedHttpError`), a
+    place for the box that can't be is left out, and one that failed while it waited doesn't count as turned down.
+    Also there: `running` in the queue has a check from its start, for the pages to say so; it leaves the queue on
+    Cloudflare's `complete`; it ends when the site's page starts (`onPageStarted`), not when it has loaded; and the script
+    minds `visualViewport`.
+    A check he was shown gets no toast about an outdated WebView (`isShown`): what he did says that it failed.
+  - `SettingsAdvancedScreen`: the setting is "Cloudflare checks" (the value of Mihon's string), without his subtitle.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused
   (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into

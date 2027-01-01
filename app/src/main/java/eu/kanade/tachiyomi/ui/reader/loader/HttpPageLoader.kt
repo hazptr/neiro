@@ -41,7 +41,7 @@ internal class HttpPageLoader(
     private val isBeingRead: () -> Boolean,
 ) : PageLoader() {
 
-    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher + chapter.asker.context)
     private val planLock = Any()
     private var planJob: Job? = null
     private val downloadJobs = ConcurrentHashMap<Int, Job>()
@@ -201,6 +201,7 @@ internal class HttpPageLoader(
      * Retries a page. This method is only called from user interaction on the viewer.
      */
     override fun retryPage(page: ReaderPage) {
+        chapter.asker.again()
         if (page.status is Page.State.Error) {
             page.status = Page.State.Queue
         }

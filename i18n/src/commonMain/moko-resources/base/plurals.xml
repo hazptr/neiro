@@ -405,4 +405,13 @@
         <item quantity="one">%d banner</item>
         <item quantity="other">%d banners</item>
     </plurals>
+    <plurals name="neiro_check_sites">
+        <item quantity="one">%d site needs a check</item>
+        <item quantity="other">%d sites need a check</item>
+    </plurals>
+
+    <plurals name="cloudflare_challenge_waiting">
+        <item quantity="one">%1$d more waiting: %2$s</item>
+        <item quantity="other">%1$d more waiting: %2$s</item>
+    </plurals>
 </resources>

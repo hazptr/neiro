@@ -1,6 +1,7 @@
 package tachiyomi.presentation.core.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import dev.icerock.moko.resources.StringResource
+import neiro.look.saidOver
 import tachiyomi.presentation.core.components.ActionButton
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -52,8 +54,9 @@ fun EmptyScreen(
     message: String,
     modifier: Modifier = Modifier,
     actions: List<EmptyScreenAction>? = null,
+    content: (@Composable () -> Unit)? = null,
 ) {
-    if (neiro.look.lookEmpty(message, actions, modifier)) return
+    if (neiro.look.lookEmpty(message, actions, modifier, content)) return
     val face = remember { getRandomErrorFace() }
     Column(
         modifier = modifier
@@ -63,22 +66,27 @@ fun EmptyScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(
-                text = face,
-                modifier = Modifier.secondaryItemAlpha(),
-                style = MaterialTheme.typography.displayMedium,
-            )
+        if (content == null) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    text = face,
+                    modifier = Modifier.secondaryItemAlpha(),
+                    style = MaterialTheme.typography.displayMedium,
+                )
+            }
         }
 
         Text(
             text = message,
             modifier = Modifier
+                .saidOver(content)
                 .paddingFromBaseline(top = 24.dp)
                 .secondaryItemAlpha(),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
+
+        content?.let { Box(Modifier.padding(top = 24.dp)) { it() } }
 
         if (!actions.isNullOrEmpty()) {
             Row(

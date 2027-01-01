@@ -41,8 +41,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -275,6 +277,8 @@ internal fun ActionLine(
     share: Float? = null,
     isStill: Boolean = false,
     isSaid: Boolean = false,
+    margin: Dp = appLook.margin,
+    style: TextStyle = MaterialTheme.typography.bodyLarge,
     leading: (@Composable () -> Unit)? = null,
 ) {
     Box(
@@ -291,7 +295,7 @@ internal fun ActionLine(
     ) {
         FlowRow(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .padding(horizontal = appLook.margin, vertical = 6.dp),
+                .padding(horizontal = margin, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.Center,
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -313,7 +317,7 @@ internal fun ActionLine(
                         }
                     },
                     color = lookColors.ink,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = style,
                 )
             }
             action?.let { Answer(it, lookColors.accent) }
@@ -322,7 +326,7 @@ internal fun ActionLine(
             Box(if (isSaid) Modifier.clearAndSetSemantics {} else Modifier) {
                 LinearProgressIndicator(
                     { share },
-                    Modifier.fillMaxWidth().padding(horizontal = appLook.margin),
+                    Modifier.fillMaxWidth().padding(horizontal = margin),
                     isStill = isStill,
                 )
             }

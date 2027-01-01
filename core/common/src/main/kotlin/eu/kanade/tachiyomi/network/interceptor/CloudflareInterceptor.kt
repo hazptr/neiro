@@ -2,6 +2,9 @@ package eu.kanade.tachiyomi.network.interceptor
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -19,6 +22,10 @@ import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import logcat.LogPriority
+import neiro.network.AsksUser
+import neiro.network.CheckLock
+import neiro.network.awaitUser
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Request
@@ -29,13 +36,12 @@ import tachiyomi.i18n.MR
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.read
-import kotlin.concurrent.write
+import kotlin.time.Duration.Companion.seconds
 
 class CloudflareInterceptor(
     private val context: Context,
     private val cookieManager: AndroidCookieJar,
+    private val challengeQueue: CloudflareChallengeQueue,
     scope: CoroutineScope,
     defaultUserAgentProvider: () -> String,
 ) : WebViewInterceptor(context, scope, defaultUserAgentProvider) {
@@ -44,13 +50,34 @@ class CloudflareInterceptor(
 
     // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
     // one WebView instead of each opening their own
-    private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
+    private val hostLocks = ConcurrentHashMap<String, CheckLock>()
+
+    // How often the user cancelled a host's challenge
+    private val hostCancels = ConcurrentHashMap<String, Int>()
 
     private val listenerScript = """
         addEventListener("message", ({data}) => {
             if (data?.source === "cloudflare-challenge") {
                 mihon?.postMessage(data.event);
             }
+        })
+    """.trimIndent()
+
+    // Only for an isolated world: Cloudflare fails a challenge whose page is queried for the widget from its own world
+    private val widgetScript = """
+        addEventListener("message", ({data}) => {
+            if (data?.source !== "cloudflare-challenge" || data.event !== "interactiveBegin") return;
+            setInterval(() => {
+                const widget = document.querySelector("input[name=cf-turnstile-response]")?.parentElement;
+                if (!widget) return;
+                widget.scrollIntoView({block: "center"});
+                const {x, y, width, height} = widget.getBoundingClientRect();
+                // The WebView can show the page shifted within its layout
+                const left = x - visualViewport.offsetLeft;
+                const top = y - visualViewport.offsetTop;
+                const rect = [left, top, left + Math.min(width, 300), top + height];
+                mihon.postMessage(rect.map(edge => Math.round(edge * devicePixelRatio)).join());
+            }, 200);
         })
     """.trimIndent()
 
@@ -63,31 +90,38 @@ class CloudflareInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val lock = hostLocks.computeIfAbsent(request.url.host) { ReentrantReadWriteLock() }
+        val lock = hostLocks.computeIfAbsent(request.url.host) { CheckLock() }
+        val cancels = hostCancels[request.url.host]
 
-        val (response, clearance) = lock.read {
+        val (response, clearance) = lock.shared(chain.call()) {
             val response = chain.proceed(request)
             if (!shouldIntercept(response)) return response
             response to clearance(request.url)
         }
 
-        // write releases the read hold of a request made from within another to the same host, like an extension
-        // refreshing a token, which would otherwise wait on itself
-        lock.write {
+        lock.alone(chain.call(), onCanceled = response::close) {
             // Another request may have solved the challenge while this one waited
             if (isCleared(request.url, clearance)) {
                 response.close()
             } else {
+                // The user was asked while this one waited, don't ask again
+                if (hostCancels[request.url.host] != cancels) {
+                    response.close()
+                    throw bypassFailure(CloudflareBypassException())
+                }
                 if (!prepareWebView()) return response
-                solve(request, response, clearance)
+                solve(chain.call(), request, response, clearance, lock.Wanted(chain.call()))
             }
         }
 
-        return chain.proceed(request)
+        return chain.proceed(request).also {
+            // Passing it doesn't help, so the next ones don't ask for that
+            if (shouldIntercept(it)) challengeQueue.turnDown(AsksUser.of(chain.call()), request.url.host)
+        }
     }
 
     override fun intercept(chain: Interceptor.Chain, request: Request, response: Response): Response {
-        solve(request, response, clearance(request.url))
+        solve(chain.call(), request, response, clearance(request.url)) { !chain.call().isCanceled() }
         return chain.proceed(request)
     }
 
@@ -100,28 +134,46 @@ class CloudflareInterceptor(
         return !clearance.isNullOrBlank() && clearance != previousClearance
     }
 
-    private fun solve(request: Request, response: Response, clearance: String?) {
+    private fun solve(
+        call: Call,
+        request: Request,
+        response: Response,
+        clearance: String?,
+        isWanted: () -> Boolean,
+    ) {
         try {
             response.close()
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
-            resolveWithWebView(request, clearance)
+            resolveWithWebView(call, request, clearance, isWanted)
         }
         // Because OkHttp's enqueue only handles IOExceptions, wrap the exception so that
         // we don't crash the entire app
         catch (e: CloudflareBypassException) {
-            throw IOException(context.stringResource(MR.strings.information_cloudflare_bypass_failure), e)
+            throw bypassFailure(e)
         } catch (e: Exception) {
             throw IOException(e)
         }
     }
 
+    private fun bypassFailure(cause: CloudflareBypassException): IOException {
+        return IOException(context.stringResource(MR.strings.information_cloudflare_bypass_failure), cause)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
-    private fun resolveWithWebView(originalRequest: Request, originalClearance: String?) {
+    private fun resolveWithWebView(
+        call: Call,
+        originalRequest: Request,
+        originalClearance: String?,
+        isWanted: () -> Boolean,
+    ) {
         // We need to lock this thread until the WebView finds the challenge solution url, because
         // OkHttp doesn't support asynchronous interceptors.
         val latch = CountDownLatch(1)
 
         var webview: WebView? = null
+        var challenge: CloudflareChallenge? = null
+        var isShown = false
+        var isLeft = false
         var listenerScriptHandler: ScriptHandler? = null
         val useIsolatedWorld = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)
 
@@ -143,14 +195,46 @@ class CloudflareInterceptor(
 
         executor.execute {
             webview = createWebView(originalRequest)
+            val host = originalRequest.url.host
+            val running = CloudflareChallenge(
+                host = host,
+                webView = webview,
+                asker = AsksUser.of(call),
+                show = {
+                    // Without a world of its own the check isn't found on the page, and would only fail
+                    val canShow = useIsolatedWorld && latch.count > 0 && isWanted()
+                    if (canShow && challengeQueue.add(it)) isShown = true
+                },
+                leave = {
+                    isLeft = true
+                    latch.countDown()
+                },
+                cancel = {
+                    hostCancels.merge(host, 1, Int::plus)
+                    latch.countDown()
+                },
+            )
+            challenge = running
+            challengeQueue.start(running)
 
             fun onChallengeEvent(event: String) {
                 when (event) {
-                    // The challenge cannot be solved non-interactively, abort.
-                    "interactiveBegin" -> latch.countDown()
+                    // The challenge cannot be solved non-interactively, leave it to the user or abort.
+                    "interactiveBegin" -> {
+                        running.show()
+                        if (!isShown) latch.countDown()
+                    }
+                    // Nothing left for the user to do, but the site still has to answer
+                    "complete" -> challengeQueue.answered(running)
                     "fail" -> {
                         challengeFailed = true
                         latch.countDown()
+                    }
+                    else -> {
+                        val edges = event.split(',').mapNotNull { it.toIntOrNull() }
+                        if (edges.size == 4 && edges[0] < edges[2] && edges[1] < edges[3]) {
+                            running.widget.value = Rect(edges[0], edges[1], edges[2], edges[3])
+                        }
                     }
                 }
             }
@@ -164,7 +248,7 @@ class CloudflareInterceptor(
                 }
                 listenerScriptHandler = WebViewCompat.addJavaScriptOnEvent(
                     webview,
-                    listenerScript,
+                    listenerScript + "\n" + widgetScript,
                     WebViewCompat.INJECTION_EVENT_DOCUMENT_START,
                     origins,
                     world,
@@ -181,11 +265,18 @@ class CloudflareInterceptor(
             }
 
             webview.webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView, url: String) {
+                private fun finishIfCleared() {
                     if (!challengeFailed && isCleared(originalRequest.url, originalClearance)) {
                         cloudflareBypassed = true
                         latch.countDown()
                     }
+                }
+
+                // The site shows in place of the challenge from here, and may take long to finish
+                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = finishIfCleared()
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    finishIfCleared()
 
                     if (url == challengeUrl) {
                         if (!challengeFound) {
@@ -207,7 +298,9 @@ class CloudflareInterceptor(
                             // Found the Cloudflare challenge page.
                             challengeFound = true
                         } else {
-                            // Unlock thread, the challenge wasn't found.
+                            // Unlock thread, the challenge wasn't found, or it's passed and this is the site's own answer.
+                            cloudflareBypassed =
+                                !challengeFailed && isCleared(originalRequest.url, originalClearance)
                             latch.countDown()
                         }
                     }
@@ -228,11 +321,25 @@ class CloudflareInterceptor(
             webview.loadUrl(challengeUrl, headers)
         }
 
-        latch.awaitFor30Seconds()
+        latch.awaitUser(call, within = 30.seconds, isWanted)
+        challenge?.takeIf { isShown }?.let {
+            latch.awaitUser(call, isWanted = isWanted)
+            // Neither those that wait nor the next ones ask at once again, unless he only left
+            if (!cloudflareBypassed && !isLeft && isWanted()) {
+                // Behind another it wasn't seen
+                if (it.asker?.isInBackground == true || challengeQueue.challenges.value.firstOrNull() === it) {
+                    challengeQueue.turnDown(it.asker, it.host, isAnswered = latch.count == 0L)
+                }
+                val _ = hostCancels.merge(it.host, 1, Int::plus)
+            }
+        }
 
         executor.execute {
+            if (cloudflareBypassed) challenge?.let(challengeQueue::answered)
+            challenge?.let(challengeQueue::remove)
+
             // Only destroy can be called on a WebView whose renderer is gone
-            if (!cloudflareBypassed && !isRenderProcessGone && webview?.isOutdated() == true) {
+            if (!isShown && !cloudflareBypassed && !isRenderProcessGone && webview?.isOutdated() == true) {
                 // Prompt user to update WebView if it seems too outdated
                 context.toast(MR.strings.information_webview_outdated, Toast.LENGTH_LONG)
             }
@@ -251,6 +358,7 @@ class CloudflareInterceptor(
                     listenerScriptHandler?.remove()
                     stopLoading()
                 }
+                (parent as? ViewGroup)?.removeView(this)
                 destroy()
             }
         }

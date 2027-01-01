@@ -26,6 +26,7 @@ fun GlobalSearchScreen(
             create(initialQuery = searchQuery, initialExtensionFilter = extensionFilter)
         }
     val state by viewModel.state.collectAsState()
+    neiro.network.AskingHere(viewModel.neiroAsking)
     var showSingleLoadingScreen by remember {
         mutableStateOf(searchQuery.isNotEmpty() && !extensionFilter.isNullOrEmpty() && state.total == 1)
     }

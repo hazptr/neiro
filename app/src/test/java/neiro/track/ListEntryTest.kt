@@ -233,7 +233,7 @@ class ListEntryTest {
             404 to "{}",
         ),
         Case(
-            AnimePlanet(dependencies, json).apply { saveCredentials("me", "token") },
+            AnimePlanet(dependencies, json, mockk(relaxed = true)).apply { saveCredentials("me", "token") },
             AnimePlanet.STALLED,
             { 200 to animePlanetForm(AnimePlanet.STALLED) },
             200 to animePlanetForm(0),
@@ -615,7 +615,7 @@ class ListEntryTest {
             every { ScanWorker.start(any()) } returns Unit
             every { CookieManager.getInstance() } returns cookies
             answer = { 200 to """<script>"USER_NAME":"me","IS_USER_LOGGED_IN":true;var TOKEN = 'abc1'</script>""" }
-            AnimePlanet(dependencies, json).signIn() shouldBe "me"
+            AnimePlanet(dependencies, json, mockk(relaxed = true)).signIn() shouldBe "me"
             verify(exactly = 1) { cookies.flush() }
         } finally {
             unmockkStatic(CookieManager::class)

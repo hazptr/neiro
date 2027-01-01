@@ -24,7 +24,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -116,11 +119,19 @@ abstract class LookParts {
     open val dialogWindow: Int? = null
 
     @Composable
-    open fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean = false
+    open fun empty(
+        message: String,
+        actions: List<EmptyScreenAction>?,
+        modifier: Modifier,
+        content: (@Composable () -> Unit)?,
+    ): Boolean = false
 
     /** The whole page is loading. */
     @Composable
     open fun loading(modifier: Modifier): Boolean = false
+
+    /** How far down the page [loading] draws its sign. */
+    open val loadingAt: Float = 0.5f
 
     /** What follows a pull to refresh; [modifier] puts it at the top centre of what's pulled, whose top is [behind]
      * the clock. */
@@ -432,14 +443,28 @@ fun lookSheetTop(): Boolean {
 }
 
 @Composable
-fun lookEmpty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean =
-    LocalLookParts.current.empty(message, actions, modifier)
+fun lookEmpty(
+    message: String,
+    actions: List<EmptyScreenAction>?,
+    modifier: Modifier,
+    content: (@Composable () -> Unit)? = null,
+): Boolean = LocalLookParts.current.empty(message, actions, modifier, content)
+
+/** Under this a page is too low for a check where its loading sign was. */
+val LOW_PAGE = 400.dp
+
+/** What stands over a [content] that takes the place of a loading sign is said as it appears. */
+internal fun Modifier.saidOver(content: Any?): Modifier =
+    if (content == null) this else semantics { liveRegion = LiveRegionMode.Polite }
 
 @Composable
 fun lookLoading(modifier: Modifier): Boolean {
     KeepsLastTab()
     return LocalLookParts.current.loading(modifier)
 }
+
+@Composable
+fun lookLoadingAt(): Float = LocalLookParts.current.loadingAt
 
 @Composable
 fun lookPull(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier, behind: Dp = 0.dp): Boolean =

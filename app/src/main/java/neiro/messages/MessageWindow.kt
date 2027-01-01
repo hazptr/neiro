@@ -1,5 +1,6 @@
 package neiro.messages
 
+import android.app.Activity
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -191,7 +193,7 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
     private fun follow() {
         val insets = ViewCompat.getRootWindowInsets(decor)
         val android = insets?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        val under = feet.filter { it.activity === activity }.maxOfOrNull { it.height() } ?: 0
+        val under = footOf(activity) { true }
         bars = maxOf(bars, android, under)
         if (!isKeyboardMoving) keyboard = insets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
         foot = maxOf(bars, keyboard)
@@ -203,19 +205,25 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
         .any { (it.layoutParams as? LayoutParams)?.type == LayoutParams.TYPE_APPLICATION }
 }
 
-private class Foot(val activity: Any?, val height: () -> Int)
+private class Foot(val activity: Any?, val isOverOthers: Boolean, val height: () -> Int)
 
 /** What messages stand on, on the pages there are. */
-private val feet = mutableListOf<Foot>()
+private val feet = mutableStateListOf<Foot>()
 
-/** While this is on a page its messages are [height] px over its foot at least. */
+private inline fun footOf(activity: Any?, isCounted: (Foot) -> Boolean): Int =
+    feet.filter { it.activity === activity && isCounted(it) }.maxOfOrNull { it.height() } ?: 0
+
+/** How high over the foot of [activity]'s page a message that stays is, which has to go [messagesOverThis] itself. */
+internal fun footUnderOthers(activity: Activity?): Int = footOf(activity) { !it.isOverOthers }
+
+/** While this is on a page its messages are [height] px over its foot at least; [isOverOthers]: [footUnderOthers]. */
 @Composable
-internal fun MessagesOver(height: () -> Int) {
+internal fun MessagesOver(isOverOthers: Boolean = false, height: () -> Int) {
     val activity = LocalActivity.current
     val latest by rememberUpdatedState(height)
     // Not a tab out of sight
     TabSeenEffect(activity) {
-        val foot = Foot(activity) { latest() }
+        val foot = Foot(activity, isOverOthers) { latest() }
         feet += foot
         onDispose { feet -= foot }
     }
@@ -223,9 +231,9 @@ internal fun MessagesOver(height: () -> Int) {
 
 /** Goes on what lies over a page's foot while it [isThere]: messages are over it, also on its way in. */
 @Composable
-internal fun messagesOverThis(isThere: Boolean = true): Modifier {
+internal fun messagesOverThis(isThere: Boolean = true, isOverOthers: Boolean = false): Modifier {
     val height = remember { mutableIntStateOf(0) }
-    MessagesOver { if (isThere) height.intValue else 0 }
+    MessagesOver(isOverOthers) { if (isThere) height.intValue else 0 }
     return Modifier.onGloballyPositioned {
         height.intValue = it.findRootCoordinates().size.height - it.positionInRoot().y.toInt()
     }

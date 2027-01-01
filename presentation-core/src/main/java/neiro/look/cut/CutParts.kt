@@ -115,6 +115,7 @@ import neiro.look.asOneLine
 import neiro.look.fromStart
 import neiro.look.lookColors
 import neiro.look.mirrored
+import neiro.look.saidOver
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.R
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
@@ -402,11 +403,16 @@ internal object CutParts : LookParts() {
     override val dialogWindow = R.style.NeiroWindow
 
     @Composable
-    override fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean {
+    override fun empty(
+        message: String,
+        actions: List<EmptyScreenAction>?,
+        modifier: Modifier,
+        content: (@Composable () -> Unit)?,
+    ): Boolean {
         val colors = lookColors
         BoxWithConstraints(modifier) {
             // Over a keyboard the words matter more than the picture
-            val hasRoom = maxHeight > 320.dp
+            val hasRoom = if (content == null) maxHeight > 320.dp else maxHeight >= 420.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -418,11 +424,14 @@ internal object CutParts : LookParts() {
                 if (hasRoom) Spacer(Modifier.size(112.dp, 160.dp).emptyPage(colors.rule))
                 Text(
                     text = message,
-                    modifier = Modifier.padding(top = if (hasRoom) 20.dp else 0.dp).widthIn(max = 420.dp),
+                    modifier = Modifier.saidOver(
+                        content,
+                    ).padding(top = if (hasRoom) 20.dp else 0.dp).widthIn(max = 420.dp),
                     color = colors.ink,
                     style = CutType.body,
                     textAlign = TextAlign.Center,
                 )
+                content?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
                 if (!actions.isNullOrEmpty()) {
                     Row(
                         modifier = Modifier.padding(top = 20.dp),

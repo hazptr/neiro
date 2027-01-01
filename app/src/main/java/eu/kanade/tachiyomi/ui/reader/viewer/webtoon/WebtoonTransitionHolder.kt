@@ -44,7 +44,7 @@ class WebtoonTransitionHolder(
                 viewer.activity.viewModel.manga,
                 viewer.activity.viewModel.source,
             ),
-            onRetry = viewer.activity::requestPreloadChapter,
+            onRetry = viewer.activity::retryChapter,
             statusPadding = PaddingValues(vertical = 16.dp),
         )
     }

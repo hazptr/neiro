@@ -1,11 +1,19 @@
 package neiro.network
 
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import neiro.covers.coverAt
 import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
 import java.net.InetAddress
 
@@ -18,6 +26,21 @@ class StrangerTest {
             .asStranger()
         stranger.cookieJar shouldBe CookieJar.NO_COOKIES
         stranger.interceptors.size shouldBe 1
+    }
+
+    @Test
+    fun `a check is not shown to him either, whatever he does`() = runBlocking<Unit> {
+        val askers = ArrayList<AsksUser?>()
+        // The mock throws once it is asked
+        val stranger = OkHttpClient.Builder().followAsker().addInterceptor(mockk<CloudflareInterceptor>())
+            .addInterceptor {
+                askers += AsksUser.of(it.call())
+                Response.Builder().request(it.request()).protocol(Protocol.HTTP_1_1).message("").code(403)
+                    .header("cf-mitigated", "challenge").body("Just a moment...".toResponseBody()).build()
+            }.build().asStranger()
+        val link = "https://neiro.invalid/cover.jpg".toHttpUrl()
+        shouldThrow<HttpException> { askingUser { stranger.coverAt(link) } }.code shouldBe 403
+        (askers.single() != null) shouldBe true
     }
 
     @Test

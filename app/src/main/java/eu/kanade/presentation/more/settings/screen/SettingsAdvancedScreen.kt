@@ -234,6 +234,10 @@ data object SettingsAdvancedScreen : SearchableSettings {
                         }
                     },
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = networkPreferences.showCloudflareChallenges,
+                    title = stringResource(MR.strings.pref_show_cloudflare_challenges),
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = networkPreferences.dohProvider,
                     entries = mapOf(

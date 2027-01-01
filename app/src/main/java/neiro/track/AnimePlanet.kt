@@ -9,14 +9,17 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeQueue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import neiro.network.AsksUser
 import neiro.network.CheckNeeded
 import org.jsoup.nodes.Document
 import tachiyomi.core.common.i18n.stringResource
@@ -31,7 +34,7 @@ import tachiyomi.domain.track.model.Track as DomainTrack
  */
 @Inject
 @SingleIn(AppScope::class)
-class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
+class AnimePlanet(dependencies: TrackerDependencies, json: Json, checks: CloudflareChallengeQueue) :
     BaseTracker(ID, "Anime-Planet", dependencies),
     DeletableTracker {
 
@@ -53,7 +56,7 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
 
     private val context = dependencies.context
 
-    private val api by lazy { AnimePlanetApi(this, client, json, context) }
+    private val api by lazy { AnimePlanetApi(this, client, json, context, canAsk = { checks.canAsk(AsksUser.here()) }) }
 
     /** The site had a check that the app couldn't pass, and hasn't answered since. */
     internal val isStopped = trackPreferences.trackAuthExpired(this)
@@ -111,13 +114,7 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
                 READING
             }
         }
-        return try {
-            api.update(track)
-        } catch (e: CheckNeeded) {
-            // A chapter read is sent later by itself
-            if (!didReadChapter) tellOfCheck()
-            throw e
-        }
+        return api.update(track)
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
@@ -154,13 +151,22 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
      * [CheckNeeded]. For the site's page only.
      */
     @IgnorableReturnValue
-    suspend fun signIn(): String {
-        val username = api.refreshSession(isOnPage = true)
+    suspend fun signIn(): String = try {
+        api.refreshSession(isOnPage = true)
+    } finally {
+        // Only now is the login stored. Also when the page couldn't be read, but the check is gone
+        if (isLoggedIn && !isStopped.get()) sendWaiting()
+    }
+
+    /**
+     * The site answers again: what waited for that goes there now. Work that found it out itself starts anew, and has what
+     * it had put off.
+     */
+    internal fun sendWaiting() {
         isToTell.value = false
         DelayedTrackingUpdateWorker.setupTask(context)
         AutoTrackingWorker.start(context)
         ScanWorker.start(context)
-        return username
     }
 
     override suspend fun updateUserConfig() {
@@ -171,4 +177,11 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json) :
         super.logout()
         api.clearSession()
     }
+}
+
+/** Whether a change of the user's on [tracker] failed with [e] as the site has a check for him, which he is told then. */
+internal fun isToldOfCheck(tracker: Tracker, e: Throwable): Boolean {
+    if (e !is CheckNeeded || tracker !is AnimePlanet) return false
+    tracker.tellOfCheck()
+    return true
 }

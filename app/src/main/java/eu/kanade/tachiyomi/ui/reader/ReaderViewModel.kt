@@ -424,6 +424,7 @@ class ReaderViewModel(
         loader: ChapterLoader,
         chapter: ReaderChapter,
     ): ViewerChapters {
+        chapter.asker.again()
         loader.loadChapter(chapter)
         neiroFirstOpening.opened(
             manga = manga!!,
@@ -534,6 +535,7 @@ class ReaderViewModel(
                 }
                 chapter.ref()
                 loading = chapter
+                chapter.asker.again()
                 loader.loadChapter(chapter)
                 val opensAt = page(chapter.pages!!.size)
                 chapter.requestedPage = opensAt
@@ -658,6 +660,7 @@ class ReaderViewModel(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
         activeChapter = selectedChapter
+        selectedChapter.asker.seen()
         selectedChapter.pageLoader?.onPageSelected(page)
 
         // Save last page read and mark as read if needed
