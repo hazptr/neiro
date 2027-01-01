@@ -56,6 +56,7 @@ class ReaderTouchFlow {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME))
         aSwipeAfterAStopScrollsOn()
+        aStopHoldsTheStrip()
         aStopThatBouncesIsOneStop()
         aBrushOfTheEdgeBeforeASwipeScrolls()
         aDoubleTapZoomsAlsoOutOfAFling()
@@ -79,6 +80,17 @@ class ReaderTouchFlow {
                 strip.scrollsOn(at, by)
             }
         }
+    }
+
+    private fun aStopHoldsTheStrip() {
+        val strip = strip()
+        swipe(middle, up)
+        pass(120)
+        tap(middle, lasts = 60)
+        val stopped = strip.documentY
+        pass(SETTLES)
+        assertEquals("The place after a stop", stopped, strip.documentY, 1f)
+        assertEquals("Menus after a stop", 0, menus)
     }
 
     private fun aStopThatBouncesIsOneStop() {
@@ -108,7 +120,7 @@ class ReaderTouchFlow {
             pass(100)
         }
         pass(SETTLES)
-        assertEquals(2f, strip.scale)
+        assertEquals("The size after a double tap", 2f, strip.scale)
     }
 
     private fun aTapAndThenTheWayHomeLeaveTheStripAsItWas() {
@@ -117,8 +129,8 @@ class ReaderTouchFlow {
         tap(low)
         pass(120)
         goHome(up)
-        assertEquals(1f, strip.scale)
-        assertEquals(before, strip.documentY, 1f)
+        assertEquals("The size after a tap and the way home", 1f, strip.scale)
+        assertEquals("The place after a tap and the way home", before, strip.documentY, 1f)
     }
 
     /** By [by], from [at]: the strip goes along, and keeps its size. */
@@ -157,7 +169,7 @@ class ReaderTouchFlow {
 
     private fun ImageViewerState.isWhole(number: Int) {
         pass(SETTLES)
-        assertEquals(number, page)
+        assertEquals("The page after a turn and a touch", number, page)
         assertEquals("How far the page is off", 0f, pageOffset)
     }
 
@@ -170,7 +182,7 @@ class ReaderTouchFlow {
             drag(low, Offset(0f, -6f), steps = 1)
             send(MotionEvent.ACTION_CANCEL, low)
             pass(SETTLES)
-            assertEquals(0, menus)
+            assertEquals("Menus after a touch the system took", 0, menus)
         }
     }
 
@@ -193,6 +205,8 @@ class ReaderTouchFlow {
         }
         state.fetchPage = { pages.getOrNull(page + it) }
         state.onPageChange = { page += it }
+        // The reader's menu and the page's
+        state.onTap = { menus++ }
         state.onLongTap = { menus++ }
         page = 5
         menus = 0

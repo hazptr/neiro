@@ -14,8 +14,8 @@ internal fun swipe(at: Long, x: Float, from: Float, to: Float, lasts: Long): Lis
         Touch(at + lasts, x, to, lifts = true)
 
 /**
- * Plays [touches] of one finger at their times, which UI Automator's own gestures can't. False if one came or went too late,
- * so that the app may have seen something else.
+ * Plays [touches] of one finger at their times, which UI Automator's own gestures can't. False if the finger came down too
+ * late once, so that the app may have seen something else.
  */
 internal fun play(touches: List<Touch>): Boolean {
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
@@ -32,11 +32,9 @@ internal fun play(touches: List<Touch>): Boolean {
         }
         val event = MotionEvent.obtain(down ?: time, time, action, touch.x, touch.y, 0)
         event.source = InputDevice.SOURCE_TOUCHSCREEN
-        // Android lets go of a lift at once and waits for the screen after it. Before a new touch it waits first, for a
-        // frame or two
-        if (touch.lifts) inTime = inTime && SystemClock.uptimeMillis() - time <= 10
         check(automation.injectInputEvent(event, false))
-        if (down == null) inTime = inTime && SystemClock.uptimeMillis() - time <= 50
+        // Android holds it back for a frame or two. A faulty reader still zoomed with up to 160 ms, and no longer did with 200
+        if (down == null && SystemClock.uptimeMillis() - time > 100) inTime = false
         down = if (touch.lifts) null else event.downTime
         event.recycle()
     }

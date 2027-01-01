@@ -124,6 +124,17 @@ def check_phone(app, may_replace):
         print("Wi-Fi is off. The app waits for it with downloads, so most checks will fail")
 
 
+def why_no_swipes():
+    """Why the phone can't show the high quality reader's touches, if so. Not by the reader that opens: on a phone that
+    can, the standard one in its place is a fault."""
+    if "1" in shell("getprop ro.boot.qemu; getprop ro.kernel.qemu").split():
+        return "needs a real phone"
+    # Vulkan 1.1, which the app asks for too
+    if shell("pm has-feature android.hardware.vulkan.version 4198400 || true") != "true":
+        return "needs a phone with Vulkan 1.1"
+    return None
+
+
 def log(app):
     """What was logged by or about the app, the checks and the source, and crashes. Not the rest of somebody's phone."""
     names = "|".join(map(re.escape, (app, CHECKS, SOURCE)))
@@ -216,12 +227,19 @@ def main():
     if asked.times < 1:
         parser.error("--times is 1 or more")
     checks = there if "all" in asked.checks else asked.checks or ["Update"]
+    left_out = None
     stop_by(stop)
 
     app = package(asked.apk) if asked.apk else APP
     if not asked.build_only:
         put_settings_back()
         check_phone(app, asked.replace)
+        why = "Swipes" in checks and why_no_swipes()
+        if why:
+            left_out = f"Swipes: not run, {why}"
+            checks = [name for name in checks if name != "Swipes"]
+            if not checks:
+                sys.exit(left_out)
     tasks = [":neiro:device:assembleDebug", ":neiro:device:source:assembleDebug"]
     build(ROOT, tasks if asked.apk else [*tasks, ":app:assembleBenchmark"], asked.build_with)
     KEPT.mkdir(parents=True, exist_ok=True)
@@ -270,10 +288,12 @@ def main():
         except SystemExit as failed:
             sys.exit(f"{failed}\nThe phone isn't cleaned up: {app} may still be there. If its settings are still "
                      "changed, the next run puts them back")
-    others = [name for name in there if name not in checks]
+    if left_out:
+        print(left_out)
+    others = [name for name in there if name not in checks and not (left_out and name == "Swipes")]
     if others:
         print(f"Not run: {', '.join(others)}")
-    sys.exit(not passed)
+    sys.exit(not passed or bool(left_out and "Swipes" in asked.checks))
 
 
 main()

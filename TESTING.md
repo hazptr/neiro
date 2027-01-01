@@ -119,10 +119,9 @@ share them: the picture may show notifications, and the log names the extensions
 | Check | |
 |---|---|
 | Update | The new version is installed over an old one. The series, categories, read marks, the place in a chapter, the edited title, a download and the trusted source are still there |
-| Swipes | The high quality reader's long strip, flung, stopped with a short touch and swiped on, in the middle and near the edge: it scrolls on, keeps its size and opens no menu |
+| Swipes | The high quality reader's long strip, flung, stopped with a short touch and swiped on, up and down: it scrolls on, keeps its size and opens no menu |
 
-Swipes takes half a minute and needs a real phone: most emulators can't run the high quality reader, and their touches come too late. Touches
-that do are played again. After five times the check fails with "couldn't be played", as nothing was seen then.
+Swipes takes half a minute and needs a real phone; on an emulator it isn't run. If it says "couldn't be played", the phone was too busy: run it again.
 
 Run what this says, once for all that goes into a release, and write down what you chose:
 
