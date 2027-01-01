@@ -100,6 +100,15 @@ After the merge:
   (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). Both are lines in
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
   the `strict` task's list there and in `MODULES` of `scripts/check-boundaries`. `build.yml` uploads the test reports of all. No module for each feature.
+- **Checks on a phone:** `:neiro:device` and the source it reads, `:neiro:device:source`, two lines in `settings.gradle.kts` and run by
+  `scripts/check-device` (TESTING.md). They are in the `strict` task's list, which also compiles them on GitHub, but not in `MODULES` of
+  `scripts/check-boundaries`: the checks can't name a class of the app, as the Android plugin leaves it out of what they compile with
+  (`android.experimental.self-instrumenting`). The app loads a source's classes before its own, so the source's APK has no library in it, Kotlin's neither.
+  - They go by the words on the screen, those of the last stable and the last Next too. When a button in `Filling.kt` or `Update.kt` gets
+    another word, have them take both until no last version has the old one.
+  - Once a released version keeps a new kind of data, it joins `library.tachibk` or the filling, and the list in `Update.kt`, for versions
+    from then on. Else the check stays green and says nothing about it.
+  - The backup in there is never made anew because it doesn't restore any more: every backup has to restore for good.
 - **Boundaries:** `scripts/check-boundaries` takes a second and needs no Gradle, so run it before each commit (CI: **Strict checks**).
   It reads imports, who asks `SeriesLists.graph`, and who names a download folder after the title that shows, in Mihon's files too. Today's exceptions are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
   By hand only the new path of a file that moved goes in, and the writers below.
