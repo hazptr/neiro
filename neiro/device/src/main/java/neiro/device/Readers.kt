@@ -63,6 +63,8 @@ class Readers : Check() {
                 "A double tap jumps from $before to $now"
             }
         }
+        val unpinched = now
+        val number = (1..pages).first { shows("$it / $pages") }
         val page = checkNotNull(device.findObject(By.pkg(app).depth(0)))
         fun pinch(to: Float, once: () -> Unit) {
             // Until one more changes nothing: how far one gets depends on the screen
@@ -75,6 +77,16 @@ class Readers : Check() {
         }
         pinch(sizes.endInclusive) { page.pinchOpen(.9f, PINCH_SPEED) }
         pinch(sizes.start) { page.pinchClose(.9f, PINCH_SPEED) }
+        // The standard strip comes back about a page further up
+        if (sizes.start == .1f) {
+            doubleTap()
+            now = rest(now)
+            checkSize(1f, "A double tap")
+            check(abs(now.down - unpinched.down) < Ruler.HEIGHT / 4) {
+                "Pinches lead from $unpinched behind $chapter to $now"
+            }
+            see("$number / $pages")
+        }
 
         // The one it was opened at, besides the one that was read before
         device.pressBack()

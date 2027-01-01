@@ -30,7 +30,7 @@ dependencyResolutionManagement {
         // Neiro's own builds of libraries, see its README. Nobody else is asked for them
         exclusiveContent {
             forRepository { maven(url = uri("gradle/neiro-maven")) }
-            filter { includeVersion("ca.mpreg", "webgpuviewer", "61.4") }
+            filter { includeVersion("ca.mpreg", "webgpuviewer", "61.5") }
         }
     }
 }

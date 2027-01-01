@@ -1322,7 +1322,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
   `pref_neiro_filter_details`.
 - **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` only (one repository in
-  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 61.4, which wins over Mihon's 61 and loses to
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 61.5, which wins over Mihon's 61 and loses to
   62. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
   which only that build has. So are `WebGpuOptions`, `isSoftware`, `onRenderUnavailable` without a reason, and counting
@@ -1367,14 +1367,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
   the picture closes it, as any tap does in the standard one. `key(state)` round it shows a changed cover at once.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the
-  renderer captures only that; `TransitionPage` does the same for its text. `ProgressPage.height` is the screen's until the
-  renderer has measured it: a page without one takes no room, so the first frame reached all of the chapter and loaded it, also
-  with loading ahead only on Wi-Fi (`LongStripAheadTest`). As pages can come in shorter,
+  renderer captures only that; `TransitionPage` does the same for its text. A page is as high as the screen until
+  the renderer has measured it, since 61.5: without a height it takes no room, and the first frame would reach all of the chapter
+  and load it, also with loading ahead only on Wi-Fi (`LongStripAheadTest`). As pages can come in shorter,
   `WebGpuViewerContinuous.preloadReached` asks again whenever a frame reaches further than the one before. For Mihon too.
 - **Cropping a fit height page:** in `WebGpuViewer`, `previewStart` and `rehome(page, keepPan)` place a page again once its
   trim is known, also one the reader has panned. For Mihon too: once it has its own fix, take that.
 - **High quality reader as the standard one:** in `WebGpuViewerContinuous`, `onViewport`, `select`, `readerPageFor`, `setChapters` and
   `moveToPage` go through `neiro.reader.StripReading`, so a chapter only opened doesn't mark the one before as read.
+  `onViewport` also comes at rest after a zoom (61.5), where it leaves the menu as it is.
   `WebGpuViewer.onLongTap` asks `pageAt` for the page under the finger, which `WebGpuViewerContinuous` overrides; the sums are in
   `neiro.reader.HighQualityReader`.
   `ViewerReaderPage.prev` and `next` ask its `showsTransition`.
