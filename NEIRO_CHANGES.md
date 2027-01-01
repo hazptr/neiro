@@ -6,6 +6,25 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 A Next has at most 8 bullets, a stable 12.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## 0.21.3.50
+### Added
+- Edit details: change a series' title, cover, summary and more
+- Scan library: tracks the series you have, in Settings > Tracking
+- Track page: see what was tracked, and fix what wasn't
+- Ask to track: a series you open asks once
+- Backups keep picked covers, and edits from Komikku and TachiyomiSY
+
+### Changed
+- Downloads: the app remembers which chapter each file is
+- Manage downloads: pick the chapter when a file could be several
+- The next chapter's pages load sooner
+
+### Fixed
+- Downloads of chapters or series with the same name got mixed up
+- Downloads that got stuck or retried forever
+- Anime-Planet no longer logs you out
+- HQ reader: random zooming, and whole chapters loading on mobile data
+
 ## Next 23
 ### Added
 - Backups keep the covers you picked
