@@ -6,16 +6,21 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import ca.mpreg.webgpuviewer.viewer.ImagePage
 import ca.mpreg.webgpuviewer.viewer.ImageViewer
 import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuous
 import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import ca.mpreg.webgpuviewer.viewer.ImageViewerState
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonFrame
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonRecyclerView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,8 +35,8 @@ import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /**
- * Touches on the two viewers of the high quality reader: without the app around them, and without the pictures, which are
- * only drawn on phones. So not a [Flow], but run as one.
+ * Touches on the two viewers of the high quality reader and the standard long strip: without the app around them, and
+ * without the pictures, which are only drawn on phones. So not a [Flow], but run as one.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -64,6 +69,8 @@ class ReaderTouchFlow {
         goingHomeRightAfterATurnKeepsTheNewPage()
         aTouchHeldDuringATurnLeavesThePageWhole()
         whatTheSystemTakesOpensNoMenu()
+        aSwipeAfterAStopScrollsTheStandardStripOn()
+        aDoubleTapZoomsTheStandardStrip()
     }
 
     // Long strip
@@ -184,6 +191,65 @@ class ReaderTouchFlow {
             pass(SETTLES)
             assertEquals("Menus after a touch the system took", 0, menus)
         }
+    }
+
+    // The standard long strip
+
+    private fun aSwipeAfterAStopScrollsTheStandardStripOn() {
+        for (by in listOf(up, -up)) {
+            val strip = standardStrip()
+            swipe(middle, by)
+            pass(120)
+            tap(middle, lasts = 60)
+            pass(120)
+            val before = strip.computeVerticalScrollOffset()
+            swipe(middle, by)
+            val way = (before - strip.computeVerticalScrollOffset()) / by.y
+            pass(SETTLES)
+            assertEquals("The standard strip's size after a stop and a swipe by $by", 1f, strip.scaleY)
+            assertTrue("A swipe by $by after a stop scrolled the standard strip $way of its way", way > 0.5f)
+            assertEquals("Menus after a stop and a swipe", 0, menus)
+        }
+    }
+
+    private fun aDoubleTapZoomsTheStandardStrip() {
+        val strip = standardStrip()
+        repeat(2) {
+            tap(middle)
+            pass(100)
+        }
+        pass(SETTLES)
+        assertEquals("The standard strip's size after a double tap", 2f, strip.scaleY)
+
+        val other = standardStrip()
+        tap(middle)
+        pass(100)
+        swipe(middle, -up)
+        pass(SETTLES)
+        assertTrue("The standard strip's size after a double tap and drag is ${other.scaleY}", other.scaleY > 1.2f)
+    }
+
+    private fun standardStrip(): WebtoonRecyclerView {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java)
+        activity.get().setTheme(R.style.Theme_Tachiyomi)
+        activity.setup()
+        val strip = WebtoonRecyclerView(activity.get())
+        strip.layoutManager = LinearLayoutManager(activity.get())
+        strip.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = 12
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+                object : RecyclerView.ViewHolder(View(parent.context)) {}.also {
+                    it.itemView.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, HEIGHT)
+                }
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) = Unit
+        }
+        strip.scrollToPosition(5)
+        strip.tapListener = { menus++ }
+        menus = 0
+        activity.get().setContentView(WebtoonFrame(activity.get()).apply { addView(strip) })
+        view = activity.get().window.decorView
+        pass(200)
+        return strip
     }
 
     private fun strip() = ImageViewerContinuousState().also {

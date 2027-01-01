@@ -6,6 +6,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.widget.FrameLayout
+import androidx.recyclerview.widget.RecyclerView
 
 /**
  * Frame layout which contains a [WebtoonRecyclerView]. It's needed to handle touch events,
@@ -45,10 +46,16 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
     private val recycler: WebtoonRecyclerView?
         get() = getChildAt(0) as? WebtoonRecyclerView
 
+    private var lastTouchStoppedScroll = false
+
     /**
      * Dispatches a touch event to the detectors.
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (lastTouchStoppedScroll) forgetLastTap(ev)
+            lastTouchStoppedScroll = recycler?.scrollState == RecyclerView.SCROLL_STATE_SETTLING
+        }
         scaleDetector.onTouchEvent(ev)
         flingDetector.onTouchEvent(ev)
 
@@ -68,6 +75,16 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
             ev.y.coerceIn(recyclerRect.top.toFloat(), recyclerRect.bottom.toFloat()),
         )
         return super.dispatchTouchEvent(ev)
+    }
+
+    /**
+     * Keeps the detectors from taking the touch that begins with [ev] for the second half of a double tap.
+     */
+    private fun forgetLastTap(ev: MotionEvent) {
+        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+        scaleDetector.onTouchEvent(cancel)
+        recycler?.forgetLastTap(cancel)
+        cancel.recycle()
     }
 
     /**

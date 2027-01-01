@@ -240,6 +240,10 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         isManuallyScrolling = true
     }
 
+    fun forgetLastTap(cancel: MotionEvent) {
+        detector.onTouchEvent(cancel)
+    }
+
     inner class GestureListener : GestureDetectorWithLongTap.Listener() {
 
         override fun onSingleTapConfirmed(ev: MotionEvent): Boolean {
