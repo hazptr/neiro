@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import neiro.chapters.ReadPlace
 import neiro.chapters.sortGroupRows
 import neiro.chapters.usualGroup
 import neiro.downloads.KeptRow
@@ -16,7 +17,6 @@ import neiro.preview.ChapterLanguage
 import neiro.preview.ChapterLanguageFilter
 import neiro.preview.ChapterLanguages
 import neiro.preview.languageName
-import neiro.track.ListEntry
 import neiro.uploads.GroupFacts
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -91,7 +91,7 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
     internal val read: Int
 
     /** Where reading is by the chapters' numbers, and the last one read. */
-    internal val place: Double = ListEntry.placeOf(uploads)
+    internal val place: Double = ReadPlace.of(uploads)
     internal val last: Double? = uploads.maxOfOrNull { if (it.read) it.chapterNumber else 0.0 }
 
     /** How many downloaded ones the filters hide. */

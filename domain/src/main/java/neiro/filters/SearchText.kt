@@ -7,7 +7,7 @@ import java.util.Locale
  * Lower case without the accents of Latin letters. Marks on other scripts stay, as they tell letters apart there,
  * like the voicing marks of kana.
  */
-internal fun String.normalizeForSearch(): String {
+fun String.normalizeForSearch(): String {
     val decomposed = Normalizer.normalize(this, Normalizer.Form.NFD)
     val stripped = StringBuilder(decomposed.length)
     var latinBase = false

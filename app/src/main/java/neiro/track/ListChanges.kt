@@ -13,6 +13,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
+import neiro.chapters.ReadPlace
 import neiro.network.FailedAnswers
 import neiro.network.NetworkErrors
 import tachiyomi.core.common.util.system.logcat
@@ -78,7 +79,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
      */
     private suspend fun catchUp(mangaId: Long, entry: DbTrack, status: ListStatus?) {
         if (status in ListStatus.KEEPS_PLACE) {
-            val here = ListEntry.atMost(ListEntry.placeOf(getChapters.await(mangaId)), entry)
+            val here = ListEntry.atMost(ReadPlace.of(getChapters.await(mangaId)), entry)
             entry.last_chapter_read = maxOf(entry.last_chapter_read, here)
         }
         // Completed would set the place back to it

@@ -8,10 +8,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.chapters.ReadPlace
 import neiro.network.FailedAnswers
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
-import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.track.repository.TrackRepository
 import kotlin.time.Clock
@@ -52,7 +52,7 @@ class ListEntry(
 
     private suspend fun add(tracker: Tracker, entry: Track, mangaId: Long) {
         val chapters = getChapters.await(mangaId)
-        val here = placeOf(chapters)
+        val here = ReadPlace.of(chapters)
         val place = atMost(here, entry)
         entry.last_chapter_read = place
         val isStarted = chapters.any { it.read }
@@ -100,17 +100,5 @@ class ListEntry(
         /** What of [place] can be sent for [entry]: some trackers refuse more chapters than they know of. */
         fun atMost(place: Double, entry: Track): Double =
             if (entry.total_chapters > 0) minOf(place, entry.total_chapters.toDouble()) else place
-
-        /** How far [chapters] are read, as Mihon counts: up to the first one left out. */
-        fun placeOf(chapters: List<Chapter>): Double = placeIn(chapters.map { it.chapterNumber to it.read })
-
-        /** [placeOf] chapters by their numbers, each with whether it is read. */
-        fun placeIn(chapters: List<Pair<Double, Boolean>>): Double = chapters
-            .filter { (number, _) -> number >= 0 }
-            .groupBy({ it.first }, { it.second })
-            .toSortedMap()
-            .entries
-            .takeWhile { (_, read) -> true in read }
-            .lastOrNull()?.key ?: 0.0
     }
 }

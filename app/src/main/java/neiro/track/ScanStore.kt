@@ -5,6 +5,7 @@ import app.cash.sqldelight.db.SqlCursor
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
+import neiro.chapters.ReadPlace
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.details.SeriesEditStore
@@ -712,7 +713,7 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
             Json.encodeToString(begun),
         ) { Triple(getLong(0)!!, getString(1).toChapterNumber(), getLong(2) == 1L) }
             .groupBy({ it.first }, { it.second to it.third })
-        return counts + places.mapValues { (_, chapters) -> ReadTo.Chapter(ListEntry.placeIn(chapters)) }
+        return counts + places.mapValues { (_, chapters) -> ReadTo.Chapter(ReadPlace.ofNumbers(chapters)) }
     }
 
     private fun SqlCursor.series(): ScannedSeries {

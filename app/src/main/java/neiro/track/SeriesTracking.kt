@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import neiro.chapters.ReadPlace
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.network.AsksUser
@@ -342,7 +343,7 @@ class SeriesTracking internal constructor(
         // Those that link by themselves stand only where there is no other
         val own = shown.filter { it.site != null }.ifEmpty { shown }
         if (own.isNotEmpty()) {
-            val mine = ListEntry.placeOf(app.getChapters.await(mangaId))
+            val mine = ReadPlace.of(app.getChapters.await(mangaId))
             // What isn't on a list yet has no status
             val linked = own.filter { track -> tracks.any { it.trackerId == track.trackerId } }
             val furthest = furthest(linked, mine) ?: own.first()

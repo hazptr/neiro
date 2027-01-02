@@ -40,6 +40,7 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
+import neiro.chapters.ReadPlace
 import neiro.track.TrackFinder.LeftOut
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -889,7 +890,7 @@ class AutoTracking(
     }
 
     /** How far the user has read the series [mangaId] here. */
-    private suspend fun placeOf(mangaId: Long): Double = ListEntry.placeOf(getChapters.await(mangaId))
+    private suspend fun placeOf(mangaId: Long): Double = ReadPlace.of(getChapters.await(mangaId))
 
     /** What came of [block], which asks [tracker]. */
     private suspend fun answerOf(tracker: Tracker, block: suspend () -> Link): Link {
