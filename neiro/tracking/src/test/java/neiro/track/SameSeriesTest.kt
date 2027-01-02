@@ -101,6 +101,40 @@ class SameSeriesTest {
     }
 
     @Test
+    fun `a season or part that only one of them says speaks against it, however it is written`() {
+        val later = listOf(
+            "Harbour Season 2",
+            "Harbour S2",
+            "Harbour 2nd Season",
+            "Harbour Second Season",
+            "Harbour: Season Two",
+            "Harbour II",
+            "Harbour II: Home",
+            "Harbour Part II",
+        )
+        fun doubt(here: String, there: String) = judged(title = here, found = arrayOf(theirs(there))).single().doubt
+        later.forEach {
+            withClue(it) {
+                doubt(it, "Harbour") shouldBe Doubt.SEASON
+                doubt("Harbour", it) shouldBe Doubt.SEASON
+                doubt(it, "Harbour Part 2") shouldBe null
+                doubt(it, "Harbour III") shouldBe Doubt.SEASON
+            }
+        }
+        // Words that only look like one
+        listOf(
+            "Harbour No. 8",
+            "The Book I Wrote",
+            "My Second Life",
+            "One Part",
+            "Harbour x II Lights",
+            "Two Blue Harbours",
+        ).forEach {
+            withClue(it) { doubt(it, "Harbour") shouldBe null }
+        }
+    }
+
+    @Test
     fun `of several with its name only the one by its author is offered, and none where another may be theirs`() {
         fun offered(vararg found: CatalogEntry) =
             SameSeries.theOne(judged(found = found))?.ids?.get(MangaTracker.MangaBaka)

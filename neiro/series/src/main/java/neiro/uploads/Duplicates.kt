@@ -1,6 +1,7 @@
 package neiro.uploads
 
 import mihon.core.common.MangaOrdinal
+import neiro.names.SeasonName
 import tachiyomi.domain.chapter.model.Chapter
 
 /**
@@ -52,7 +53,7 @@ class Duplicates(private val chapters: List<Chapter>, keptUrls: Set<String>) {
             fun of(chapter: Chapter): Kind {
                 val name = chapter.name.lowercase()
                 return Kind(
-                    season = SEASON.find(name)?.groupValues?.drop(1)?.first { it.isNotEmpty() }?.trimStart('0'),
+                    season = SeasonName.ofChapter(name),
                     isExtra = EXTRA in name && chapter.number?.whole?.let { it !in name } == true,
                 )
             }
@@ -60,8 +61,6 @@ class Duplicates(private val chapters: List<Chapter>, keptUrls: Set<String>) {
     }
 
     private companion object {
-        /** "Season 2", "S2 Ep. 5", "2nd season". */
-        val SEASON = Regex("(?<!\\p{L})(?:(?:season|saison|temporada)\\s*|s)(\\d+)|(\\d+)(?:st|nd|rd|th) season")
         val EXTRA = Regex("(?<!\\p{L})(?:extra|omake|special|bonus|side ?story)(?!\\p{L})")
     }
 }

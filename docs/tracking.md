@@ -62,7 +62,8 @@ What the user said about a series is in its settings, and so in backups. `Wishes
 
 `Identity` alone says which entry a series is, by its ids (`ids`) or by its name (`byName`), and how that is known. Nobody else
 asks MangaBaka for what the app does by itself, and it asks for no series that is locked, Local or in incognito. Then it answers
-null, which is no "there is none". Ids are those the source names and those of the entries the series is linked to.
+null, which is no "there is none", and a page says "no match" only once MangaBaka was asked. His own tap on Track for such a
+series is his word: then its ids are asked (`isHisWord`). Ids are those the source names and those of the entries the series is linked to.
 
 - Where MangaBaka contradicts any of them (`SameSeries.differ`), nothing is added.
 - Where the source names another entry than the series is linked to, the source's ids don't count, and nothing is added by
@@ -79,7 +80,11 @@ null, which is no "there is none". Ids are those the source names and those of t
   says something unreadable.
 - `SameSeries.judged` says what speaks against an entry (`Doubt`): a novel, another author, another season, color version or
   edition, far more or fewer chapters, an entry on another tracker. Title and author are only enough with nothing against it
-  and both numbers of chapters known.
+  and both numbers of chapters known. Measured over 1,195 series with their ids hidden: one in a thousand ticks is wrong where
+  MangaBaka has the series. Where it lacks it, 1.1% get a tick at another entry, mostly a sequel or an older version by the same
+  author. So nothing is tracked by it without his Track.
+- `SeasonName` has the ways a season or part is written. Only the titles count for it: looking through the other names too cost
+  6 right ticks and saved no wrong one. The genre "Full Color" says nothing either, most webtoons have it.
 - A match by name is no id: it waits for the user's check, and counts once he linked it.
 
 `PreviewSourceHooks.onDetails` tells of a new id a source names. An update without details still stores the source's ids
