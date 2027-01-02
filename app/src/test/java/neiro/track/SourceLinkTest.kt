@@ -31,6 +31,7 @@ class SourceLinkTest {
         trackerManager = mockk(),
         logins = mockk(),
         wishes = mockk(),
+        proofs = mockk { every { of(any(), any()) } returns emptyMap() },
         incognito = mockk(),
         sourcePreferences = mockk(),
         catalog = mockk(),

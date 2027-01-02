@@ -58,7 +58,7 @@ class TrackingRulesTest {
         world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6)) }
         read()
         world.linked() shouldBe mapOf(2L to 5L)
-        world.matched.among(page(), world.links.value) shouldBe setOf(2L)
+        world.proofs.among(page(), world.links.value) shouldBe setOf(2L)
         world.asked shouldBe listOf("MyAnimeList 6")
     }
 
@@ -70,7 +70,7 @@ class TrackingRulesTest {
         world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6)) }
         read()
         world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
-        world.matched.among(page(), world.links.value) shouldBe setOf(1L)
+        world.proofs.among(page(), world.links.value) shouldBe setOf(1L)
     }
 
     @Test
@@ -858,9 +858,9 @@ class TrackingRulesTest {
         world.has(world.manga(1, MyAnimeList to "6"))
         world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6)) }
         read()
-        world.matched.among(page(1), listOf(world.link(1, 2, 5))) shouldBe setOf(2L)
-        world.matched.among(page(1), listOf(world.link(1, 2, 7))).shouldBeEmpty()
+        world.proofs.among(page(1), listOf(world.link(1, 2, 5))) shouldBe setOf(2L)
+        world.proofs.among(page(1), listOf(world.link(1, 2, 7))).shouldBeEmpty()
         auto.onUnlinked(1, 2)
-        world.matched.among(page(1), listOf(world.link(1, 2, 5))).shouldBeEmpty()
+        world.proofs.among(page(1), listOf(world.link(1, 2, 5))).shouldBeEmpty()
     }
 }

@@ -110,6 +110,7 @@ class AutoTrackingTest {
             trackerManager = trackerManager,
             logins = parts.logins,
             wishes = parts.wishes,
+            proofs = parts.proofs,
             incognito = mockk { coEvery { await(any()) } answers { isIncognito } },
             sourcePreferences = mockk(),
             catalog = catalog,
@@ -120,7 +121,7 @@ class AutoTrackingTest {
         logins = parts.logins,
         said = said,
         wishes = parts.wishes,
-        matched = mockk(relaxed = true),
+        proofs = parts.proofs,
         listEntry = mockk {
             coEvery { keepPrivacy(any(), any()) } just runs
             coEvery { link(any(), any(), any(), any(), any()) } answers {

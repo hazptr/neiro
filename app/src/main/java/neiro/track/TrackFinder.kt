@@ -43,6 +43,7 @@ class TrackFinder(
     private val trackerManager: TrackerManager,
     private val logins: Logins,
     private val wishes: Wishes,
+    private val proofs: LinkProofs,
     private val incognito: GetIncognitoState,
     private val sourcePreferences: SourcePreferences,
     private val catalog: MangaBakaCatalog,
@@ -271,7 +272,13 @@ class TrackFinder(
 
     private suspend fun idsOf(manga: Manga): SeriesIds = idsOf(manga, tracks.getTracksByMangaId(manga.id))
 
-    private fun idsOf(manga: Manga, links: List<Track>) = SeriesIds(named(manga), links.mapNotNull(::idOf).toMap())
+    private fun idsOf(manga: Manga, links: List<Track>): SeriesIds {
+        val by = proofs.of(manga, links).mapNotNull { (id, proof) -> siteOf(id)?.let { it to proof } }.toMap()
+        return SeriesIds(named(manga), links.mapNotNull(::idOf).toMap(), by)
+    }
+
+    /** How it is known that the entry with the ids [found], which those of [manga] led to, is the series. */
+    suspend fun proofOf(manga: Manga, found: Map<MangaTracker, String>): Proof = idsOf(manga).proofOf(found)
 
     /** The ids of [manga] on [wanted]: those of [sourceIds], then those the catalog has for [allIds]. */
     suspend fun ids(manga: Manga, wanted: Set<MangaTracker>): Map<MangaTracker, String> {

@@ -5,6 +5,7 @@ import neiro.library.SeriesKey
 import neiro.preview.ChapterLanguageDisplay
 import neiro.thumbnails.ChapterThumbnailPreferences
 import neiro.thumbnails.ChapterThumbnails
+import neiro.track.LinkProofs
 import neiro.track.Wishes
 import neiro.uploads.ChapterUploadsLegacyPreferences
 import neiro.uploads.ChapterUploadsPreferences
@@ -65,9 +66,7 @@ internal object SeriesSettingsImport {
         SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to
             { value -> StoredSet.decode(value).ifEmpty { null }?.let(StoredSet::encode) },
         SeriesSettings.TRACKERS_UNLINKED to Wishes::readLeftOut,
-        SeriesSettings.TRACKERS_MATCHED to { value ->
-            StoredSet.decode(value).ifEmpty { null }?.let(StoredSet::encode)
-        },
+        SeriesSettings.TRACKERS_MATCHED to LinkProofs::readStored,
         SeriesSettings.TRACKING_ASKED to { value -> StoredSet.decode(value).ifEmpty { null }?.let(StoredSet::encode) },
         SeriesSettings.TRACKING_SCORE to { value -> value.toIntOrNull()?.takeIf { it in 1..10 }?.toString() },
     )

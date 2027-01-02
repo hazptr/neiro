@@ -31,4 +31,18 @@ class SeriesIdsTest {
     fun `an entry on Comick may have another id than sources give`() {
         SeriesIds(mapOf(Comick to "harbour"), mapOf(Comick to "x1")).areOfTwo shouldBe false
     }
+
+    @Test
+    fun `an entry found by a link is as sure as that, and no surer on the next tracker`() {
+        val entry = mapOf(AniList to "5", Kitsu to "3", MyAnimeList to "6")
+        fun by(proof: Proof) = SeriesIds(emptyMap(), mapOf(Kitsu to "3"), mapOf(Kitsu to proof)).proofOf(entry)
+        Proof.entries.forEach { by(it) shouldBe it }
+
+        // What his own link or the source's id leads to too is that sure
+        val kitsu = mapOf(Kitsu to Proof.NAME)
+        SeriesIds(emptyMap(), mapOf(Kitsu to "3", AniList to "5"), kitsu).proofOf(entry) shouldBe Proof.HIS
+        SeriesIds(mapOf(AniList to "5"), mapOf(Kitsu to "3"), kitsu).proofOf(entry) shouldBe Proof.SOURCE_ID
+        // His link is of another
+        SeriesIds(emptyMap(), mapOf(Kitsu to "3", AniList to "9"), kitsu).proofOf(entry) shouldBe Proof.NAME
+    }
 }

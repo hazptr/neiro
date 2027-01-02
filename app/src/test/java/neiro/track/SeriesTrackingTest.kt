@@ -126,7 +126,7 @@ class SeriesTrackingTest {
         world.linked().shouldBeEmpty()
         work().shouldBeInstanceOf<TrackState.Tracked>().on.map { it.trackerId } shouldBe listOf(2L)
         world.linked() shouldBe mapOf(2L to 5L)
-        world.matched.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(2L)
+        world.proofs.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(2L)
     }
 
     @Test
@@ -896,7 +896,7 @@ class SeriesTrackingTest {
         work()
         world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
         world.asked.last() shouldBe "AniList 5"
-        world.matched.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(1L)
+        world.proofs.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(1L)
     }
 
     @Test
@@ -918,7 +918,7 @@ class SeriesTrackingTest {
         work()
         world.linked() shouldBe mapOf(2L to 5L, 1L to 6L)
         // MangaBaka gave only the first
-        world.matched.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(2L)
+        world.proofs.among(world.series.value.getValue(1), world.links.value) shouldBe setOf(2L)
     }
 
     @Test

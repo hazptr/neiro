@@ -321,6 +321,7 @@ class TrackingWorld(
         trackerManager = trackerManager,
         logins = logins,
         wishes = parts.wishes,
+        proofs = parts.proofs,
         incognito = getIncognito,
         sourcePreferences = SourcePreferences(store),
         catalog = catalog,
@@ -329,7 +330,7 @@ class TrackingWorld(
         preferenceStore = store,
     )
     val wishes = parts.wishes
-    val matched = parts.matched
+    val proofs = parts.proofs
     val scans = parts.scans
     val choices = parts.choices
     val auto = AutoTracking(
@@ -342,7 +343,7 @@ class TrackingWorld(
         logins = logins,
         said = said,
         wishes = wishes,
-        matched = matched,
+        proofs = proofs,
         listEntry = listEntry,
         store = scans,
         choices = choices,
@@ -368,7 +369,7 @@ class TrackingWorld(
         titles = titles,
         auto = auto,
         wishes = wishes,
-        matched = matched,
+        proofs = proofs,
         changes = ListChanges(finder, getChapters),
         catalog = catalog,
         shown = SeriesTracks(trackerManager, logins),

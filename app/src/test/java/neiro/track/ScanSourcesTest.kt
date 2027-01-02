@@ -157,6 +157,7 @@ class ScanSourcesTest {
         trackerManager = trackerManager,
         logins = tracking.logins,
         wishes = tracking.wishes,
+        proofs = tracking.proofs,
         incognito = incognito,
         sourcePreferences = sourcePreferences,
         catalog = mockk(relaxed = true),

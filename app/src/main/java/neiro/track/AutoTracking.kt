@@ -75,7 +75,7 @@ class AutoTracking(
     private val logins: Logins,
     private val said: TrackingAnswers,
     private val wishes: Wishes,
-    private val matched: MatchedLinks,
+    private val proofs: LinkProofs,
     private val listEntry: ListEntry,
     private val store: ScanStore,
     private val choices: ReadyChoices,
@@ -195,7 +195,7 @@ class AutoTracking(
         if (siteOf(trackerId) == null) return
         appScope.launch {
             val manga = getManga.await(mangaId) ?: return@launch
-            matched.remove(manga, setOf(trackerId))
+            proofs.remove(manga, setOf(trackerId))
             store.forget(mangaId, setOf(trackerId))
             if (finder.links(manga).any { it.trackerId != trackerId }) {
                 wishes.leaveOut(manga, setOf(trackerId))
@@ -629,7 +629,7 @@ class AutoTracking(
             return link
         }
 
-        suspend fun read(site: MangaTracker, tracker: Tracker, id: String, isMatched: Boolean) {
+        suspend fun read(site: MangaTracker, tracker: Tracker, id: String, proof: Proof?) {
             // Each of the library's would only be told the same
             if (!line.isByHand && logins.isTurnedDown(tracker.id)) {
                 unread -= site
@@ -640,7 +640,8 @@ class AutoTracking(
                 trackerId = tracker.id,
                 id = id,
                 isPrivate = line.isPrivate,
-                isMatched = isMatched,
+                isMatched = proof != null,
+                proof = proof,
                 account = logins.accountOf(tracker.id),
             )
             val link = ask(tracker, pick) {
@@ -681,7 +682,7 @@ class AutoTracking(
         }
 
         for ((site, tracker) in missing) {
-            named[site]?.let { read(site, tracker, it, isMatched = false) }
+            named[site]?.let { read(site, tracker, it, proof = null) }
         }
         // What needs nobody else doesn't wait for the catalog
         add()
@@ -701,8 +702,9 @@ class AutoTracking(
             asks(null)
             val ids = finder.ids(manga, unnamed)
             unread.retainAll(ids.keys)
+            val proof = finder.proofOf(manga, ids)
             for ((site, tracker) in others) {
-                ids[site]?.let { read(site, tracker, it, isMatched = true) }
+                ids[site]?.let { read(site, tracker, it, proof) }
             }
             add()
             val linked = finder.links(manga).map { it.trackerId }
@@ -833,7 +835,13 @@ class AutoTracking(
             val place = placeOf(mangaId)
             val account = logins.accountOf(tracker.id)
             val isNew = listEntry.link(tracker, entry, mangaId, pick.isChange, isListed) ?: return@withContext
-            if (pick.isMatched) getManga.await(mangaId)?.let { matched.add(it, tracker.id, entry.remote_id) }
+            getManga.await(mangaId)?.let {
+                if (pick.isMatched) {
+                    proofs.add(it, tracker.id, entry.remote_id, pick.proof ?: Proof.NAME)
+                } else {
+                    proofs.remove(it, setOf(tracker.id))
+                }
+            }
             val now = Clock.System.now()
             val made = ScanStore.Made(
                 trackerId = tracker.id,
@@ -1015,7 +1023,7 @@ class AutoTracking(
             !settled(link)
         }
         val trackers = links.mapTo(HashSet()) { it.trackerId }
-        matched.remove(manga, trackers)
+        proofs.remove(manga, trackers)
         store.forget(manga.id, trackers)
         return left.map { it.trackerId }
     }

@@ -65,7 +65,7 @@ class SeriesTrackings(
     internal val titles: TitleLookup,
     internal val auto: AutoTracking,
     internal val wishes: Wishes,
-    internal val matched: MatchedLinks,
+    internal val proofs: LinkProofs,
     internal val changes: ListChanges,
     internal val catalog: MangaBakaCatalog,
     internal val shown: SeriesTracks,
@@ -115,6 +115,7 @@ class SeriesTrackings(
                 isPrivate = isPrivateOn(tracker),
                 isChange = links.isNotEmpty(),
                 isMatched = match.isFromCatalog,
+                proof = Proof.HIS,
                 isInLibrary = manga.favorite,
                 isKept = isKept,
                 isThoughHidden = isHidden,
@@ -122,7 +123,7 @@ class SeriesTrackings(
         }
         val to = picks.mapTo(HashSet()) { it.trackerId }
         val bySource = finder.bySource(manga, links) - to
-        auto.unlink(manga, matched.among(manga, links) + bySource - to)
+        auto.unlink(manga, proofs.among(manga, links) + bySource - to)
         wishes.letIn(manga, to)
         // Its source would have it there again
         wishes.leaveOut(manga, bySource)
@@ -166,12 +167,15 @@ class SeriesTrackings(
             return null
         }
         val bySource = finder.sourceIds(manga)
+        // He ticked it, which says it where nothing else did
+        val proof = finder.proofOf(manga, ids).takeIf { it.isSure } ?: Proof.HIS
         val picks = trackers.mapNotNull { (site, tracker) ->
             Pick(
                 trackerId = tracker.id,
                 id = ids[site] ?: return@mapNotNull null,
                 isPrivate = isKeptPrivate,
                 isMatched = site !in bySource,
+                proof = proof,
                 isInLibrary = true,
                 isKept = true,
             )
@@ -230,8 +234,8 @@ class SeriesTracking internal constructor(
     val state: StateFlow<TrackState?> = mutableState.asStateFlow()
 
     /** The trackers whose link MangaBaka gave the id of, by their ids. */
-    val matched: Flow<Set<Long>> = combine(app.getTracks.subscribe(mangaId), app.wishes.changes()) { tracks, _ ->
-        app.getManga.await(mangaId)?.let { app.matched.among(it, tracks) }.orEmpty()
+    val matched: Flow<Set<Long>> = combine(app.getTracks.subscribe(mangaId), app.proofs.changes()) { tracks, _ ->
+        app.getManga.await(mangaId)?.let { app.proofs.among(it, tracks) }.orEmpty()
     }.distinctUntilChanged()
 
     /** The trackers he was asked about while this page is open: what he is asked stays until that is answered. */

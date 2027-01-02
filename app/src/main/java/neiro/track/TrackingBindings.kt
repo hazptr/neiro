@@ -53,7 +53,7 @@ object TrackingBindings {
     fun providesWishes(tracking: Tracking): Wishes = tracking.wishes
 
     @Provides
-    fun providesMatchedLinks(tracking: Tracking): MatchedLinks = tracking.matched
+    fun providesLinkProofs(tracking: Tracking): LinkProofs = tracking.proofs
 
     @Provides
     fun providesSourceAsked(tracking: Tracking): SourceAsked = tracking.sourceAsked

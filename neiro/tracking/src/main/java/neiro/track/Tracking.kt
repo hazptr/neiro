@@ -21,6 +21,6 @@ class Tracking(
     val scans = ScanStore(db, edits)
     val choices = ReadyChoices(preferences)
     val wishes = Wishes(settings, logins)
-    val matched = MatchedLinks(settings)
+    val proofs = LinkProofs(settings)
     val sourceAsked = SourceAsked(db)
 }

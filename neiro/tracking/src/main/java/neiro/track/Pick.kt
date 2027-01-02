@@ -4,7 +4,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * The entry with [id] on a tracker, which is put on the user's list [isPrivate] when it is new there. [isChange]: the
- * series is on others. [isMatched]: MangaBaka gave the id. [isInLibrary]: it was picked for one in the library, and
+ * series is on others. [isMatched]: MangaBaka gave the id, of an entry
+ * that is the series by this [proof], null from an earlier version. [isInLibrary]: it was picked for one in the library, and
  * is dropped if that leaves it. [isKept]: a scan left it to him, whatever became of that one since. One that
  * [hasFailed] may have been refused: [said] is what the tracker said to it, and [needsLogin] that it wants the user to
  * log in. It is for the [account] he had there, if that is known. [isThoughHidden]: he picked it while the series was
@@ -18,6 +19,7 @@ data class Pick(
     val isPrivate: Boolean = false,
     val isChange: Boolean = false,
     val isMatched: Boolean = false,
+    val proof: Proof? = null,
     val isInLibrary: Boolean = false,
     val said: String? = null,
     val needsLogin: Boolean = false,

@@ -9,11 +9,9 @@ import neiro.chapters.LockedFilterPreferences
 import neiro.data.db.NeiroDb
 import neiro.details.SeriesEditStore
 import neiro.downloads.MigrationEnd
-import neiro.library.SeriesKey
 import neiro.readinglog.ReadingLog
-import neiro.series.SeriesSettings
-import neiro.series.StoredSet
 import neiro.track.AutoTracking
+import neiro.track.LinkProofs
 import neiro.track.Wishes
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
@@ -44,7 +42,7 @@ class TakesAlong(
     private val lockedFilter: LockedFilterPreferences,
     private val autoTracking: AutoTracking,
     private val wishes: Wishes,
-    private val seriesSettings: SeriesSettings,
+    private val proofs: LinkProofs,
     private val getTracks: GetTracks,
     private val seriesEdits: SeriesEditStore,
     private val db: NeiroDb,
@@ -119,16 +117,10 @@ class TakesAlong(
         val linked = links.mapTo(HashSet()) { it.trackerId }
         val leftOut = wishes.takeAlong(old, new, keepsOwn, hasPrivateEntry = links.any { it.private })
         // It names links, and a merge has those of both
-        seriesSettings.copy(SeriesKey.of(old), SeriesKey.of(new), SeriesSettings.TRACKERS_MATCHED) { own, its ->
-            if (keepsOwn) both(own, its) else its ?: own
-        }
+        proofs.takeAlong(old, new, keepsOwn)
         // Not in the database, and gone through at once: a series not in the library yet would be dropped
         db.afterCommit {
             autoTracking.onMigrated(old, new, linked, leftOut.now, leftOut.own.takeIf { keepsOwn })
         }
-    }
-
-    private fun both(own: String?, its: String?): String? {
-        return StoredSet.union(own, its ?: return own)
     }
 }
