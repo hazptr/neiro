@@ -421,7 +421,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Chapter languages:** each title's chapter rows name their language as Name, Code or Hidden, and the title can hide
   languages' chapters (`neiro.preview.ChapterLanguagePreferences`: series settings `chapter_language_display` and
   `chapter_languages_hidden`, the display's default `pref_neiro_chapter_language_display`, set only by "Set as default",
-  which works as for thumbnails through the shared `neiro.series.setChoiceAsDefault`). The chapter sheet (below) sets
+  which works as for thumbnails through the shared `SeriesSettingStore.changeDefault` (`:data`)). The chapter sheet (below) sets
   both, the line over the groups the hidden ones too (`neiro.story.LanguageLine`: a menu of `ChoiceMenu`, which the order's
   word opens as well, and "Several…" for the sheet's section). Hidden languages are no filter: `MangaViewModel`'s
   `filterActive` stays Mihon's, the filtered line doesn't count them and its Clear leaves them; Reset shows them again.

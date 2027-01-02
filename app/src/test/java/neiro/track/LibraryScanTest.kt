@@ -24,7 +24,7 @@ import neiro.library.SeriesKey
 import neiro.network.CheckNeeded
 import neiro.network.Refused
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker
@@ -160,7 +160,7 @@ class LibraryScanTest {
         world.settings.set(
             SeriesKey.of(page(3)),
             SeriesSettings.TRACKING_ASKED,
-            SeriesSettingsImport.encodeSet(setOf(TitleLookup.NO_MATCH)),
+            StoredSet.encode(setOf(TitleLookup.NO_MATCH)),
         )
         yes(2)
         world.scanAll()

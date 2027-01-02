@@ -40,7 +40,7 @@ import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.network.AsksUser
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import neiro.story.StoryTrack
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -213,7 +213,7 @@ class SeriesTrackings(
     internal fun setAsked(manga: Manga, what: List<String>) = settings.set(
         SeriesKey.of(manga),
         SeriesSettings.TRACKING_ASKED,
-        SeriesSettingsImport.encodeSet(titles.asked(manga) + what),
+        StoredSet.encode(titles.asked(manga) + what),
     )
 
     private companion object {

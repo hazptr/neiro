@@ -5,9 +5,11 @@ import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
 import androidx.work.WorkManager
 import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import dev.zacsweers.metro.binding
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -36,6 +38,8 @@ import logcat.LogPriority
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.library.SeriesKey
+import neiro.series.SeriesSettingStore.OfLinked
+import neiro.series.SeriesSettingStore.Pin
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
@@ -62,13 +66,14 @@ import kotlin.time.Duration.Companion.seconds
  * database, so none of them may be called inside a database transaction. [copy] can.
  */
 @SingleIn(AppScope::class)
+@ContributesBinding(AppScope::class, binding = binding<SeriesSettingStore>())
 class SeriesSettings internal constructor(
     private val db: NeiroDb,
     private val preferences: SharedPreferences,
     private val scope: CoroutineScope,
     private val isRestoring: suspend () -> Boolean,
     private val flushTimeout: Duration = FLUSH_TIMEOUT,
-) {
+) : SeriesSettingStore {
 
     @Inject
     constructor(db: NeiroDb, context: Context) : this(
@@ -138,7 +143,7 @@ class SeriesSettings internal constructor(
     }
 
     /** The value of [name] for [key], or null when the series has none. */
-    fun get(key: SeriesKey, name: String): String? {
+    override fun get(key: SeriesKey, name: String): String? {
         val slot = Slot(key, name)
         // Pending first: a write that completes in between is in the copy read after
         pending[slot]?.let { return it.value }
@@ -146,7 +151,7 @@ class SeriesSettings internal constructor(
     }
 
     /** Sets [name] of [key] to [value]; null removes it. Kept only while the series is in the database. */
-    fun set(key: SeriesKey, name: String, value: String?) {
+    override fun set(key: SeriesKey, name: String, value: String?) {
         enqueue(Slot(key, name), value, done = null)
     }
 
@@ -154,7 +159,7 @@ class SeriesSettings internal constructor(
      * [set], returning once the value is in the table; throws what failed the write. Must not be called inside a
      * database transaction.
      */
-    suspend fun setNow(key: SeriesKey, name: String, value: String?) {
+    override suspend fun setNow(key: SeriesKey, name: String, value: String?) {
         val done = CompletableDeferred<Unit>()
         enqueue(Slot(key, name), value, done)
         done.await()
@@ -184,11 +189,11 @@ class SeriesSettings internal constructor(
      * waits for the copy in memory, so it can be part of a database transaction: once that is over the copy has it, and
      * is read again in the background. What [to] has already isn't written.
      */
-    suspend fun copy(
+    override suspend fun copy(
         from: SeriesKey,
         to: SeriesKey,
         name: String,
-        join: (own: String?, its: String?) -> String? = { _, its -> its },
+        join: (own: String?, its: String?) -> String?,
     ) {
         val own = stored(Slot(to, name))
         val value = join(own, stored(Slot(from, name)))
@@ -201,22 +206,50 @@ class SeriesSettings internal constructor(
         }
     }
 
+    /** A transaction that fails is logged. */
+    override suspend fun changeDefault(
+        manga: Manga,
+        name: String,
+        applyToExisting: Boolean,
+        commitDefault: () -> Boolean,
+        restoreDefault: () -> Unit,
+        pins: List<Pin>,
+        following: String?,
+    ) {
+        val (source, url) = SeriesKey.of(manga)
+        var defaultSet = false
+        withContext(NonCancellable) {
+            try {
+                update { db ->
+                    db.execute(DELETE, source, url, name)
+                    if (applyToExisting) {
+                        db.execute(DELETE_LIBRARY, name)
+                    } else {
+                        pins.forEach { db.execute(PIN_LIBRARY, name, it.value, source, url, it.mask, it.flags) }
+                    }
+                    if (following != null) db.execute(DELETE_FOLLOWING, name, following)
+                    // Last and on disk before the commit, so a kill can't keep one without the other
+                    defaultSet = true
+                    check(commitDefault()) { "Series setting $name: the default wasn't written" }
+                }
+            } catch (_: Exception) {
+                // The transaction rolled back; a failed commit still changed the value in memory
+                if (defaultSet) restoreDefault()
+            }
+        }
+    }
+
+    override suspend fun ofLinked(name: String): List<OfLinked> = db.query(OF_LINKED, name) {
+        OfLinked(getString(0)!!, mangaId = getLong(1)!!, trackerId = getLong(2)!!, remoteId = getLong(3)!!)
+    }
+
     /** What [slot] has in the table, or is about to. */
     private suspend fun stored(slot: Slot): String? {
         pending[slot]?.let { return it.value }
         return db.queryOne(VALUE, slot.key.source, slot.key.url, slot.name) { getString(0) }
     }
 
-    /** [name] of [manga] as a [Preference]: [encode] returns null for a value that means "none". */
-    fun <T> preference(
-        manga: Manga,
-        name: String,
-        default: T,
-        encode: (T) -> String?,
-        decode: (String) -> T,
-    ): Preference<T> = preference(SeriesKey.of(manga), name, default, encode, decode)
-
-    fun <T> preference(
+    override fun <T> preference(
         key: SeriesKey,
         name: String,
         default: T,
@@ -225,7 +258,7 @@ class SeriesSettings internal constructor(
     ): Preference<T> = SettingPreference(Slot(key, name), default, encode, decode)
 
     /** Emits at once and after every change of any setting. */
-    fun changes(): Flow<Unit> = version.map { }
+    override fun changes(): Flow<Unit> = version.map { }
 
     /** Every setting, as it reads now. */
     fun all(): Map<Slot, String> {
@@ -251,7 +284,7 @@ class SeriesSettings internal constructor(
      * Returns once everything queued so far has reached the table (or failed, logged). Must not be called inside a
      * database transaction.
      */
-    suspend fun flush() {
+    override suspend fun flush() {
         val done = CompletableDeferred<Unit>()
         ops.send(Op.Barrier(done))
         done.await()
@@ -401,7 +434,7 @@ class SeriesSettings internal constructor(
             plan.rows.forEach { row ->
                 val value = if (row.name in SeriesSettingsImport.UNION) {
                     val old = db.queryOne(VALUE, row.key.source, row.key.url, row.name) { getString(0) }
-                    SeriesSettingsImport.union(old, row.value)
+                    StoredSet.union(old, row.value)
                 } else {
                     row.value
                 }
@@ -479,6 +512,28 @@ class SeriesSettings internal constructor(
         private const val UPSERT = """
             INSERT OR REPLACE INTO neiro_series_setting(source_id, url, name, value)
             SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM manga WHERE source_id = ? AND remote_url = ?)
+        """
+        private const val DELETE_LIBRARY = """
+            DELETE FROM neiro_series_setting WHERE name = ? AND EXISTS (
+                SELECT 1 FROM manga
+                WHERE manga.source_id = neiro_series_setting.source_id AND manga.remote_url = neiro_series_setting.url
+                    AND manga.user_favorite_at IS NOT NULL
+            )
+        """
+
+        /** Library series without a choice, other than the one given, whose flags are those given get the choice given. */
+        private const val PIN_LIBRARY = """
+            INSERT OR IGNORE INTO neiro_series_setting(source_id, url, name, value)
+            SELECT source_id, remote_url, ?, ? FROM manga
+            WHERE user_favorite_at IS NOT NULL AND NOT (source_id = ? AND remote_url = ?)
+                AND user_chapter_flags & ? = ?
+        """
+        private const val DELETE_FOLLOWING = "DELETE FROM neiro_series_setting WHERE name = ? AND value = ?"
+        private const val OF_LINKED = """
+            SELECT s.value, t.manga_id, t.tracker_id, t.remote_id FROM neiro_series_setting s
+            JOIN manga m ON m.source_id = s.source_id AND m.remote_url = s.url
+            JOIN manga_track t ON t.manga_id = m.id
+            WHERE s.name = ?
         """
         private const val SWEEP = """
             DELETE FROM neiro_series_setting WHERE NOT EXISTS (

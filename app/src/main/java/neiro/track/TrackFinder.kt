@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.library.model.LibraryManga
@@ -128,7 +128,7 @@ class TrackFinder(
     /** What keeps a series off trackers: those [named] in [SeriesSettings.TRACKERS_UNLINKED], and a private entry. */
     class LeftOut(private val named: Set<String> = emptySet(), private val hasPrivateEntry: Boolean = false) {
         constructor(stored: String?, hasPrivateEntry: Boolean = false) :
-            this(stored?.let(SeriesSettingsImport::decodeSet).orEmpty(), hasPrivateEntry)
+            this(stored?.let(StoredSet::decode).orEmpty(), hasPrivateEntry)
 
         /** What it is put on has to be private. */
         val isPrivate: Boolean get() = hasPrivateEntry || PUBLIC in named
@@ -397,7 +397,7 @@ class TrackFinder(
 
     /** The trackers the series [key] is kept off, by their ids. */
     private fun leftOut(key: SeriesKey): Set<String> =
-        seriesSettings.get(key, SeriesSettings.TRACKERS_UNLINKED)?.let(SeriesSettingsImport::decodeSet).orEmpty()
+        seriesSettings.get(key, SeriesSettings.TRACKERS_UNLINKED)?.let(StoredSet::decode).orEmpty()
 
     /**
      * What the user did that keeps [manga] off all his trackers: he took it off, or skipped it where its ids lead. Null
@@ -450,7 +450,7 @@ class TrackFinder(
     private fun store(manga: Manga, leftOut: Set<String>) = seriesSettings.set(
         SeriesKey.of(manga),
         SeriesSettings.TRACKERS_UNLINKED,
-        leftOut.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet),
+        leftOut.ifEmpty { null }?.let(StoredSet::encode),
     )
 
     /** What the catalog said [at] a time to a series [about] whom this was known. */

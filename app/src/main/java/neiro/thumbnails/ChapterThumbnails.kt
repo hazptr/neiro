@@ -12,8 +12,9 @@ import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import mihon.core.metro.metroGraph
+import neiro.series.SeriesSettingStore
+import neiro.series.SeriesSettingStore.Pin
 import neiro.series.SeriesSettings
-import neiro.series.setChoiceAsDefault
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -37,12 +38,12 @@ import uy.kohesive.injekt.api.get
 @SingleIn(AppScope::class)
 class ChapterThumbnailPreferences internal constructor(
     private val preferences: SharedPreferences,
-    private val seriesSettings: SeriesSettings,
+    private val seriesSettings: SeriesSettingStore,
 ) {
 
     /** The app preferences Mihon's [PreferenceStore] reads, so its preferences hear of a [SharedPreferences] commit. */
     @Inject
-    constructor(context: Context, seriesSettings: SeriesSettings) : this(
+    constructor(context: Context, seriesSettings: SeriesSettingStore) : this(
         PreferenceManager.getDefaultSharedPreferences(context),
         seriesSettings,
     )
@@ -74,19 +75,19 @@ class ChapterThumbnailPreferences internal constructor(
     /**
      * The chapter settings' "Set as default": the title's state becomes the default. With [applyToExisting] every
      * library title follows it (their choices go); without, library titles keep what they show now. Both change
-     * together or neither ([setChoiceAsDefault]).
+     * together or neither ([SeriesSettingStore.changeDefault]).
      */
     suspend fun setAsDefault(manga: Manga, applyToExisting: Boolean) {
         val oldDefault = shownByDefault.get()
         val newDefault = isShown(manga)
-        seriesSettings.setChoiceAsDefault(
+        seriesSettings.changeDefault(
             manga,
             SeriesSettings.CHAPTER_THUMBNAILS,
             applyToExisting,
-            pin = ChapterThumbnails.choiceFor(oldDefault, newDefault).ifEmpty { null },
-            newDefault = ChapterThumbnails.choiceFor(newDefault, !newDefault),
+            following = ChapterThumbnails.choiceFor(newDefault, !newDefault),
             commitDefault = { preferences.edit().putBoolean(DEFAULT_KEY, newDefault).commit() },
             restoreDefault = { shownByDefault.set(oldDefault) },
+            pins = listOfNotNull(ChapterThumbnails.choiceFor(oldDefault, newDefault).ifEmpty { null }?.let(::Pin)),
         )
     }
 

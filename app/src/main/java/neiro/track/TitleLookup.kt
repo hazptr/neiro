@@ -27,7 +27,7 @@ import neiro.library.SeriesKey
 import neiro.names.SeriesName
 import neiro.network.Connection
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -212,7 +212,7 @@ class TitleLookup(
 
     /** What the user was asked or said about [manga] before. */
     fun asked(manga: Manga): Set<String> = seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
-        ?.let(SeriesSettingsImport::decodeSet)
+        ?.let(StoredSet::decode)
         .orEmpty()
 
     /** Whether the user said of what was found for [manga] that it is none of it. */

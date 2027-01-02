@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.map
 import neiro.data.db.NeiroDb
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.model.Track
 
@@ -36,18 +36,9 @@ class MatchedLinks(private val seriesSettings: SeriesSettings, private val db: N
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
 
-    private suspend fun read(): Int = db.query(
-        """
-        SELECT s.value, t.tracker_id, t.remote_id, t.manga_id FROM neiro_series_setting s
-        JOIN manga m ON m.source_id = s.source_id AND m.remote_url = s.url
-        JOIN manga_track t ON t.manga_id = m.id
-        WHERE s.name = ?
-        """,
-        SeriesSettings.TRACKERS_MATCHED,
-    ) {
-        val isMatched = nameOf(getLong(1)!!, getLong(2)!!) in SeriesSettingsImport.decodeSet(getString(0)!!)
-        getLong(3)!!.takeIf { isMatched }
-    }.filterNotNull().distinct().size
+    private suspend fun read(): Int = seriesSettings.ofLinked(SeriesSettings.TRACKERS_MATCHED)
+        .filter { nameOf(it.trackerId, it.remoteId) in StoredSet.decode(it.value) }
+        .distinctBy { it.mangaId }.size
 
     /** Those of [tracks], the links of [manga], by their trackers' ids. */
     fun among(manga: Manga, tracks: List<Track>): Set<Long> {
@@ -66,13 +57,13 @@ class MatchedLinks(private val seriesSettings: SeriesSettings, private val db: N
         of(manga).filterTo(HashSet()) { it.substringBefore(':').toLongOrNull() !in trackerIds }
 
     private fun of(manga: Manga): Set<String> = seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKERS_MATCHED)
-        ?.let(SeriesSettingsImport::decodeSet)
+        ?.let(StoredSet::decode)
         .orEmpty()
 
     private fun set(manga: Manga, matched: Set<String>) = seriesSettings.set(
         SeriesKey.of(manga),
         SeriesSettings.TRACKERS_MATCHED,
-        matched.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet),
+        matched.ifEmpty { null }?.let(StoredSet::encode),
     )
 
     private fun nameOf(trackerId: Long, remoteId: Long) = "$trackerId:$remoteId"

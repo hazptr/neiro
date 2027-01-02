@@ -12,8 +12,9 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.chapters.LockedFilterPreferences
 import neiro.library.SeriesKey
+import neiro.series.SeriesSettingStore
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -31,7 +32,7 @@ import uy.kohesive.injekt.api.get
 @SingleIn(AppScope::class)
 class ChapterUploadsPreferences(
     private val preferenceStore: PreferenceStore,
-    private val seriesSettings: SeriesSettings,
+    private val seriesSettings: SeriesSettingStore,
 ) {
 
     /** Groups whose uploads are excluded when a title first lists them. */
@@ -66,15 +67,15 @@ class ChapterUploadsPreferences(
         manga,
         SeriesSettings.UPLOADS_SEEDED,
         emptySet(),
-        encode = { it.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet) },
-        decode = SeriesSettingsImport::decodeSet,
+        encode = { it.ifEmpty { null }?.let(StoredSet::encode) },
+        decode = StoredSet::decode,
     )
 
     /** Sets [seeded] for [manga], returning once it is stored: it must hold every group excluded with it. */
     suspend fun setSeeded(manga: Manga, groups: Set<String>) = seriesSettings.setNow(
         SeriesKey.of(manga),
         SeriesSettings.UPLOADS_SEEDED,
-        groups.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet),
+        groups.ifEmpty { null }?.let(StoredSet::encode),
     )
 
     /** The uploads the reader picked for the title's chapters, for One per chapter; in backups with the series. */
