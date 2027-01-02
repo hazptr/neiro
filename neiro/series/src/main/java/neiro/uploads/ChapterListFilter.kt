@@ -157,6 +157,24 @@ object ChapterListFilter {
         return UploadPicks.Lookup(settings.picks, cells).pick(cell)
     }
 
+    /**
+     * The uploads that each of [chapters] shown in its language can be read in, by id and itself among them, in either
+     * mode. Where the reader picked one each stands for itself alone.
+     */
+    fun uploads(chapters: List<Chapter>, settings: Settings, keepId: Long?): Map<Long, List<Chapter>> {
+        val kept = { chapter: Chapter -> chapter.url in settings.keptUrls }
+        val waited = HashSet<Long>()
+        if (settings.picks.isNotEmpty()) {
+            val cells = SameChapter.cells(chapters, kept)
+            val picks = UploadPicks.Lookup(settings.picks, cells)
+            cells.filter { picks.pick(it) != null }.forEach { cell -> cell.mapTo(waited) { it.id } }
+        }
+        val shown = ChapterLanguageFilter.shown(chapters, settings.hiddenLanguages, keepId) { it }
+        return SameChapter.cells(shown, kept)
+            .flatMap { cell -> cell.map { it.id to if (it.id in waited) listOf(it) else cell } }
+            .toMap()
+    }
+
     /** The other uploads of the chapter [id], one of [chapters], in either mode: the next best first. */
     fun others(chapters: List<Chapter>, settings: Settings, id: Long): List<Chapter> =
         copies(ChapterLanguageFilter.shown(chapters, settings.hiddenLanguages, id) { it }, settings, id)

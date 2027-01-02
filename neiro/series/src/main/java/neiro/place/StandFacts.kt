@@ -48,7 +48,7 @@ class StandFacts(
         if (!last.read && all.none { it.id == chapterId && it.read }) return last
         val following = through.shown.dropWhile { it.id != last.id }
             .firstOrNull { numberOrId(it) != numberOrId(last) } ?: return null
-        return through.locks.openUpTo(following)
+        return through.upToLock(following)
             .firstOrNull { !onlyDownloaded || it.id in downloaded }
     }
 

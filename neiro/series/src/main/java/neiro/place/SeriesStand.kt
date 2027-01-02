@@ -110,8 +110,8 @@ data class SeriesStand(
                 hasBegun = facts.all.filter { it.read }.distinctBy(::numberOrId).size >= BEGUN,
                 isSold = stand.chapter?.isSold(now) == true,
                 changesAt = facts.nextOpening(now),
-                nextCame = place.next?.dateFetch,
-                arrivals = if (place.next == null) emptyList() else arrivals(place.ahead, now),
+                nextCame = place.next?.let(through.uploads)?.minOf { it.dateFetch },
+                arrivals = if (place.next == null) emptyList() else arrivals(place.ahead, through.uploads, now),
                 pace = through.pace,
             )
         }
@@ -177,15 +177,20 @@ data class SeriesStand(
         }
 
         /**
-         * When each of [ahead] could be read here first: once it was there, and it and those before it that were locked
-         * had opened.
+         * When each of [ahead] could be read here first: once the first of its [uploads] was there and open, and those
+         * before it that were locked had opened.
          */
-        private fun arrivals(ahead: List<Chapter>, now: Instant): List<Instant> {
-            var opened = Instant.DISTANT_PAST
+        private fun arrivals(ahead: List<Chapter>, uploads: (Chapter) -> List<Chapter>, now: Instant): List<Instant> {
+            fun opened(upload: Chapter) =
+                (upload.contentAccess as? ContentAccess.Scheduled)?.unlockAt?.takeIf { it <= now }
+                    ?: Instant.DISTANT_PAST
+
+            var allOpened = Instant.DISTANT_PAST
             return ahead.map { chapter ->
-                (chapter.contentAccess as? ContentAccess.Scheduled)?.unlockAt?.takeIf { it <= now }
-                    ?.let { opened = maxOf(opened, it) }
-                maxOf(chapter.dateFetch, opened)
+                val first = uploads(chapter).filter { it.id == chapter.id || !it.isSold(now) }
+                    .minBy { maxOf(it.dateFetch, opened(it)) }
+                allOpened = maxOf(allOpened, opened(first))
+                maxOf(first.dateFetch, allOpened)
             }
         }
     }

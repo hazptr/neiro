@@ -32,7 +32,10 @@ it. `Place`, which works it out, is `internal`. **Don't look at a chapter's lock
   `SeriesStand.isSold`): its source sells it.
 - A series counts as begun with three chapters read. Uploads of one chapter count once.
 - Nothing is written when a chapter opens. Who stays on screen waits for `changesAt` (`waitUntil`) and asks again.
-- A chapter that opened is new from then on, and so are those behind it: nobody could go on to them before.
+- A chapter that opened is new from then on, and so are those behind it: nobody could go on to them before. It isn't new if
+  another of its uploads could be read before, unless the user picked the one that opened. One that was downloaded or begun while
+  it was locked still counts as new when it opens.
+- With Downloaded only in All uploads, a downloaded upload that is open stands for a locked one wherever its row is.
 
 ## What the reader goes through
 
