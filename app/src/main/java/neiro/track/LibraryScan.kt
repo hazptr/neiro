@@ -37,7 +37,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
-import neiro.details.sourceTitle
 import neiro.network.networkChanges
 import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
@@ -399,27 +398,26 @@ class LibraryScan(
 
     /**
      * Goes on with the scan: ids first, as they bring the most, then a series at a time from each source, from a few
-     * sources at once, and last the titles, [pace] apart. The trackers are asked for one series at a time.
+     * sources at once, and last the titles. The trackers are asked for one series at a time.
      */
-    internal suspend fun run(longest: Duration = LONGEST, pace: Duration = PACE): AutoTracking.Outcome =
-        running.withLock {
-            val pass = Pass(TimeSource.Monotonic.markNow() + longest)
-            logins.triesAgain()
-            try {
-                store.open(ScanStep.IDS).forEach { pass.follow(it) }
-                coroutineScope {
-                    val slots = Semaphore(SOURCES)
-                    store.openAtSource().forEach { (source, series) ->
-                        launch { slots.withPermit { pass.ask(source, series) } }
-                    }
+    internal suspend fun run(longest: Duration = LONGEST): AutoTracking.Outcome = running.withLock {
+        val pass = Pass(TimeSource.Monotonic.markNow() + longest)
+        logins.triesAgain()
+        try {
+            store.open(ScanStep.IDS).forEach { pass.follow(it) }
+            coroutineScope {
+                val slots = Semaphore(SOURCES)
+                store.openAtSource().forEach { (source, series) ->
+                    launch { slots.withPermit { pass.ask(source, series) } }
                 }
-                store.open(ScanStep.TITLE).forEach { pass.lookUp(it, pace) }
-            } finally {
-                turn.value = null
-                withContext(NonCancellable) { auto.save() }
             }
-            pass.end()
+            store.open(ScanStep.TITLE).forEach { pass.lookUp(it) }
+        } finally {
+            turn.value = null
+            withContext(NonCancellable) { auto.save() }
         }
+        pass.end()
+    }
 
     /** One [run], which stops at [end]. */
     private inner class Pass(private val end: TimeSource.Monotonic.ValueTimeMark) {
@@ -565,8 +563,8 @@ class LibraryScan(
             }
         }
 
-        /** Has MangaBaka look for the series [id] by its title, no sooner than [pace] after the one before. */
-        suspend fun lookUp(id: Long, pace: Duration) {
+        /** Has MangaBaka look for the series [id] by its title. */
+        suspend fun lookUp(id: Long) {
             if (isTimeUp || looksUpNoMore) return
             try {
                 val manga = getManga.await(id) ?: return settle(id, ScanResult.NOTHING)
@@ -579,7 +577,6 @@ class LibraryScan(
                     finder.ready(manga).isNotEmpty() || !said.matchesWithMangaBaka() || wishes.asked(manga).isGivenUp ->
                         return follow(id)
                 }
-                val isKnown = identity.knownByName(manga) != null
                 // Locked or in incognito since a moment ago
                 val matches = identity.byName(manga) ?: return settleClosed(manga)
                 unanswered = 0
@@ -593,7 +590,6 @@ class LibraryScan(
                     // With another of its name it may not be this one
                     else -> settle(id, ScanResult.NOT_TRACKED, NotTracked.SEVERAL_MATCHES)
                 }
-                if (!isKnown) delay(if (manga.title == manga.sourceTitle) pace else pace * 2)
             } catch (e: Exception) {
                 failed(id, by = null, e)
             }
@@ -711,9 +707,6 @@ class LibraryScan(
 
         /** Android stops work after ten minutes. */
         val LONGEST = 8.minutes
-
-        /** MangaBaka takes 30 a minute by title: all at once would leave none for a page the user opens. */
-        val PACE = 2.seconds
 
         /** Any longer without a step is said. */
         val STILL = 10.seconds

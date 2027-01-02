@@ -548,7 +548,7 @@ class TrackingWorld(
     /** Goes on with the scan. */
     suspend fun scanned(longest: Duration = 1.minutes): AutoTracking.Outcome {
         isScanWaiting = false
-        return scan.run(longest, pace = Duration.ZERO)
+        return scan.run(longest)
     }
 
     /** Scans the library, from start to end. */
@@ -560,7 +560,7 @@ class TrackingWorld(
     /** From now on the scan's worker runs each time it is asked for, as in the app: nobody else says when a new login does. */
     fun worksByItself() {
         every { ScanWorker.start(any()) } answers {
-            val _ = appScope.launch { scan.run(1.minutes, pace = Duration.ZERO) }
+            val _ = appScope.launch { scan.run(1.minutes) }
         }
     }
 

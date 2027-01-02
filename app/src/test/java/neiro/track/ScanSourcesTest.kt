@@ -278,7 +278,7 @@ class ScanSourcesTest {
         val others = scope.coroutineContext.job.children.toSet()
         scan.start()
         (scope.coroutineContext.job.children.toSet() - others).joinAll()
-        return scan.run(longest, pace = Duration.ZERO)
+        return scan.run(longest)
     }
 
     private suspend fun state() = scan.state.first()
@@ -411,7 +411,7 @@ class ScanSourcesTest {
             val (had, off) = (1L..5L).filter { it != first.await() }
             sourceAsked.add(had)
             tracking.wishes.leaveOutEverywhere(manga(off)!!)
-            scan.run(pace = Duration.ZERO) shouldBe AutoTracking.Outcome.DONE
+            scan.run() shouldBe AutoTracking.Outcome.DONE
             asked.size shouldBe 4
             asked.count { it == first.await() } shouldBe 2
         }

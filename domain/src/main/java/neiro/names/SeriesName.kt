@@ -17,6 +17,10 @@ object SeriesName {
      */
     fun key(title: String): String = words(title).joinToString("").ifEmpty { title }
 
+    /** [title] as it is written, without notes on the edition. */
+    fun withoutEdition(title: String): String =
+        title.replace(EDITION, " ").split(' ').filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { title }
+
     /**
      * Whether [title] is a spin-off, sequel or fan comic of the series [name]: it has the whole name in it. A name of
      * one word counts only at the start; elsewhere it may be just a word.
@@ -92,7 +96,10 @@ object SeriesName {
         .filter { it.isNotEmpty() }
 
     private val EDITION =
-        Regex("""[(\[](?:(?:official|fully?|digital|colou?r(?:ed)?|comics?|version|edition)\s*)+[)\]]""")
+        Regex(
+            """[(\[](?:(?:official|fully?|digital|colou?r(?:ed)?|comics?|version|edition)\s*)+[)\]]""",
+            RegexOption.IGNORE_CASE,
+        )
     private val APOSTROPHE = Regex("""['’‘`]""")
     private val NOT_A_LETTER = Regex("""[^\p{L}\p{M}\p{N}]+""")
 }

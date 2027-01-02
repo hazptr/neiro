@@ -13,6 +13,13 @@ import kotlin.time.Instant
 class SeriesNameTest {
 
     @Test
+    fun `without notes on the edition a title stays as it is written`() {
+        SeriesName.withoutEdition("Harbour: The Pier! (Official Colored) ") shouldBe "Harbour: The Pier!"
+        SeriesName.withoutEdition("Harbour (Season 2)") shouldBe "Harbour (Season 2)"
+        SeriesName.withoutEdition("(Official)") shouldBe "(Official)"
+    }
+
+    @Test
     fun `case, accents, punctuation and edition notes don't matter`() {
         val key = SeriesName.key("The Baker's Étude × Rain")
         listOf(

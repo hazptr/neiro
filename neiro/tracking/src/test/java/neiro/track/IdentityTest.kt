@@ -146,6 +146,17 @@ class IdentityTest {
     }
 
     @Test
+    fun `its other names are asked for only where its title has nothing`() = runBlocking<Unit> {
+        entries = listOf(entry(9, called = "Minato"))
+        val series = series.copy(altTitles = listOf("Minato", "Pier"))
+        byName(series) shouldBe listOf("9")
+        asked shouldContainExactly listOf("Harbour", "Minato", "Pier")
+        asked.clear()
+        byName(series.copy(title = "Minato")) shouldBe listOf("9")
+        asked shouldContainExactly listOf("Minato")
+    }
+
+    @Test
     fun `an entry he said no to isn't found by the name again, others are`() = runBlocking<Unit> {
         entries = listOf(entry(9), entry(10, by = "Mori Ren"))
         byName() shouldBe listOf("9", "10")

@@ -143,11 +143,13 @@ class Identity internal constructor(
         knownByName(manga)?.let { return it }
         if (!mayAsk(manga)) return null
         for (title in titlesOf(manga)) {
-            val found = SameSeries.named(title, catalog.called(title))
+            val found = named(title)
             if (found.isNotEmpty()) return keep(manga, found)
         }
-        return keep(manga, emptyList())
+        return keep(manga, othersOf(manga).flatMap { named(it) }.distinctBy { it.id })
     }
+
+    private suspend fun named(title: String): List<CatalogEntry> = SameSeries.named(title, catalog.called(title))
 
     /** What [byName] gave before, null when that is nothing or too long ago. */
     suspend fun knownByName(manga: Manga): List<Match>? = db.queryOne(
@@ -164,13 +166,20 @@ class Identity internal constructor(
     /** The user searched for the name of [manga] himself, and MangaBaka [found] these: nobody has to ask that again. */
     suspend fun heard(manga: Manga, found: List<CatalogEntry>) {
         if (!mayAsk(manga)) return
-        val named = titlesOf(manga).map { SameSeries.named(it, found) }.find { it.isNotEmpty() }
-        val _ = keep(manga, named.orEmpty())
+        // Without one it may still have it by another name
+        val named = titlesOf(manga).map { SameSeries.named(it, found) }.find { it.isNotEmpty() } ?: return
+        val _ = keep(manga, named)
     }
 
     /** What [manga] is called here, then at its source, where the user gave it another title. */
     private fun titlesOf(manga: Manga): List<String> =
         listOf(manga.title, manga.sourceTitle).distinctBy(SeriesName::key)
+
+    /** Its other names, which are asked for only where MangaBaka has nothing by [titlesOf]: each is a request. */
+    private fun othersOf(manga: Manga): List<String> {
+        val titles = titlesOf(manga).mapTo(HashSet(), SeriesName::key)
+        return SeriesName.all(manga).filter { SeriesName.key(it) !in titles }.take(MOST_NAMES)
+    }
 
     private suspend fun keep(manga: Manga, named: List<CatalogEntry>): List<Match> {
         val isNot = wishes.asked(manga).isNot
@@ -206,7 +215,7 @@ class Identity internal constructor(
 
     /** What an answer by the name of [manga] is kept under: with other names, or once it isn't one of them, it is asked again. */
     private fun aboutOf(manga: Manga): String = listOf(
-        titlesOf(manga).map(SeriesName::key),
+        (titlesOf(manga) + othersOf(manga)).map(SeriesName::key),
         People.of(peopleOf(manga)).sorted(),
         wishes.asked(manga).isNot.sorted(),
     ).joinToString("\n")
@@ -219,6 +228,7 @@ class Identity internal constructor(
 
     private companion object {
         val FRESH = 30.days
+        const val MOST_NAMES = 5
         val BY_ID = NeiroTables.SeriesWork.name
         val BY_NAME = NeiroTables.TitleMatch.name
     }

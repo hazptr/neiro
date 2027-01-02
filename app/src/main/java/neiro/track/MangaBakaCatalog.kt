@@ -14,14 +14,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.okio.decodeFromBufferedSource
+import logcat.LogPriority
+import neiro.names.SeriesName
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -33,15 +37,19 @@ import kotlin.time.TimeSource
 @SingleIn(AppScope::class)
 class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) : Catalog {
 
-    // It took two lookups by id a second for over a minute, and refused some at four
+    // It takes 180 of all others a minute
     private val client by lazy {
-        networkHelper.client.newBuilder().rateLimit(permits = 5, period = 3.seconds).build()
+        networkHelper.client.newBuilder().rateLimit(permits = 17, period = 6.seconds).build()
     }
 
-    // It takes 30 of these a minute
+    // And 30 of these
     private val searchClient by lazy {
-        networkHelper.client.newBuilder().rateLimit(permits = 30, period = 1.minutes).build()
+        networkHelper.client.newBuilder().rateLimit(permits = 3, period = 6.seconds).build()
     }
+
+    /** Whether it still finds entries by their full titles as it did: its new address for that may change. */
+    @Volatile
+    private var hasMatches = true
 
     /** Until when it wants to be left alone. */
     @Volatile
@@ -56,7 +64,24 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) : C
         return get(url, Search.serializer(), searchClient)?.data.orEmpty()
     }
 
-    override suspend fun called(title: String): List<CatalogEntry> = search(title)
+    override suspend fun called(title: String): List<CatalogEntry> {
+        // It has no title with the notes some sources add
+        val name = SeriesName.withoutEdition(title)
+        if (!hasMatches || name.length > LONGEST_TITLE) return search(name)
+        return matches(name) ?: search(name).also { hasMatches = false }
+    }
+
+    /** Null when it has no such address any more, or says what nobody here can read. */
+    private suspend fun matches(title: String): List<CatalogEntry>? {
+        val url = url("series/match", version = 2).addQueryParameter("schema", "full")
+            .addQueryParameter("q", title).addQueryParameter("limit", "$MOST_MATCHES").build()
+        return try {
+            get(url, MangaBakaMatches.serializer())?.entries
+        } catch (e: SerializationException) {
+            logcat(LogPriority.WARN, e) { "MangaBaka: matches in another form" }
+            null
+        }
+    }
 
     override suspend fun byId(tracker: MangaTracker, id: String): List<CatalogEntry> {
         if (tracker == MangaTracker.MangaBaka) {
@@ -82,7 +107,8 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) : C
     internal suspend fun details(id: String): JsonObject? =
         get(url("series").addPathSegment(id).build(), JsonObject.serializer())?.get("data") as? JsonObject
 
-    private fun url(path: String): HttpUrl.Builder = "https://api.mangabaka.org/v1/$path".toHttpUrl().newBuilder()
+    private fun url(path: String, version: Int = 1): HttpUrl.Builder =
+        "https://api.mangabaka.org/v$version/$path".toHttpUrl().newBuilder()
 
     /** Null when it doesn't know it, or [url] isn't something it can be asked. */
     private suspend fun <T> get(
@@ -93,7 +119,7 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) : C
         ask(url, client).use { answer ->
             when {
                 answer.isSuccessful -> json.decodeFromBufferedSource(type, answer.body.source())
-                answer.code == 404 || answer.code == 400 -> null
+                answer.code in UNKNOWN -> null
                 else -> throw HttpException(answer.code)
             }
         }
@@ -137,6 +163,9 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) : C
 
     private companion object {
         private const val MOST = 20
+        private const val MOST_MATCHES = 50
+        private const val LONGEST_TITLE = 500
+        private val UNKNOWN = setOf(400, 404, 410)
         private const val TOO_MANY_REQUESTS = 429
         private val REST = 10.seconds
         private val LONGEST_REST = 1.minutes

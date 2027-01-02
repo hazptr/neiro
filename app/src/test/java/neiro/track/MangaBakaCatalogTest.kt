@@ -25,11 +25,13 @@ class MangaBakaCatalogTest {
     private val answers = HashMap<String, Pair<Int, String>>()
     private var retryAfter = "0"
     private var requests = 0
+    private val queries = ArrayList<String>()
     private val client = OkHttpClient.Builder().addInterceptor(
         Interceptor { chain ->
             val url = chain.request().url
             val (code, body) = answers[url.encodedPath.removePrefix("/v1/")] ?: (404 to "{}")
             requests++
+            url.queryParameter("q")?.let(queries::add)
             Response.Builder().header(
                 "Retry-After",
                 retryAfter,
@@ -37,7 +39,9 @@ class MangaBakaCatalogTest {
                 .body(body.toResponseBody()).build()
         },
     ).build()
-    private val catalog = MangaBakaCatalog(
+    private val catalog = catalog()
+
+    private fun catalog() = MangaBakaCatalog(
         mockk { every { client } returns this@MangaBakaCatalogTest.client },
         Json { ignoreUnknownKeys = true },
     )
@@ -95,6 +99,49 @@ class MangaBakaCatalogTest {
             ids = mapOf(MangaTracker.MangaBaka to "1", MangaTracker.AniList to "5"),
         )
         bare.names shouldBe emptyList()
+    }
+
+    @Test
+    fun `by a title it is asked at its new address, which has other names for the same`() = runBlocking<Unit> {
+        answers["/v2/series/match"] = 200 to """{"status":200,"data":[{"id":1,"state":"active","merged_with":null,
+            "titles":[{"language":"ja","traits":["native"],"title":"港","note":null,"is_primary":true},
+            {"language":"en","traits":["official"],"title":"Harbour","note":null,"is_primary":true},
+            {"language":"en","traits":[],"title":"The Harbour","note":null,"is_primary":false}],
+            "authors":["Ito Aki"],"artists":["Mori Ren"],"published":{"start_date":"2019-04-01","end_date":null},
+            "type":"manga","total_chapters":41,"source":{"anilist":{"id":5,"rating":81},"kitsu":{"id":null}},
+            "cover":{"raw":"raw","x150":"150","x250":"250","x350":"350"},
+            "tags":[{"id":3,"name":"Drama","is_genre":true},{"id":4,"name":"Sea","is_genre":false}]}]}"""
+        val entry = catalog.called("Harbour (Official)").single()
+        queries.single() shouldBe "Harbour"
+        entry.names shouldBe listOf("Harbour", "港", "Harbour", "The Harbour")
+        entry.people shouldBe listOf("Ito Aki", "Mori Ren")
+        (entry.genres to entry.chapters) shouldBe (listOf("Drama") to 41)
+        Match.of(entry) shouldBe Match(
+            title = "Harbour",
+            type = "manga",
+            year = 2019,
+            cover = "350",
+            ids = mapOf(MangaTracker.MangaBaka to "1", MangaTracker.AniList to "5"),
+        )
+    }
+
+    @Test
+    fun `where that address is gone or answers in another form the search is asked instead`() = runBlocking<Unit> {
+        answers["series/search"] = 200 to """{"data":[{"id":7,"type":"manga","title":"Harbour"}]}"""
+        listOf(404 to "{}", 200 to """{"data":[{"id":1,"type":"manga","names":[]}]}""", 200 to "<html>").forEach {
+            answers["/v2/series/match"] = it
+            val catalog = catalog()
+            requests = 0
+            repeat(2) { catalog.called("Harbour").single().id shouldBe 7 }
+            // It isn't tried again until the app is opened anew
+            requests shouldBe 3
+        }
+        // No answer isn't another form
+        answers["/v2/series/match"] = 503 to "{}"
+        val catalog = catalog()
+        shouldThrow<HttpException> { catalog.called("Harbour") }
+        answers["/v2/series/match"] = 200 to """{"data":[]}"""
+        catalog.called("Harbour") shouldBe emptyList()
     }
 
     @Test
