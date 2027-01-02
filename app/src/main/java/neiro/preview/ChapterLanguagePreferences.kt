@@ -1,16 +1,13 @@
 package neiro.preview
 
-import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
 import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import mihon.core.metro.metroGraph
 import neiro.series.SeriesSettingStore
 import neiro.series.SeriesSettingStore.Pin
 import neiro.series.SeriesSettings
@@ -18,8 +15,6 @@ import neiro.series.StoredSet
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.manga.model.Manga
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /**
  * How a title's chapter rows name their language ([ChapterLanguageDisplay]), and the languages whose chapters it
@@ -97,15 +92,5 @@ class ChapterLanguagePreferences internal constructor(
 
     companion object {
         const val DEFAULT_KEY = "pref_neiro_chapter_language_display"
-
-        /** For Mihon code without a context (chapter filters, the series view model). */
-        val instance: ChapterLanguagePreferences by lazy {
-            Injekt.get<Application>().metroGraph<ChapterLanguageGraph>().chapterLanguagePreferences
-        }
     }
-}
-
-@ContributesTo(AppScope::class)
-interface ChapterLanguageGraph {
-    val chapterLanguagePreferences: ChapterLanguagePreferences
 }

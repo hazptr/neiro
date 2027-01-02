@@ -778,14 +778,12 @@ internal class PinnedApp(
             mockkObject(*objects)
             every { AutoTrackingWorker.start(any()) } returns Unit
             every { AutoTrackingWorker.isRunning(any()) } returns MutableStateFlow(false)
-            every { ChapterLanguagePreferences.instance } answers { app.now.languages }
             every { AutoTracking.instance } answers { app.now.auto }
             every { SeriesLists.graph } answers {
                 mockk<ChapterUploadsGraph> {
                     every { mangaRepository } answers { app.now.mangas }
                     every { chapterRepository } answers { app.now.chapters }
                     every { chapterUploadsPreferences } answers { app.now.uploads }
-                    every { lockedFilterPreferences } answers { app.now.lockedFilter }
                     every { seriesListFilter } answers { app.now.lists }
                     every { shownUploads } answers { app.now.shown }
                     every { chapterListCounts } answers { app.now.counts }
@@ -801,7 +799,6 @@ internal class PinnedApp(
         }
 
         private val objects = arrayOf(
-            ChapterLanguagePreferences.Companion,
             AutoTracking.Companion,
             AutoTrackingWorker.Companion,
             SeriesLists,

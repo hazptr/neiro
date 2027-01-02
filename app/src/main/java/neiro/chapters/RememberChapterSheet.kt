@@ -4,25 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
-import kotlinx.coroutines.launch
-import mihon.core.metro.metroGraph
 import neiro.library.SeriesKey
 import neiro.preview.ChapterLanguageDisplay
-import neiro.preview.ChapterLanguageGraph
-import neiro.story.ChapterOrderPreferences
+import neiro.preview.ChapterLanguagePreferences
 import neiro.story.ChapterWork
-import neiro.thumbnails.rememberChapterThumbnailsShown
-import neiro.thumbnails.setChapterThumbnailsShown
+import neiro.thumbnails.ChapterThumbnailPreferences
 import neiro.uploads.ChapterUploads
-import neiro.uploads.ChapterUploadsGraph
 import neiro.uploads.ChapterUploadsPreferences
-import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.MangaUpdate
-import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.presentation.core.util.collectAsState
 
 /**
@@ -36,10 +27,9 @@ fun rememberChapterSheetModel(viewModel: MangaViewModel, work: ChapterWork): Cha
     val availableScanlators = series.availableScanlators
     val excludedScanlators = series.excludedScanlators
     val downloadedOnly = series.downloadedOnly
-    val context = LocalContext.current
-    val uploadsGraph = remember { context.metroGraph<ChapterUploadsGraph>() }
-    val languagePreferences = remember { context.metroGraph<ChapterLanguageGraph>().chapterLanguagePreferences }
-    val uploadsPreferences = uploadsGraph.chapterUploadsPreferences
+    val settings = viewModel.chapterSettings
+    val languagePreferences = settings.languages
+    val uploadsPreferences = settings.uploads
     val key = SeriesKey.of(manga)
 
     val hiddenPreference = remember(key) { languagePreferences.hidden(manga) }
@@ -68,8 +58,8 @@ fun rememberChapterSheetModel(viewModel: MangaViewModel, work: ChapterWork): Cha
         sortDescending = manga.sortDescending(),
         fromPlace = work.input.fromPlace,
         displayMode = manga.displayMode,
-        languageDisplay = rememberChapterLanguageDisplay(manga),
-        thumbnails = rememberChapterThumbnailsShown(manga),
+        languageDisplay = rememberLanguageDisplay(languagePreferences, manga),
+        thumbnails = rememberThumbnailsShown(settings.thumbnails, manga),
         preferred = remember(preferred) { preferred.mapTo(HashSet(), ChapterUploads::normalized) },
         blocked = remember(blocked) { blocked.mapTo(HashSet(), ChapterUploads::normalized) },
         facts = work.facts,
@@ -83,7 +73,7 @@ fun rememberChapterSheetModel(viewModel: MangaViewModel, work: ChapterWork): Cha
         onUnread = viewModel::setUnreadFilter,
         onDownloaded = viewModel::setDownloadedFilter,
         onBookmarked = viewModel::setBookmarkedFilter,
-        onLocked = { LockedFilterPreferences.instance.set(manga, it) },
+        onLocked = { settings.locked.set(manga, it) },
         onLanguagesHidden = hiddenPreference::set,
         onOnePerChapter = { onePerChapter ->
             val newMode = if (onePerChapter) ChapterUploads.Mode.ONE_PER_CHAPTER else ChapterUploads.Mode.ALL_UPLOADS
@@ -115,32 +105,23 @@ fun rememberChapterSheetModel(viewModel: MangaViewModel, work: ChapterWork): Cha
             )
         },
         onSort = { sorting ->
-            ChapterOrderPreferences.instance.set(manga, false)
+            settings.order.set(manga, false)
             if (sorting != manga.sorting) viewModel.setSorting(sorting)
         },
         onDirection = { descending ->
-            ChapterOrderPreferences.instance.set(manga, false)
+            settings.order.set(manga, false)
             // Mihon's view model flips the direction of the mode it has
             if (descending != manga.sortDescending()) viewModel.setSorting(manga.sorting)
         },
-        onFromPlace = { ChapterOrderPreferences.instance.set(manga, true) },
+        onFromPlace = { settings.order.set(manga, true) },
         onDisplayMode = viewModel::setDisplayMode,
         onLanguageDisplay = { languagePreferences.setDisplay(manga, it) },
-        onThumbnails = { setChapterThumbnailsShown(manga, it) },
-        onClearFilters = {
-            LockedFilterPreferences.instance.set(manga, TriState.DISABLED)
-            uploadsGraph.appScope.launch { uploadsGraph.mangaRepository.clearFilters(manga) }
-        },
+        onThumbnails = { settings.thumbnails.setShown(manga, it) },
+        onClearFilters = { settings.clearFilters(manga) },
         onReset = viewModel::resetToDefaultSettings,
         onSetAsDefault = viewModel::setCurrentSettingsAsDefault,
     )
     return state to actions
-}
-
-/** All of [manga]'s Show filters that are Mihon's off at once: Mihon's setters each write the flags they were given. */
-internal suspend fun MangaRepository.clearFilters(manga: Manga) {
-    val filters = Manga.CHAPTER_UNREAD_MASK or Manga.CHAPTER_DOWNLOADED_MASK or Manga.CHAPTER_BOOKMARKED_MASK
-    val _ = update(MangaUpdate(manga.id) { chapterFlags = manga.chapterFlags and filters.inv() })
 }
 
 private fun Iterable<String>.without(group: String): List<String> =
@@ -148,11 +129,18 @@ private fun Iterable<String>.without(group: String): List<String> =
 
 /** How [manga]'s chapter rows name their language, following its choice and the default. */
 @Composable
-private fun rememberChapterLanguageDisplay(manga: Manga): ChapterLanguageDisplay {
-    val context = LocalContext.current
-    val preferences = remember { context.metroGraph<ChapterLanguageGraph>().chapterLanguagePreferences }
+private fun rememberLanguageDisplay(preferences: ChapterLanguagePreferences, manga: Manga): ChapterLanguageDisplay {
     val key = SeriesKey.of(manga)
     val flow = remember(key) { preferences.displayChanges(manga) }
     val initial = remember(key) { preferences.display(manga) }
+    return flow.collectAsState(initial).value
+}
+
+/** Whether [manga]'s chapters show thumbnails, following its choice and the default. */
+@Composable
+private fun rememberThumbnailsShown(preferences: ChapterThumbnailPreferences, manga: Manga): Boolean {
+    val key = SeriesKey.of(manga)
+    val flow = remember(key) { preferences.shownChanges(manga) }
+    val initial = remember(key) { preferences.isShown(manga) }
     return flow.collectAsState(initial).value
 }

@@ -1,6 +1,5 @@
 package neiro.thumbnails
 
-import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
@@ -11,7 +10,6 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.coil.ChapterThumbnailImage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import mihon.core.metro.metroGraph
 import neiro.series.SeriesSettingStore
 import neiro.series.SeriesSettingStore.Pin
 import neiro.series.SeriesSettings
@@ -21,8 +19,6 @@ import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterThumbnail
 import tachiyomi.domain.manga.model.Manga
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /**
  * Whether a title's chapters show their thumbnails: the title's own choice, else the global default (on), for
@@ -96,11 +92,6 @@ class ChapterThumbnailPreferences internal constructor(
 
         /** A title's choice as older builds kept it in the app preferences, followed by `<source>_<url>`. */
         const val TITLE_PREFIX = "neiro_chapter_thumbnails_"
-
-        /** For Mihon code without a context (the series view model, the screen's callbacks). */
-        val instance: ChapterThumbnailPreferences by lazy {
-            Injekt.get<Application>().metroGraph<ChapterThumbnailsGraph>().chapterThumbnailPreferences
-        }
     }
 }
 
@@ -133,11 +124,7 @@ object ChapterThumbnails {
 
 /**
  * The chapter row's thumbnail (Mihon's `MangaChapterListItem` pads a row without one as usual); [shown] is read once
- * per screen with [rememberChapterThumbnailsShown].
+ * per screen.
  */
 fun chapterThumbnail(manga: Manga, chapter: Chapter, shown: Boolean): Any? =
     ChapterThumbnails.image(manga.source, chapter.thumbnail, shown)
-
-/** The chapter settings' check box (Mihon's per-title flag stays untouched). */
-fun setChapterThumbnailsShown(manga: Manga, shown: Boolean) =
-    ChapterThumbnailPreferences.instance.setShown(manga, shown)

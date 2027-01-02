@@ -49,6 +49,7 @@ class StoryViewModel(
     private val trackings: SeriesTrackings,
     private val chapters: ChapterRepository,
     private val ahead: SeriesAhead,
+    internal val order: ChapterOrderPreferences,
 ) : ViewModel() {
 
     private var place: SeriesPlace? by mutableStateOf(null)
@@ -106,7 +107,7 @@ class StoryViewModel(
         isPrepared = true
         viewModelScope.launch(Dispatchers.Default) {
             val state = states.filterIsInstance<MangaViewModel.State.Success>().first()
-            inputs.compareAndSet(null, ChapterInput.of(loaders.context, state, ahead.of(state.manga.id)?.stand))
+            inputs.compareAndSet(null, ChapterInput.of(loaders.context, order, state, ahead.of(state.manga.id)?.stand))
         }
     }
 

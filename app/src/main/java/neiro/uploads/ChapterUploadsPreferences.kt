@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
-import neiro.chapters.LockedFilterPreferences
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettingStore
 import neiro.series.SeriesSettings
@@ -125,7 +124,6 @@ interface ChapterUploadsGraph {
     val mangaRepository: MangaRepository
     val chapterRepository: ChapterRepository
     val libraryGroups: LibraryGroups
-    val lockedFilterPreferences: LockedFilterPreferences
     val seriesListFilter: SeriesListFilter
     val shownUploads: ShownUploads
     val chapterListCounts: ChapterListCounts

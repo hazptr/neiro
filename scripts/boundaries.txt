@@ -17,12 +17,7 @@ fetches neiro/browse/BrowseHome.kt ExtensionAutoUpdates
 fetches neiro/browse/BrowseHomeViewModel.kt ExtensionAutoUpdates
 fetches neiro/browse/StoreRows.kt AddStoreGraph
 fetches neiro/category/NestedCategoryList.kt CategoryNestingGraph
-fetches neiro/chapters/LockedFilterPreferences.kt SeriesLists
 fetches neiro/chapters/NearbyChapters.kt HomeGraph
-fetches neiro/chapters/RememberChapterSheet.kt ChapterLanguageGraph
-fetches neiro/chapters/RememberChapterSheet.kt ChapterOrderPreferences.instance
-fetches neiro/chapters/RememberChapterSheet.kt ChapterUploadsGraph
-fetches neiro/chapters/RememberChapterSheet.kt LockedFilterPreferences.instance
 fetches neiro/downloads/DownloadFolderHost.kt DownloadLocation
 fetches neiro/downloads/DownloadFolderHost.kt QueueSightsGraph
 fetches neiro/downloads/DownloadFolderHost.kt Restore.instance
@@ -110,7 +105,6 @@ fetches neiro/migration/MoveDownloadsToTarget.kt matchGraph()
 fetches neiro/oldmusic/OldMusic.kt DownloadLocation
 fetches neiro/oldmusic/OldMusic.kt Restore.instance
 fetches neiro/oldmusic/OldMusicUi.kt OldMusicGraph
-fetches neiro/preview/ChapterLanguageSettings.kt ChapterLanguageGraph
 fetches neiro/reader/AutomaticModeUi.kt AutomaticModeGraph
 fetches neiro/settings/AppearanceScreen.kt HomePreferences.instance
 fetches neiro/settings/AppearanceScreen.kt LookPreferences.instance
@@ -151,17 +145,11 @@ fetches neiro/setup/SetupWays.kt HomeUiGraph
 fetches neiro/setup/SetupWays.kt LookPreferences.instance
 fetches neiro/setup/SetupWays.kt Setup.instance
 fetches neiro/story/ChapterOrderPreferences.kt ChapterOrderGraph
-fetches neiro/story/ChapterWork.kt ChapterOrderPreferences.instance
 fetches neiro/story/ChapterWork.kt NotOnSource
 fetches neiro/story/CoverFlight.kt HomeGraph  # moved
 fetches neiro/story/CoverFlight.kt HomePreferences.instance  # moved
-fetches neiro/story/OrderWord.kt ChapterOrderPreferences.instance
-fetches neiro/story/Story.kt ChapterOrderPreferences.instance
 fetches neiro/story/Story.kt HomePreferences.instance
 fetches neiro/story/UploadLines.kt SeriesLists
-fetches neiro/thumbnails/ChapterThumbnails.kt ChapterThumbnailPreferences.instance
-fetches neiro/thumbnails/ChapterThumbnails.kt ChapterThumbnailsGraph
-fetches neiro/thumbnails/RememberChapterThumbnails.kt ChapterThumbnailsGraph
 fetches neiro/track/AnimePlanetLoginActivity.kt appGraph
 fetches neiro/track/LinkingFirst.kt SourceLinkGraph
 fetches neiro/track/MatchSheet.kt AutoTrackingGraph

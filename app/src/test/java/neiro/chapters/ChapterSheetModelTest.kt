@@ -12,6 +12,7 @@ import neiro.chapters.ChapterSheetSection.SHOW
 import neiro.chapters.ChapterSheetSection.SORT
 import neiro.preview.ChapterLanguage
 import neiro.preview.ChapterLanguageDisplay
+import neiro.series.clearFilters
 import neiro.uploads.ChapterUploads
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.TriState

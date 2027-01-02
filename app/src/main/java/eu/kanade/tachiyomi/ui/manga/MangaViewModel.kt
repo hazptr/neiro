@@ -145,6 +145,7 @@ class MangaViewModel(
     private val coverCache: CoverCache,
     private val seriesDownloads: neiro.downloads.SeriesDownloads,
     private val seriesAhead: neiro.story.SeriesAhead,
+    internal val chapterSettings: neiro.series.ChapterSettings,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -1003,7 +1004,7 @@ class MangaViewModel(
         val manga = successState?.manga ?: return
         viewModelScope.launch {
             appScope.launch {
-                neiro.series.setChapterSettingsAsDefault(manga, applyToExisting)
+                chapterSettings.setAsDefault(manga, applyToExisting)
                 libraryPreferences.setChapterSettingsDefault(manga)
                 if (applyToExisting) {
                     setMangaDefaultChapterFlags.awaitAll()
@@ -1015,7 +1016,7 @@ class MangaViewModel(
 
     fun resetToDefaultSettings() {
         val manga = successState?.manga ?: return
-        neiro.series.resetChapterSettings(manga)
+        chapterSettings.reset(manga)
         viewModelScope.launch {
             setMangaDefaultChapterFlags.await(manga)
         }

@@ -43,8 +43,7 @@ import kotlin.math.abs
 
 /** Whether [manga]'s chapters are listed from your place. */
 @Composable
-internal fun rememberFromPlace(manga: Manga): Boolean {
-    val preferences = ChapterOrderPreferences.instance
+internal fun rememberFromPlace(preferences: ChapterOrderPreferences, manga: Manga): Boolean {
     val changes = remember(SeriesKey.of(manga), manga.chapterFlags) { preferences.changes(manga) }
     return changes.collectAsState(remember(changes) { preferences.isFromPlace(manga) }).value
 }

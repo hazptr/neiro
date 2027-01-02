@@ -409,15 +409,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Chapter thumbnails:** a setting for every title, library or not, with a title's own choice
   (`neiro.thumbnails.ChapterThumbnailPreferences`). Nothing Neiro shows goes by Mihon's `Manga.CHAPTER_THUMBNAIL_MASK` or
   `LibraryPreferences.displayChapterThumbnail`, though Mihon's code still sets them. Hooks: `presentation/manga/MangaScreen.kt`'s
-  Small and Large impls read `val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)` once
+  Small and Large impls read `val thumbnailsShown = story.sheet.first.thumbnails` once
   and pass it to `sharedChapterItems` (a `thumbnailsShown` parameter), whose chapter row passes `thumbnail =
   neiro.thumbnails.chapterThumbnail(manga, item.chapter, thumbnailsShown)` (one line for Mihon's block, its
   `ChapterThumbnailImage` and `asMangaCover` imports go).
   Mihon's `chapterThumbnailRatio` still sizes the image.
 - **Set as default and Reset** of the chapter settings cover Neiro's own too (thumbnails, chapter languages, chapter
-  order, the Locked filter): `MangaViewModel.setCurrentSettingsAsDefault` first calls `neiro.series.setChapterSettingsAsDefault` (ahead of Mihon's
-  own defaults, whose old sort the chapter order needs) and
-  `resetToDefaultSettings` calls `neiro.series.resetChapterSettings`.
+  order, the Locked filter): `MangaViewModel` takes `chapterSettings` (`neiro.series.ChapterSettings`), which the chapter
+  sheet uses too. `setCurrentSettingsAsDefault` first calls its `setAsDefault` (ahead of Mihon's own defaults, whose old
+  sort the chapter order needs) and `resetToDefaultSettings` its `reset`.
 - **Chapter languages:** each title's chapter rows name their language as Name, Code or Hidden, and the title can hide
   languages' chapters (`neiro.preview.ChapterLanguagePreferences`: series settings `chapter_language_display` and
   `chapter_languages_hidden`, the display's default `pref_neiro_chapter_language_display`, set only by "Set as default",

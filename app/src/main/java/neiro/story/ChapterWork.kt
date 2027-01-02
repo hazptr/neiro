@@ -34,11 +34,16 @@ internal data class ChapterInput(
 ) {
     companion object {
         /** What [rememberChapterWork] will ask for first, before there is a page. */
-        fun of(context: Context, state: MangaViewModel.State.Success, stand: SeriesStand?) = ChapterInput(
+        fun of(
+            context: Context,
+            order: ChapterOrderPreferences,
+            state: MangaViewModel.State.Success,
+            stand: SeriesStand?,
+        ) = ChapterInput(
             state = state,
             stand = stand,
             kept = NotOnSource.kept(state.manga),
-            fromPlace = ChapterOrderPreferences.instance.isFromPlace(state.manga),
+            fromPlace = order.isFromPlace(state.manga),
             locale = context.resources.configuration.locales[0] ?: Locale.getDefault(),
         )
     }

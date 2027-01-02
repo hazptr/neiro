@@ -10,7 +10,6 @@ import neiro.library.SeriesKey
 import neiro.series.SeriesSettingStore
 import neiro.series.SeriesSettingStore.Pin
 import neiro.series.SeriesSettings
-import neiro.uploads.SeriesLists
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.TriState
@@ -93,8 +92,5 @@ class LockedFilterPreferences internal constructor(
 
         private fun filterOf(value: String): TriState = TriState.entries.firstOrNull { it.value == value }
             ?: TriState.DISABLED
-
-        /** For Mihon code without a context. */
-        val instance: LockedFilterPreferences get() = SeriesLists.graph.lockedFilterPreferences
     }
 }

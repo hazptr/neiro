@@ -17,7 +17,6 @@ fetches neiro/library/ViewLocks.kt ViewLocksGraph for CategoryViewModel.kt  # ca
 fetches neiro/look/WindowMotion.kt LookPreferences.instance for ReaderActivity.kt  # how the look opens and closes a window
 fetches neiro/migrators/SourceMigratorRunner.kt SourceMigratorGraph for ExtensionLoader.kt  # an extension with a migrator was loaded
 fetches neiro/oldmusic/OldMusicWorker.kt OldMusicGraph for Android  # a worker
-fetches neiro/series/ChapterSettings.kt ChapterLanguagePreferences.instance, ChapterOrderPreferences.instance, ChapterThumbnailPreferences.instance, LockedFilterPreferences.instance for MangaViewModel.kt  # Set as default and Reset take our settings along
 fetches neiro/series/SeriesSettingsBackup.kt SeriesSettingsGraph for BackupCreator.kt  # puts the series' settings into a backup
 fetches neiro/setup/Restore.kt SetupGraph for BackupRestoreWorker.kt  # hears how a restore goes
 fetches neiro/setup/RestoreIntents.kt Restore.instance for MainActivity.kt  # what opens the app during a restore leads to its page
