@@ -34,7 +34,6 @@ import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
 import neiro.category.CategoryParents
 import neiro.category.NestRow
-import neiro.data.db.NeiroDb
 import neiro.db.TestDatabase
 import neiro.details.Edit
 import neiro.details.asGiven

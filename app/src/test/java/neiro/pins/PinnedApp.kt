@@ -111,7 +111,6 @@ import neiro.series.SeriesSettings
 import neiro.track.AutoTracking
 import neiro.track.AutoTrackingWorker
 import neiro.track.ListEntry
-import neiro.track.ScanStore
 import neiro.track.TrackFinder
 import neiro.track.Tracking
 import neiro.track.TrackingAnswers

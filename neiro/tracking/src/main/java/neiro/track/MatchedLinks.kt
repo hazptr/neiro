@@ -18,7 +18,7 @@ import tachiyomi.domain.track.model.Track
  * Which links MangaBaka gave the id of. A series setting ([TRACKERS_MATCHED]) names the tracker and the
  * entry, so one says nothing any more once its link is gone or leads to another entry, however that came about.
  */
-class MatchedLinks internal constructor(private val seriesSettings: SeriesSettingStore, private val db: NeiroDb) {
+class MatchedLinks internal constructor(private val seriesSettings: SeriesSettingStore, db: NeiroDb) {
 
     /** How many series have such a link. */
     val count: Flow<Int> = combine(db.followed("manga_track", "manga"), seriesSettings.changes()) { _, _ -> }
