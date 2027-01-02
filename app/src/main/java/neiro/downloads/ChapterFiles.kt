@@ -357,7 +357,11 @@ class ChapterFiles(
             listed.map { candidate(key, it) }
         }
         val matches = DownloadIndex.match(names, candidates)
-        return names.associateWith { name -> found[name]?.let(::setOf) ?: matches.getValue(name) }
+        // One of a row not on the source may be another series' too
+        return names.associateWith { name ->
+            val fits = matches.getValue(name)
+            found[name]?.let { row -> fits.filterTo(hashSetOf(row)) { it.of != row.of } } ?: fits
+        }
     }
 
     /** The chapters the file [name] of [manga]'s folder may be, by its name. */

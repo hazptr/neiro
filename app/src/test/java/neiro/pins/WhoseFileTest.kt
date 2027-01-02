@@ -2,6 +2,8 @@ package neiro.pins
 
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import neiro.downloads.KeptRow
+import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
@@ -63,5 +65,20 @@ class WhoseFileTest {
         storage.names(bay) shouldContain "Chapter 9"
         now.deleteFromSeries(NEW, 29)
         storage.names(bay) shouldContain "Chapter 9"
+    }
+
+    @Test
+    fun `one that fits a chapter no longer on the source and another series' is unclear`() = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE)
+        chapter(21, NEW, 1)
+        now.index.awaitIndex()
+        val _ = now.kept.update(SeriesKey.of(now.manga(OLD))) { mapOf("/c11" to KeptRow(pending = true)) }
+        downloaded(OLD_FOLDER, "Chapter 1")
+        now.index.rebuild()
+        now.downloaded(OLD) shouldBe emptySet()
+        now.downloaded(NEW) shouldBe emptySet()
+        now.deleteAllFromSeries(OLD)
+        storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
     }
 }
