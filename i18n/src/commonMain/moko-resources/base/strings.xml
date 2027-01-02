@@ -481,7 +481,7 @@
     <string name="neiro_restore_damaged">Backup is damaged</string>
     <string name="neiro_restore_json">JSON isn\'t supported</string>
     <string name="neiro_restore_unreadable_details">It was moved or deleted, or its app doesn\'t share it. Save it on this device first.</string>
-    <string name="neiro_restore_not_a_backup_details">A backup\'s name ends in .tachibk</string>
+    <string name="neiro_restore_not_a_backup_details">Nothing in it is from a backup. Copy it again, or pick another file.</string>
     <string name="neiro_restore_damaged_details">Part of it is missing. Copy it again, or use an older backup.</string>
     <string name="neiro_restore_json_details">It was made by a very old app. Restore it there and make a new backup.</string>
     <string name="neiro_sources_get">Get</string>
