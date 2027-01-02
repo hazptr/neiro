@@ -78,7 +78,6 @@ import neiro.bgm.ReaderBgmController
 import neiro.details.sourceTitle
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
@@ -115,7 +114,6 @@ class ReaderViewModel(
     private val trackPreferences: TrackPreferences,
     private val trackChapter: TrackChapter,
     private val getManga: GetManga,
-    private val getChaptersByMangaId: GetChaptersByMangaId,
     private val upsertHistory: UpsertHistory,
     private val updateChapter: UpdateChapter,
     private val setMangaViewerFlags: SetMangaViewerFlags,
@@ -221,14 +219,6 @@ class ReaderViewModel(
     private var pendingProgressSave: Job? = null
 
     private var chapterToDownload: Download? = null
-
-    private var unfilteredChapterList: List<Chapter>? = null
-
-    private suspend fun getUnfilteredChapterList(): List<Chapter> {
-        return unfilteredChapterList
-            ?: getChaptersByMangaId.await(manga!!.id, applyScanlatorFilter = false)
-                .also { unfilteredChapterList = it }
-    }
 
     /**
      * Chapter list for the active manga. Loaded by [init].
@@ -659,8 +649,8 @@ class ReaderViewModel(
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)
         val duplicateChapters = if (markDuplicateAsRead) {
-            neiro.uploads.SameNumber.others(getUnfilteredChapterList(), chapterToDelete.chapter)
-                // The list is loaded once, before these were marked read along with chapterToDelete
+            readingList.duplicates(manga!!, chapterToDelete.chapter)
+                // These are marked read only after this
                 .map { it.copy(read = true) }
         } else {
             emptyList()
@@ -744,7 +734,7 @@ class ReaderViewModel(
         if (!markDuplicateAsRead) return
 
         // The chapter itself is written after this
-        val duplicateUnreadChapters = neiro.uploads.SameNumber.others(getUnfilteredChapterList(), readerChapter.chapter)
+        val duplicateUnreadChapters = readingList.duplicates(manga!!, readerChapter.chapter)
             .filter { !it.read }
             .map { ChapterUpdate(it.id) { read = true } }
         updateChapter.awaitAll(duplicateUnreadChapters)

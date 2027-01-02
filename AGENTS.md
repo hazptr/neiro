@@ -36,7 +36,7 @@ Before you write: which part owns this? If its answer is wrong, change it there.
 |---|---|
 | Which chapters a series shows, and how many | `SeriesListFilter`. Its rule is `ChapterListFilter` in `:neiro:series`, `ShownUploads` and `ChapterListCounts` go by it |
 | In which order, and what the reader goes through and downloads ahead | `SeriesChapters` in `:neiro:series`, for the page and the reader. `ReadingList` gathers the facts for the reader |
-| What the reader skips, marks or deletes as the same chapter | `SameNumber` in `:neiro:series`. The list folds uploads by `SameChapter` |
+| What the reader skips, marks or deletes as the same chapter | `Duplicates` in `:neiro:series`: by `SameChapter`, as the list folds uploads, and stricter |
 | Where the user is in a series, what comes next, and when that changes | `SeriesStand` in `:neiro:series`. `PlaceReader` gathers the facts for it |
 | Which series of the library may have something to read | `StandQueries` in `:neiro:series` |
 | In which order chapters go by number | `NumberOrder`, in `domain` |

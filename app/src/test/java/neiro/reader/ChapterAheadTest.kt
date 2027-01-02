@@ -97,7 +97,6 @@ class ChapterAheadTest {
         trackPreferences = TrackPreferences(store),
         trackChapter = mockk(relaxed = true),
         getManga = mockk { coEvery { await(1L) } returns Manga.create().copy(id = 1, source = 5) },
-        getChaptersByMangaId = mockk(relaxed = true),
         upsertHistory = mockk(relaxed = true),
         updateChapter = mockk(relaxed = true),
         setMangaViewerFlags = mockk(relaxed = true),

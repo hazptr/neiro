@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import neiro.downloads.DownloadedOnly
+import neiro.uploads.Duplicates
 import neiro.uploads.ReadingRules
 import neiro.uploads.SeriesChapters
 import neiro.uploads.SeriesListFilter
@@ -56,6 +57,11 @@ class ReadingList(
             next = next,
             skipsDuplicates = preferences.skipDupe.get(),
         ).take(amount)
+    }
+
+    /** The other uploads of [chapter] in [manga], also of groups the user hid, which are read and deleted along with it. */
+    suspend fun duplicates(manga: Manga, chapter: Chapter): List<Chapter> = orNone {
+        Duplicates(chapters.getChapterByMangaId(manga.id), lists.of(manga).keptUrls).others(chapter)
     }
 
     /** For what goes on beside reading, which a database that can't be read mustn't end. */

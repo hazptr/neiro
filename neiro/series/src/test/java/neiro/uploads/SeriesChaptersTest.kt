@@ -74,22 +74,48 @@ class SeriesChaptersTest {
         ahead(five[0]) shouldBe listOf(4L, 5L)
     }
 
+    private fun named(id: Long, name: String, group: String, number: String = "12") =
+        chapter(id, number, group).copy(name = name)
+
+    private fun duplicates(vararg chapters: Chapter) =
+        Duplicates(chapters.toList(), emptySet()).others(chapters.first()).map { it.id }
+
     @Test
-    fun `the same chapter in the reader is one of the same number, unless both name a volume and it isn't the same`() {
-        fun Chapter.of(volume: String) = copy(volume = MangaOrdinal.parse(volume))
-        val read = chapter(1, "7").of("2")
-        val others = listOf(
-            read,
-            chapter(2, "7", "B"),
-            chapter(3, "7").copy(name = "Chapter 7 part 2"),
-            chapter(4, "7").of("2"),
-            chapter(5, "7").of("3"),
-            chapter(6, "7.1"),
-            chapter(7, "8"),
+    fun `the uploads of a chapter by other groups are read and deleted with it, whatever their titles`() {
+        duplicates(
+            named(1, "Chapter 12: A Special Storm", "A"),
+            named(2, "Ch. 12", "B"),
+            named(3, "", "C"),
+            named(4, "Vol. 2 Ch. 12 - The Tempest", "D"),
+            named(5, "Chapter 13", "B", number = "13"),
+        ) shouldBe listOf(2L, 3L, 4L)
+    }
+
+    @Test
+    fun `a part, an extra, another season or volume under the same number isn't`() {
+        duplicates(named(1, "Chapter 12 Part 1", "A"), named(2, "Chapter 12 Part 2", "A")) shouldBe emptyList()
+        duplicates(named(1, "Chapter 12 Part 1", "A"), named(2, "Chapter 12 Part 2", "B")) shouldBe emptyList()
+        duplicates(named(1, "Chapter 12", "A"), named(2, "Chapter 12 Extra", "B")) shouldBe emptyList()
+        duplicates(named(1, "Chapter 12", "A"), named(2, "Extra: At the Beach", "B")) shouldBe emptyList()
+        duplicates(named(1, "Season 1 Ep. 12", "A"), named(2, "S2 Ep. 12", "B")) shouldBe emptyList()
+        duplicates(named(1, "Ep. 12", "A"), named(2, "[Season 2] Ep. 12", "B")) shouldBe emptyList()
+        duplicates(named(1, "Vol. 1 Ch. 12", "A"), named(2, "Vol. 2 Ch. 12", "B")) shouldBe emptyList()
+        // A second season that is named in nothing but its numbers
+        duplicates(
+            named(1, "Chapter 1", "A", "1").copy(sourceOrder = 9),
+            named(2, "Chapter 1", "A", "1").copy(sourceOrder = 1),
+            named(3, "Chapter 1: Home", "B", "1"),
+        ) shouldBe emptyList()
+        duplicates(named(1, "", "A").copy(number = null), named(2, "", "B").copy(number = null)) shouldBe emptyList()
+    }
+
+    @Test
+    fun `skipping duplicates doesn't skip a second part`() {
+        val parts = listOf(
+            named(1, "Chapter 12 Part 1", "A"),
+            named(2, "Chapter 12 Part 1", "B"),
+            named(3, "Chapter 12 Part 2", "A"),
         )
-        // What is marked as read, and deleted, with it
-        SameNumber.others(others, read).map { it.id } shouldBe listOf(2L, 3L, 4L)
-        val without = Chapter.create().copy(id = 8)
-        SameNumber.others(listOf(without, without.copy(id = 9)), without) shouldBe emptyList()
+        reading(parts, parts[0], ReadingRules(skipsDuplicates = true)) shouldBe listOf(1L, 3L)
     }
 }

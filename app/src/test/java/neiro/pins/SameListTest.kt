@@ -201,6 +201,20 @@ class SameListTest {
     }
 
     @Test
+    fun `what is read along with a chapter are its other uploads, of a hidden group too`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        chapter(11, OLD, 12, "Alpha") { copy(name = "Chapter 12: The Storm") }
+        chapter(12, OLD, 12, "Beta")
+        chapter(13, OLD, 7, "Alpha") { copy(name = "Chapter 7 Part 1") }
+        chapter(14, OLD, 7, "Alpha") { copy(name = "Chapter 7 Part 2") }
+        now.mangas.setExcludedScanlators(OLD, setOf("Beta"))
+        suspend fun along(id: Long) = now.reading.duplicates(now.manga(OLD), now.chapter(id)).map { it.id }
+        along(11) shouldBe listOf(12L)
+        along(13) shouldBe emptyList()
+    }
+
+    @Test
     fun `chapters that can't be read end no reading, and nothing is downloaded ahead`() = pinned {
         source(OLD_SOURCE, "Northwind")
         series(OLD, OLD_SOURCE)

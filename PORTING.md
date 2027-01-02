@@ -112,7 +112,7 @@ new.
 |---|---|
 | `MangaInfoHeader.kt`, and the info box, action row, description and toolbar in presentation's `MangaScreen.kt` | `neiro.story` (`StoryBar`, `StoryAbout`), `SeriesAbout.kt`, `SeriesFacts.kt` |
 | `MangaChapterListItem`, its parameters | `ChapterLine` |
-| `ChapterRemoveDuplicates.kt`, `ChapterFilterDownloaded.kt`, `GetNextChapters` as the reader used it | `SameNumber`, `SeriesChapters` |
+| `ChapterRemoveDuplicates.kt`, `ChapterFilterDownloaded.kt`, `GetNextChapters` as the reader used it | `Duplicates`, `SeriesChapters` |
 | `TwoPanelBox`, its widths | `TwoSides.kt` |
 | `ChapterSettingsDialog`, `ScanlatorFilterDialog` | `neiro.chapters.ChapterSheet` |
 | `MangaViewModel.toggleFavorite` | `neiro.library.AddSeries` |

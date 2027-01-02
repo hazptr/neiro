@@ -58,17 +58,16 @@ It shares list and order with `PlaceReader.after`, but isn't the same question:
 | In All uploads | another upload of the same chapter comes next, unless duplicates are skipped | the next number |
 | Unread ones a migration brought | are in it | aren't, they are still to match |
 
-**The same chapter** is `SameNumber` in the reader: what it skips as a duplicate, marks as read along with a chapter and
-deletes along with one. That is Mihon's rule and not the list's, `SameChapter`:
+**The same chapter** in the reader is one of its `Duplicates`: what it skips, marks as read along with a chapter and deletes
+along with one. Only what the list takes for uploads of one chapter (`SameChapter`) can be one, whatever the titles and groups and
+also in a hidden group. A wrong answer costs a download here, so these are two chapters though the list may fold them:
 
-| | `SameNumber` | `SameChapter` |
-|---|---|---|
-| "Part 2", "Extra" or a second season under the same number | the same | another chapter |
-| A group's second upload of a number under another name | the same | another chapter |
-| A volume | only from its field. Without one it is the same as in any volume | from the name too. Without one it is the same only if the others name a single volume and no group starts its numbers again by volume |
-| 1.1 and 1.10, 19a and 19.1 | two chapters | the same |
+- One name says another season than the other, or a season where the other says none.
+- One is an extra whose name leaves the number out ("Extra: At the Beach", given as 12).
+- The numbers aren't written the same (1.1 and 1.10, 19a and 19.1), or the volume fields differ.
 
-So with "mark duplicates as read" on, a part 2 is marked and its download deleted with part 1.
+If a group has a number twice under different names, the list can't tell which of the two another group's upload is. Then none of
+them is the same as another here either.
 
 ## Numbers and order
 

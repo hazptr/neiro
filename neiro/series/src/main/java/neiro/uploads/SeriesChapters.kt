@@ -12,7 +12,7 @@ data class ReadingRules(
     val skipsRead: Boolean = false,
     /** What the filters of the series' page hide. */
     val skipsFiltered: Boolean = false,
-    /** Other uploads of a chapter, by [SameNumber]. */
+    /** Other uploads of a chapter, by [Duplicates]. */
     val skipsDuplicates: Boolean = false,
     val onlyDownloaded: Boolean = false,
 )
@@ -61,7 +61,7 @@ object SeriesChapters {
         val isLeft = left.any { it.id == opened.id }
         return (if (isLeft) left else left + opened)
             .sortedWith(readingOrder(manga, all))
-            .let { if (rules.skipsDuplicates) SameNumber.once(it, opened) else it }
+            .let { if (rules.skipsDuplicates) Duplicates(all, settings.keptUrls).once(it, opened) else it }
             .filter { !rules.onlyDownloaded || it.id in downloaded || it.id == opened.id }
     }
 
@@ -80,7 +80,7 @@ object SeriesChapters {
             .filter { !it.read }
             .sortedWith(readingOrder(manga, chapters))
         val ahead = unread.drop(unread.indexOfFirst { it.id == next.id }.coerceAtLeast(0))
-        return if (skipsDuplicates) SameNumber.once(ahead, next) else ahead
+        return if (skipsDuplicates) Duplicates(chapters, settings.keptUrls).once(ahead, next) else ahead
     }
 
     /** The order of the page of [manga] from the first chapter on; [all] as [getChapterSort] wants them. */
