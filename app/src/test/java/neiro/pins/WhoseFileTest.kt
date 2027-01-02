@@ -1,0 +1,67 @@
+package neiro.pins
+
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+
+/** What nobody can say whose it is, in a folder two series share or come to share, goes with neither's delete. */
+@ExtendWith(PinnedApp.Phone::class)
+class WhoseFileTest {
+
+    private val bay = "/Northwind (EN)/Lantern Bay"
+
+    private suspend fun PinnedApp.prepare() {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        chapter(11, OLD, 1)
+        chapter(12, OLD, 2)
+    }
+
+    private suspend fun PinnedApp.rename(id: Long, title: String) {
+        val manga = now.manga(id)
+        now.files.beforeRenaming(manga, title)
+        data.exec("UPDATE manga SET remote_title = ? WHERE id = ?", title, id)
+        now.downloads.renameManga(manga, title)
+    }
+
+    @Test
+    fun `a file that fitted no chapter there isn't that of a series which comes to the folder`() = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE, title = "Lantern Bay")
+        chapter(21, NEW, 1)
+        downloaded(OLD_FOLDER, "Chapter 1", "Chapter 2")
+        downloaded(bay, "Chapter 1", "Chapter 2")
+        now.index.rebuild()
+        rename(OLD, "Lantern Bay")
+        now.downloaded(OLD) shouldBe setOf(11L, 12L)
+        now.deleteFromSeries(OLD, 12)
+        storage.names(bay).toSet() shouldBe setOf("Chapter 1", "Chapter 1_${hashOf("/c11")}", "Chapter 2")
+    }
+
+    @Test
+    fun `nor is one in a folder no series was named for`() = pinned {
+        prepare()
+        downloaded(OLD_FOLDER, "Chapter 1")
+        downloaded(bay, "Chapter 2")
+        now.index.rebuild()
+        rename(OLD, "Lantern Bay")
+        now.deleteAllFromSeries(OLD)
+        storage.names(bay) shouldBe listOf("Chapter 2")
+    }
+
+    @Test
+    fun `and one that fitted none of its own isn't the other's there`() = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE, title = "Lantern Bay")
+        chapter(21, NEW, 1)
+        chapter(29, NEW, 9)
+        downloaded(OLD_FOLDER, "Chapter 9")
+        downloaded(bay, "Chapter 1")
+        now.index.rebuild()
+        rename(OLD, "Lantern Bay")
+        storage.names(bay) shouldContain "Chapter 9"
+        now.deleteFromSeries(NEW, 29)
+        storage.names(bay) shouldContain "Chapter 9"
+    }
+}

@@ -214,7 +214,7 @@ internal class DownloadMoves(
             entryOf[i]?.takeIf { it >= 0 }?.let(entries::get)?.takeUnless { it.copied } ?: return@mapNotNull null
         val chapter = entry.row?.url ?: entry.match?.chapter ?: files[i].chapter
         val address = chapter?.let { ChapterAddress(series.sourceId, series.url, it) }
-        FileEntry(entry.final, address, files[i].known, files[i].mayBe).takeIf { address != null || it.isUnclear }
+        FileEntry(entry.final, address, files[i].known, files[i].mayBe).takeIf { address != null || it.isUnclear || it.mayBe.isNotEmpty() }
     }
 
     /**

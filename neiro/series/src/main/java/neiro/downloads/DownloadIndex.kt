@@ -34,7 +34,10 @@ enum class Known {
     /** The user leaves it unclear: not to be asked about again. */
     LEFT,
 
-    /** Its name fitted no chapter. As one without an entry it goes by its name, but isn't looked at with every rebuild. */
+    /**
+     * Its name fitted no chapter. As one without an entry it goes by its name, but isn't looked at with every rebuild unless
+     * it has series it may be of: of any other it can't be for sure ([FileEntry.after]).
+     */
     NOBODY,
 }
 
@@ -52,6 +55,20 @@ data class FileEntry(
 
     /** The series it is of, or may be; none while nothing is known. */
     val series: Set<SeriesKey> get() = chapter?.let { setOf(it.of) } ?: mayBe
+
+    /**
+     * This, by a look, of a file that [was] known as of no chapter and may be of some series: it is for sure only of one of
+     * those. Another that came to the folder since may have a chapter of that name by chance, and its delete would take it.
+     */
+    fun after(was: FileEntry?): FileEntry {
+        val before = was?.takeIf { it.known == Known.NOBODY }?.mayBe.orEmpty()
+        return when {
+            before.isEmpty() -> this
+            known == Known.NOBODY -> copy(mayBe = before)
+            chapter == null || chapter.of in before -> this
+            else -> copy(chapter = null, mayBe = before + chapter.of)
+        }
+    }
 }
 
 /**
@@ -410,7 +427,8 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
             is Wanted.Picked -> name.key in wanted.keys &&
                 if (wanted.series == null) isSurely(name, null, owners) else of == null || of == wanted.series
 
-            is Wanted.OfChapters -> name.key in wanted.keys && (of == wanted.series || isOpen(name))
+            is Wanted.OfChapters -> name.key in wanted.keys &&
+                (of == wanted.series || (isOpen(name) && this[name]?.mayBe.orEmpty().let { it.isEmpty() || wanted.series in it }))
 
             is Wanted.Leaving -> isComing(name, wanted.series, series + owners - wanted.series)
         }

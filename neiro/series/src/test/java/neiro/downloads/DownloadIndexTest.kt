@@ -101,6 +101,16 @@ class DownloadIndexTest {
         }
     }
 
+    @Test
+    fun `a file that fitted no chapter is only for sure of a series that was there then`() {
+        val nobody = FileEntry("One", null, Known.NOBODY)
+        val left = nobody.copy(mayBe = setOf(series))
+        val (own, others) = listOf("/m/1", "/m/2").map { FileEntry("One", address(1, it), Known.NAME) }
+        listOf(nobody, own, others).map { it.after(nobody) } shouldBe listOf(nobody, own, others)
+        listOf(nobody, own).map { it.after(left) } shouldBe listOf(left, own)
+        others.after(left) shouldBe FileEntry("One", null, Known.NAME, setOf(series, other))
+    }
+
     /** As the callers decided it until now: the series page, Manage downloads and a rename. */
     private fun before(
         files: FolderFiles,

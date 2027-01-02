@@ -330,7 +330,7 @@ class ChapterFiles(
         val names = names.map { it.withoutCbz }.distinctBy { it.lowercase() }
         val first = fits(names, folder)
         val then = all?.let { fits(names, it) }.orEmpty()
-        val entries = names.map { DownloadIndex.whose(it, first.getValue(it), then[it].orEmpty()) }
+        val entries = names.map { DownloadIndex.whose(it, first.getValue(it), then[it].orEmpty()).after(files[it]) }
         index.fill(folder.key, entries.filter { files[it.name] != it })
     }
 
@@ -385,7 +385,7 @@ class ChapterFiles(
         return mangas.indices.map { i ->
             val series = SeriesKey.of(mangas[i])
             val files = index.folder(keys[i]).all
-                .filter { series in it.series || it in index.folder(keys[i]).unknown }
+                .filter { it.known != Known.NOBODY && (series in it.series || it in index.folder(keys[i]).unknown) }
             if (files.isEmpty()) return@map emptyList()
             val isShared = owners[keys[i]].orEmpty().any { it.key != series }
             val chapters = backups[i].chapters.map {
@@ -504,6 +504,19 @@ class ChapterFiles(
     /** The series whose titles name each of [folders], by its key; also those only looked at. */
     suspend fun seriesOf(folders: Set<String>): Map<String, Set<SeriesKey>> =
         ownersOf(folders, isBrowsed = true).mapValues { (_, owners) -> owners.mapTo(HashSet()) { it.key } }
+
+    /**
+     * Before [manga] comes to the folder [key]: those of its files [names] that fit no chapter keep the series that are
+     * there without it, so none becomes [manga]'s by a name it has too ([FileEntry.after]). Where nobody knows one that is
+     * there, it is one without an address.
+     */
+    suspend fun keepFrom(manga: Manga, key: String, names: Set<String>) {
+        val files = index.folder(key)
+        val left = names.filter { files.isOpen(it) && files[it]?.mayBe.isNullOrEmpty() }.ifEmpty { return }
+        val there = seriesOf(setOf(key)).getValue(key) + files.series - SeriesKey.of(manga)
+        val mayBe = there.ifEmpty { setOf(SeriesKey(manga.source, "")) }
+        index.fill(key, left.map { FileEntry(it.withoutCbz, null, Known.NOBODY, mayBe) })
+    }
 
     /** The series an unclear file of [manga]'s folder may be of: those of the library, where some are. */
     suspend fun sharing(manga: Manga): Set<SeriesKey> = folder(manga).chapters.keys

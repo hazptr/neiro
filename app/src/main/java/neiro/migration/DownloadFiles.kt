@@ -237,7 +237,8 @@ class DownloadFiles internal constructor(
      * After that the rows say that its chapters are in the new one, and a file there of a name both have is unclear.
      *
      * Either may have files of a series that left the library: without an owner they would go to [manga] by their name, or
-     * with its folder, and be deleted with its chapters.
+     * with its folder, and be deleted with its chapters. One there that fits no chapter isn't [manga]'s either
+     * ([ChapterFiles.keepFrom]).
      */
     internal suspend fun beforeRenaming(manga: Manga, title: String) {
         val source = sourceManager.getOrStub(manga.source)
@@ -246,8 +247,8 @@ class DownloadFiles internal constructor(
         refs.zip(listOf(manga.sourceTitle, title)).forEach { (ref, called) ->
             // What can't be listed now may be again when the files are moved
             val names = folders.place(ref)?.let { folders.listedNames(it.uri) } ?: downloadCache.chapterDirNames(called, manga.source)
-            val key = ref.key
-            chapterFiles.look(key, names.orEmpty())
+            chapterFiles.look(ref.key, names.orEmpty())
+            if (ref == refs[1]) chapterFiles.keepFrom(manga, ref.key, names.orEmpty())
         }
     }
 
@@ -305,7 +306,8 @@ class DownloadFiles internal constructor(
                     name,
                     row = null,
                     known = file?.known ?: Known.NOBODY,
-                    mayBe = file?.mayBe.orEmpty(),
+                    // One that fitted none of its chapters may fit one of another's there
+                    mayBe = file?.mayBe.orEmpty().ifEmpty { setOf(SeriesKey.of(manga)) },
                 )
             val chapter = chapters[address.chapter]
             val isOwn = chapter == null || provider.ownNames(chapter).any { it.withoutCbz == name.withoutCbz }
