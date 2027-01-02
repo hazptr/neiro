@@ -67,6 +67,9 @@ data class SeriesStand(
     val goesOn: Chapter?
         get() = chapter.takeIf { nothing == null && (kind == Kind.MIDDLE || kind == Kind.NOT_STARTED) }
 
+    /** The one its button opens: the series' beginning, to read a finished one again. */
+    val opens: Chapter? get() = first.takeIf { kind == Kind.FINISHED } ?: chapter
+
     val isMissing: Boolean get() = nothing == Why.NOT_DOWNLOADED
 
     /** Whether nothing comes after the last chapter read, as far as anybody knows. */

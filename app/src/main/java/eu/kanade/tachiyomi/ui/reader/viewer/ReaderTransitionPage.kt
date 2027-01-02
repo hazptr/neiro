@@ -73,6 +73,8 @@ fun ReaderTransitionPage(
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                val press = Modifier.reportPress(onButtonPressChange)
+                if (neiro.uploads.getsSourceInReader(toChapter.chapter, press)) return@Column
                 Button(
                     onClick = { onRetry(toChapter) },
                     modifier = Modifier.reportPress(onButtonPressChange),

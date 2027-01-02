@@ -55,28 +55,27 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.time.LocalDateTime
 import kotlin.math.ceil
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** What is wrong with a file picked as a backup, and the [reason] in full. */
-data class FileProblem(val kind: Kind, val reason: String) {
-
-    enum class Kind(val title: StringResource) {
-        UNREADABLE(MR.strings.neiro_restore_unreadable),
-        NOT_A_BACKUP(MR.strings.neiro_restore_not_a_backup),
-        DAMAGED(MR.strings.neiro_restore_damaged),
-        JSON(MR.strings.neiro_restore_json),
-    }
+/** What is wrong with a file picked as a backup, and the [details] in plain words: what was thrown is in the log. */
+enum class FileProblem(val title: StringResource, val details: StringResource) {
+    UNREADABLE(MR.strings.neiro_restore_unreadable, MR.strings.neiro_restore_unreadable_details),
+    NOT_A_BACKUP(MR.strings.neiro_restore_not_a_backup, MR.strings.neiro_restore_not_a_backup_details),
+    DAMAGED(MR.strings.neiro_restore_damaged, MR.strings.neiro_restore_damaged_details),
+    JSON(MR.strings.neiro_restore_json, MR.strings.neiro_restore_json_details),
+    ;
 
     companion object {
         /** What a file that starts with [head] is when it can't be read as a backup. */
-        internal fun kindOf(head: ByteArray): Kind = when {
-            head.size >= 2 && head[0] == 0x1f.toByte() && head[1] == 0x8b.toByte() -> Kind.DAMAGED
-            head.firstOrNull() == '{'.code.toByte() -> Kind.JSON
-            else -> Kind.NOT_A_BACKUP
+        internal fun of(head: ByteArray): FileProblem = when {
+            head.size >= 2 && head[0] == 0x1f.toByte() && head[1] == 0x8b.toByte() -> DAMAGED
+            head.firstOrNull() == '{'.code.toByte() -> JSON
+            else -> NOT_A_BACKUP
         }
     }
 }
@@ -168,6 +167,9 @@ class Restore(
     /** Whether one runs or its end wasn't seen yet. */
     val isOpen: Boolean get() = starting.value || saved.get() != RestoreStage.NONE
 
+    /** Whether the user has its page before them, and needs no notification of how it ended. */
+    val isSeen: Boolean get() = isOpen && AppInFront.isIt
+
     private val _progress = MutableStateFlow(RestoreProgress())
     val progress: StateFlow<RestoreProgress> = _progress.asStateFlow()
 
@@ -195,6 +197,10 @@ class Restore(
     /** The backup being restored, or restored last until its end was seen, and what of it. */
     private val file = preferenceStore.getString(Preference.appStateKey("neiro_restore_file"), "")
     private val parts = preferenceStore.getString(Preference.appStateKey("neiro_restore_parts"), "")
+
+    /** When that backup was made, if its name says so. Kept, as a copy of it has another name. */
+    private val madeThen = preferenceStore.getString(Preference.appStateKey("neiro_restore_made"), "")
+    val made: Flow<LocalDateTime?> = madeThen.changes().map { it.ifEmpty { null }?.let(LocalDateTime::parse) }
 
     /** The folder that backup is in, if it is one of this app's: another's is no place for its downloads. */
     private val place = preferenceStore.getString(Preference.appStateKey("neiro_restore_place"), "")
@@ -235,7 +241,11 @@ class Restore(
         _progress.value = RestoreProgress()
         _reason.value = null
         // For [again], however early it stops
-        if (uri.toString() != file.get()) place.set(ownFolderOf(uri).orEmpty())
+        val isAnother = uri.toString() != file.get()
+        if (isAnother) {
+            place.set(ownFolderOf(uri).orEmpty())
+            madeThen.delete()
+        }
         file.set(uri.toString())
         parts.set(options.asBooleanArray().joinToString(","))
         // The backup's colours win
@@ -244,6 +254,7 @@ class Restore(
             try {
                 // One cancelled just now ends first
                 clearing?.join()
+                if (isAnother) files.nameOf(uri)?.let(::madeAt)?.let { madeThen.set(it.toString()) }
                 val _ = withTimeoutOrNull(LONGEST_WAIT) { begun.first { !it } }
                 val lasting = files.lasting(uri)
                 enqueue(lasting, options)
@@ -298,6 +309,7 @@ class Restore(
         val last = file.get().ifEmpty { null }?.toUri()
         file.delete()
         parts.delete()
+        madeThen.delete()
         clearing = scope.launch {
             files.clear(last)
             folder.letGo()
@@ -331,14 +343,16 @@ class Restore(
                 ByteArray(2).let { it.copyOf(input.read(it).coerceAtLeast(0)) }
             }
         } catch (e: Exception) {
-            return FileProblem(FileProblem.Kind.UNREADABLE, BackupErrors.reported(e, uri))
+            val _ = BackupErrors.reported(e, uri)
+            return FileProblem.UNREADABLE
         }
         return try {
             val (entries, backup) = decoder.decodeMetadata(uri)
             val isEmpty = entries == 0 && backup.backupPreferences.isEmpty() && backup.backupCategories.isEmpty()
-            if (isEmpty) FileProblem(FileProblem.Kind.NOT_A_BACKUP, "") else null
+            if (isEmpty) FileProblem.NOT_A_BACKUP else null
         } catch (e: Exception) {
-            FileProblem(FileProblem.kindOf(head), BackupErrors.reported(e, uri))
+            val _ = BackupErrors.reported(e, uri)
+            FileProblem.of(head)
         }
     }
 

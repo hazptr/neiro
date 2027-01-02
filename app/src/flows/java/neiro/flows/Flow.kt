@@ -43,6 +43,9 @@ abstract class Flow {
     /** With the animations, which takes longer; also by `--animated`. */
     internal open val isAnimated = System.getProperty("neiro.flows.animated") != null
 
+    /** [ShelfSource] is installed. */
+    internal open val hasSource = true
+
     /** What is on the phone before the app is started for the first time. */
     internal abstract fun fill(home: Home)
 
@@ -62,7 +65,7 @@ abstract class Flow {
         val card = File(folder, "card").apply { mkdirs() }
         ShadowEnvironment.setExternalStoragePublicDirectory(card.toPath())
         ShadowStatFs.registerStats("/", DISK, DISK, DISK)
-        val phone = Phone(folder, Sites(comics, File(folder, "sent")), isAnimated)
+        val phone = Phone(folder, Sites(comics, File(folder, "sent")), isAnimated, hasSource)
         val up = ManagementFactory.getRuntimeMXBean().uptime
         try {
             val took = measureTimeMillis { parts[part](phone) }

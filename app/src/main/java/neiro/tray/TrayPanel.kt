@@ -50,6 +50,8 @@ import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.util.relativeTimeSpanString
 import kotlinx.datetime.LocalDate
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MigrationConfigRoute
 import neiro.home.KeptPicture
 import neiro.home.LoadedPicture
 import neiro.live.PlacePage
@@ -65,6 +67,7 @@ import neiro.look.grouped
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
 import neiro.look.lookMotion
+import neiro.look.movingCoverColors
 import neiro.look.rememberStill
 import neiro.network.OnReturn
 import neiro.place.SeriesStand
@@ -74,6 +77,8 @@ import neiro.preview.nextDay
 import neiro.preview.scoreText
 import neiro.preview.statusText
 import neiro.preview.translatedFrom
+import neiro.setup.rememberGetSource
+import neiro.story.getSourceButton
 import neiro.story.plainDescription
 import neiro.story.readButton
 import neiro.ui.RefreshLineIndicator
@@ -143,7 +148,18 @@ internal fun TrayPanel(
     val kind = stand?.kind ?: series.guess
     val expected = if (stand == null) series.manga.nextChapter else stand.expected
     val onRead = { place.read(context) }
-    val button = stand?.let { readButton(it, series.manga.asMangaCover(), onClick = onRead) }
+    val navigator = LocalNavigator.current
+    val getSource = rememberGetSource(
+        series.manga.source,
+        series.manga.id,
+        stand?.opens?.id,
+        onMigrate = { navigator.push(MigrationConfigRoute(series.manga.id)) }.takeIf { series.manga.favorite },
+    )
+    val seriesCover = series.manga.asMangaCover()
+    val read = stand?.let { readButton(it, seriesCover, onClick = onRead) }
+    // One with nothing to read has no room for either
+    val button =
+        if (read == null || getSource == null) read else getSourceButton(getSource, movingCoverColors(seriesCover))
     val hasButton = button != null
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var buttonAt by remember { mutableFloatStateOf(0f) }
@@ -171,7 +187,9 @@ internal fun TrayPanel(
     ) {
         if (series.hasPage) {
             // Never the page of the series before in the same tray
-            key(place) { TrayPicture(place, onRead, Modifier.width(sizes.picture).fillMaxHeight()) }
+            key(place) {
+                TrayPicture(place, onRead.takeIf { getSource == null }, Modifier.width(sizes.picture).fillMaxHeight())
+            }
         }
         val isAsking = details?.state == TrayDetails.State.Asking
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -353,12 +371,12 @@ private fun DownloadWord(onDownload: (DownloadAction) -> Unit) {
     }
 }
 
-/** The page the series is at; what is in its way stands in its place, so nothing beside it moves. */
+/** The page the series is at, which [onRead] reads on unless its source isn't here; what is in its way stands in its place, so nothing beside it moves. */
 @Composable
-private fun TrayPicture(place: SeriesPlace, onRead: () -> Unit, modifier: Modifier) {
+private fun TrayPicture(place: SeriesPlace, onRead: (() -> Unit)?, modifier: Modifier) {
     val page = place.page
     val click = when {
-        page is PlacePage.None || page == PlacePage.Ask || place.stand?.isMissing == true -> Modifier
+        onRead == null || page is PlacePage.None || page == PlacePage.Ask || place.stand?.isMissing == true -> Modifier
 
         else -> Modifier.clickable(
             onClickLabel = stringResource(MR.strings.neiro_home_continue),
@@ -391,7 +409,7 @@ private fun TrayPicture(place: SeriesPlace, onRead: () -> Unit, modifier: Modifi
 
             PlacePage.Ask -> Word(stringResource(MR.strings.neiro_story_show_page), { place.load(asked = true) })
 
-            is PlacePage.None -> NoPage(place, page)
+            is PlacePage.None -> if (onRead != null) NoPage(place, page)
 
             else -> Unit
         }

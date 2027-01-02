@@ -149,7 +149,7 @@ class SetupTest {
         needs(facts.copy(hasStores = false)) shouldBe listOf(Need.NoStore(listOf(1, 2, 3)))
         needs(facts) shouldBe listOf(Need.Missing(listOf(1, 2, 3)))
         needs(facts.copy(getting = Getting(unreachable = true))) shouldBe listOf(Need.Unreachable)
-        needs(facts.copy(listed = setOf(1, 2, 9), getting = Getting(failed = setOf(2)))) shouldBe
+        needs(facts.copy(listed = Listed(setOf(1, 2, 9), isAll = true), getting = Getting(failed = setOf(2)))) shouldBe
             listOf(Need.Missing(listOf(1)), Need.NotDownloaded(listOf(2)), Need.Elsewhere(listOf(3)))
         needs(facts.copy(getting = Getting(running = true, wanted = setOf(1, 2), arrived = setOf(1)))) shouldBe
             listOf(Need.Getting(1, 2))
@@ -157,7 +157,7 @@ class SetupTest {
 
     @Test
     fun `a no to one keeps it missing, a no to installing says so`() {
-        val facts = NeedFacts(missing = listOf(1, 2), listed = setOf(1, 2))
+        val facts = NeedFacts(missing = listOf(1, 2), listed = Listed(setOf(1, 2), isAll = true))
         needs(facts.copy(getting = Getting(running = true, wanted = setOf(1, 2, 3), declined = setOf(1)))) shouldBe
             listOf(Need.Getting(1, 3))
         needs(facts.copy(getting = Getting(declined = setOf(1)))) shouldBe listOf(Need.Missing(listOf(1, 2)))
@@ -168,7 +168,34 @@ class SetupTest {
     fun `sources the user saw no store has come back only with a store that has them`() {
         val facts = NeedFacts(missing = listOf(1, 2), seen = setOf(1, 2))
         needs(facts) shouldBe emptyList()
-        needs(facts.copy(listed = setOf(2))) shouldBe listOf(Need.Missing(listOf(2)))
+        needs(facts.copy(listed = Listed(setOf(2), isAll = true))) shouldBe listOf(Need.Missing(listOf(2)))
+    }
+
+    @Test
+    fun `sources he said not now to wait until another is missing`() {
+        val facts = NeedFacts(missing = listOf(1, 2), putOff = setOf(1, 2))
+        needs(facts).single().isPutOff shouldBe true
+        needs(facts.copy(missing = listOf(1, 2, 3))).single().isPutOff shouldBe false
+        // What he does on a series himself is answered
+        needs(facts.copy(getting = Getting(unreachable = true))).single().isPutOff shouldBe false
+    }
+
+    @Test
+    fun `a source that isn't here comes from a store, a new store or not at all`() {
+        sourceWay(1, hasStores = false, Listed()) shouldBe SourceWay.STORE
+        sourceWay(1, hasStores = true, Listed()) shouldBe SourceWay.GET
+        sourceWay(1, hasStores = true, Listed(setOf(1), isAll = true)) shouldBe SourceWay.GET
+        sourceWay(1, hasStores = true, Listed(setOf(2), isAll = true)) shouldBe SourceWay.MIGRATE
+    }
+
+    @Test
+    fun `a source isn't given up while a store that may have it didn't answer`() {
+        val listed = Listed(setOf(2), isAll = false)
+        sourceWay(1, hasStores = true, listed) shouldBe SourceWay.GET
+        val facts = NeedFacts(missing = listOf(1, 2), listed = listed)
+        needs(facts) shouldBe listOf(Need.Missing(listOf(1, 2)))
+        needs(facts.copy(getting = Getting(unreachable = true))) shouldBe
+            listOf(Need.Unreachable, Need.Missing(listOf(2)))
     }
 
     @Test
@@ -176,6 +203,7 @@ class SetupTest {
         val updating = NeedFacts(updating = RunningUpdate(run = 1, total = 40, done = 12), folderGone = true)
         needs(updating) shouldBe listOf(Need.Updating(12, 40), Need.FolderGone)
         needs(updating).filter { it.isNow } shouldBe listOf(Need.Updating(12, 40))
+        needs(updating.copy(missing = listOf(1))).first() shouldBe Need.Updating(12, 40)
     }
 
     @Test
@@ -201,6 +229,8 @@ class SetupTest {
         val lost = listOf(Logins.Lost(2, "AniList", isPutOff = true), Logins.Lost(3, "Kitsu", isPutOff = false))
         needs(NeedFacts(notRestored = 3, folderGone = true, loggedOut = lost, unlinked = 5)) shouldBe
             listOf(Need.NotRestored(3), Need.FolderGone, Need.LoggedOut(lost), Need.Unlinked(5))
+        // A series that won't open comes before one that isn't tracked
+        needs(NeedFacts(missing = listOf(1), loggedOut = lost)).first() shouldBe Need.Missing(listOf(1))
         // A new one is said over the tabs again, with the one he put off
         Need.LoggedOut(lost).isPutOff shouldBe false
         Need.LoggedOut(lost.take(1)).isPutOff shouldBe true
@@ -230,10 +260,10 @@ class SetupTest {
 
     @Test
     fun `what an unreadable file is`() {
-        FileProblem.kindOf(byteArrayOf(0x1f, 0x8b.toByte())) shouldBe FileProblem.Kind.DAMAGED
-        FileProblem.kindOf("{\"".toByteArray()) shouldBe FileProblem.Kind.JSON
-        FileProblem.kindOf("PK".toByteArray()) shouldBe FileProblem.Kind.NOT_A_BACKUP
-        FileProblem.kindOf(byteArrayOf()) shouldBe FileProblem.Kind.NOT_A_BACKUP
+        FileProblem.of(byteArrayOf(0x1f, 0x8b.toByte())) shouldBe FileProblem.DAMAGED
+        FileProblem.of("{\"".toByteArray()) shouldBe FileProblem.JSON
+        FileProblem.of("PK".toByteArray()) shouldBe FileProblem.NOT_A_BACKUP
+        FileProblem.of(byteArrayOf()) shouldBe FileProblem.NOT_A_BACKUP
     }
 
     private fun extension(name: String, version: Long, vararg sources: Long) = Extension.Available(

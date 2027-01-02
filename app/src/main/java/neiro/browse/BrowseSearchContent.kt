@@ -59,6 +59,7 @@ import mihon.core.navigation.MangaRoute
 import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.TravelExplore
@@ -77,7 +78,7 @@ import tachiyomi.presentation.core.i18n.stringResource
  * Search: the installed sources whose name matches as a row of icons, pinned first; then the stores' extensions; then
  * a row into Mihon's global search over every source and titles from the pinned sources (or the recent ones, or every
  * source when those have none), last so that nothing moves as they arrive. A query starting a source's name ([askTitleSearch]) waits for a tap to search
- * titles.
+ * titles. Without any source there is the way to one ([onGetSources]) in place of titles.
  */
 @Composable
 internal fun BrowseSearchContent(
@@ -86,6 +87,7 @@ internal fun BrowseSearchContent(
     titleSearch: TitleSearchViewModel,
     askTitleSearch: Boolean,
     onSearchTitles: () -> Unit,
+    onGetSources: () -> Unit,
     actions: BrowseActions,
     onToggleStore: (ExtensionStore) -> Unit,
     contentPadding: PaddingValues,
@@ -113,7 +115,8 @@ internal fun BrowseSearchContent(
     val searchedIn by titleSearch.searchedIn.collectAsStateWithLifecycle()
     val searchedQuery by titleSearch.searchedQuery.collectAsStateWithLifecycle()
 
-    val asksTitles = askTitleSearch && searchedQuery != query.trim()
+    val hasSources = state.installed.isNotEmpty()
+    val asksTitles = hasSources && askTitleSearch && searchedQuery != query.trim()
     val searchesAll = !asksTitles && titles.items.isNotEmpty() && searchedIn == SearchedIn.ALL
 
     // Of the text before for the moment it takes
@@ -219,7 +222,27 @@ internal fun BrowseSearchContent(
                 }
             }
         }
-        if (!searchesAll) {
+        if (!hasSources) {
+            item(key = "none-yet") { SectionHeader(stringResource(MR.strings.neiro_browse_none_yet)) }
+            if (state.stores.isEmpty()) {
+                storeRows()
+            } else {
+                item(key = "get-sources") {
+                    BrowseListRow(
+                        title = AnnotatedString(stringResource(MR.strings.neiro_browse_get_sources)),
+                        onClick = onGetSources,
+                        icon = {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Extension,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        if (hasSources && !searchesAll) {
             item(key = "search-all") {
                 BrowseListRow(
                     title = AnnotatedString(
@@ -250,7 +273,7 @@ internal fun BrowseSearchContent(
                     },
                 )
             }
-        } else if (titles.items.isNotEmpty()) {
+        } else if (if (hasSources) titles.items.isNotEmpty() else titles.items.values.any(::hasSeries)) {
             // No pins and nothing read yet: no sources to search titles in, so no header
             item(key = "titles-header") {
                 SectionHeader(stringResource(MR.strings.neiro_browse_titles)) {
@@ -314,6 +337,8 @@ internal fun BrowseSearchContent(
         }
     }
 }
+
+private fun hasSeries(result: SearchItemResult) = result is SearchItemResult.Success && result.result.isNotEmpty()
 
 private fun isError(result: SearchItemResult) = result is SearchItemResult.Error
 

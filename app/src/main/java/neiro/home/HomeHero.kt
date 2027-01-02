@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.formatChapterNumber
 import kotlinx.coroutines.launch
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MigrationConfigRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.MoreVert
@@ -64,6 +66,7 @@ import neiro.look.appLook
 import neiro.look.lookColors
 import neiro.look.movingCoverColors
 import neiro.setup.rememberGetSource
+import neiro.story.getSourceButton
 import neiro.story.notDownloadedButton
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.core.common.i18n.stringResource
@@ -159,22 +162,27 @@ internal fun continueButton(
     numbered: Boolean = true,
     read: () -> Unit,
 ): MainButton {
-    val getSource = rememberGetSource(series)
-    if (series.isMissing && getSource == null) return notDownloadedButton()
-    val label =
-        stringResource(if (getSource == null) MR.strings.neiro_home_continue else MR.strings.neiro_sources_get_one)
-    val number =
-        series.chapterNumber.takeIf { numbered && it >= 0 && getSource == null }?.let { formatChapterNumber(it) }
-    val nearby = rememberNearbyChapters(series.mangaId, read)
+    val navigator = LocalNavigator.current
+    val getSource = rememberGetSource(
+        series.key.source,
+        series.mangaId,
+        series.chapterId,
+        onMigrate = { navigator.push(MigrationConfigRoute(series.mangaId)) }.takeIf { series.cover.isMangaFavorite },
+        // The line over the tabs is of the library's
+        says = !series.cover.isMangaFavorite,
+    )
+    if (getSource != null) return getSourceButton(getSource, colors)
+    if (series.isMissing) return notDownloadedButton()
+    val label = stringResource(MR.strings.neiro_home_continue)
+    val number = series.chapterNumber.takeIf { numbered && it >= 0 }?.let { formatChapterNumber(it) }
     return MainButton(
         label = label,
         number = number,
         together = number?.let { stringResource(MR.strings.neiro_home_continue_numbered, it) } ?: label,
         container = colors.container,
         content = colors.content,
-        onClick = getSource?.get ?: read,
-        enabled = getSource?.running != true,
-        hold = nearby.takeIf { getSource == null },
+        onClick = read,
+        hold = rememberNearbyChapters(series.mangaId, read),
     )
 }
 

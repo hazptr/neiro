@@ -14,6 +14,7 @@ import io.mockk.mockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import java.io.IOException
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -83,6 +85,7 @@ class RestoreAgainTest {
 
     @Test
     fun `the first one that couldn't be copied is tried again, also by the app started again`() {
+        every { files.nameOf(uri("shared")) } returns "app_2026-12-30_22-24.tachibk"
         every { files.lasting(any()) } throws IOException("No space left")
         restore.start(uri("shared"), some)
         awaitStopped()
@@ -93,6 +96,8 @@ class RestoreAgainTest {
         begin()
         verify(exactly = 1) { BackupRestoreWorker.start(any(), any(), any(), any()) }
         verify(exactly = 2) { files.lasting(uri("shared")) }
+        // Its copy has no date in its name
+        runBlocking { restore.made.first() } shouldBe LocalDateTime.of(2026, 12, 30, 22, 24)
     }
 
     @Test

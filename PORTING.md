@@ -128,6 +128,7 @@ new.
 | `CategoryListItem` | `NestedCategoryRow` |
 | `SourcesTab`, `ExtensionsTab` | `neiro.browse` |
 | `SourceFilterDialog` | `neiro.filters` |
+| `ExtensionStoreCreateDialog`, `ExtensionStoreConfirmDialog`; `ExtensionStoresViewModel.createRepo` | `neiro.browse.addStoreDialog` |
 | `MangaBottomActionMenu`, `LibraryBottomActionMenu` | `chapterActions`, `seriesActions` |
 | `ChapterDownloadIndicator` | `downloadIndicator` |
 | `FastScrollerThumb` in `VerticalFastScroller.kt` | `neiro.scroll.scroller`. The sums are still Mihon's `ThumbPosition` |

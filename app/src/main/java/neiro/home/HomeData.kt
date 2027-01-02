@@ -105,7 +105,10 @@ data class NotStarted(val manga: Manga, val chapters: Int)
 /** What Home shows. */
 @Immutable
 data class HomeContent(
-    /** What the user is in, the one read last first; after those, a few that are up to date and get a chapter soon. */
+    /**
+     * What the user is in, the one read last first; after those what was only opened, and a few that are up to date and
+     * get a chapter soon.
+     */
     val reading: List<HomeSeries> = emptyList(),
     /** Not read for a while. This and [notStarted] are for [neiro.discover.TryNext]. */
     val stopped: List<HomeSeries> = emptyList(),
@@ -355,6 +358,8 @@ class HomeData internal constructor(
             // The one read last is first whenever it goes on
             val last = lastReads.keys.take(LOOK).firstNotNullOfOrNull { candidate(it) }
             val found = mutableListOf<Pair<Long, HomeCandidate>>()
+            // Outside the library only the last one: he may have looked into many
+            val opened = listOfNotNull(last?.takeIf { it.isOpened }).toMutableList()
             val places = HomeChoice.ROW_MAX - 1
             // When each would count from, at the latest
             val latest = lastReads.mapValues { (id, at) -> maxOf(at, arrivals[id]?.last ?: 0) }.filterValues {
@@ -375,13 +380,11 @@ class HomeData internal constructor(
                 if (id == last?.manga?.id) continue
                 val candidate = candidate(id) ?: continue
                 HomeChoice.inSince(candidate, time)?.let { found += it to candidate }
+                if (candidate.isOpened && candidate.manga.favorite) opened += candidate
             }
             val others = found.sortedByDescending { it.first }.map { it.second }.take(places)
-            val shown = when {
-                last?.goesOn == true -> listOf(last) + others
-                others.isNotEmpty() -> others
-                else -> listOfNotNull(last?.takeIf { it.stand.isReadToEnd })
-            }
+            val goesOn = (listOfNotNull(last?.takeIf { it.goesOn }) + others + opened).take(HomeChoice.ROW_MAX)
+            val shown = goesOn.ifEmpty { listOfNotNull(last?.takeIf { it.stand.isReadToEnd }) }
             return series(shown + caughtUp(minOf(HomeChoice.WAITING_MAX, HomeChoice.ROW_MAX - shown.size), shown))
         }
 
@@ -463,7 +466,7 @@ class HomeData internal constructor(
                 val manga = candidate.manga
                 val stand = candidate.stand
                 val chapter = stand.chapter!!
-                val isUpToDate = !candidate.goesOn
+                val isUpToDate = !candidate.goesOn && !candidate.isOpened
                 val page = pages[manga.id]?.takeIf { it.isOf(chapter) }
                     ?.let { if (isPaged(manga)) it else it.copy(file = null) }
                 val home = HomeSeries(

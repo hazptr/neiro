@@ -188,9 +188,12 @@ fun NeedRow(title: String, icon: ImageVector, onPreferenceClick: () -> Unit, abo
     )
 }
 
-/** Settles a [need] in one tap: what it is, and what that does. TalkBack says it as it appears when it [isSaid]. */
+/**
+ * Settles a [need] in one tap: what it is, and what that does. TalkBack says it as it appears when it [isSaid].
+ * [overTabs] one he didn't look for can wait.
+ */
 @Composable
-internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean = false) {
+internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean = false, overTabs: Boolean = false) {
     val settle = settling(need)
     val context = LocalContext.current
     val oldMusic = (need as? Need.OldMusic)?.line
@@ -206,6 +209,10 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
         // Only over the tabs: More says it in its row, and a restore's page each tracker in one
         need is Need.LoggedOut -> {
             { context.metroGraph<AutoTrackingGraph>().logins.putOff(need.trackers.map { it.id }) }
+        }
+
+        overTabs && need.isAboutSources && need !is Need.Getting -> {
+            { context.metroGraph<SetupGraph>().needs.sourcesNotNow() }
         }
 
         else -> null
@@ -389,7 +396,7 @@ internal val needLineHeight = mutableIntStateOf(0)
 @Composable
 internal fun NeedLineOverTabs(need: Need, modifier: Modifier = Modifier) {
     DisposableEffect(Unit) { onDispose { needLineHeight.intValue = 0 } }
-    NeedLine(need, Modifier.onSizeChanged { needLineHeight.intValue = it.height }.then(modifier))
+    NeedLine(need, Modifier.onSizeChanged { needLineHeight.intValue = it.height }.then(modifier), overTabs = true)
 }
 
 /** A [question] with two answers, which go under it when they don't fit beside it. */
@@ -443,18 +450,17 @@ internal fun Answer(text: String, color: Color) = Text(
     maxLines = 1,
 )
 
-/** The [problem]'s reason in full. */
 @Composable
 internal fun FileProblemDialog(problem: FileProblem, onDismissRequest: () -> Unit) = AlertDialog(
     onDismissRequest = onDismissRequest,
-    title = { Text(stringResource(problem.kind.title)) },
-    text = problem.reason.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+    title = { Text(stringResource(problem.title)) },
+    text = { Text(stringResource(problem.details)) },
     confirmButton = { TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_ok)) } },
 )
 
 @Composable
 internal fun needText(need: Need): String = when (need) {
-    is Need.BadFile -> stringResource(need.problem.kind.title)
+    is Need.BadFile -> stringResource(need.problem.title)
 
     is Need.Getting -> stringResource(MR.strings.neiro_sources_getting, need.done, need.total)
 

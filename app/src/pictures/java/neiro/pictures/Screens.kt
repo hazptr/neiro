@@ -222,6 +222,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-plain" to { Series(Shelf.plain, Shelf.READING, Shelf.READ) },
     "series-long" to { Series(Shelf.long, Shelf.FOUND, read = 0) },
     "series-scrolled" to { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } },
+    "series-source" to { Series(Shelf.sourceless, Shelf.READING, Shelf.READ, isDownloaded = false) },
     "series-done" to { Series(Shelf.reading, count = 3, read = 3) },
     "series-right" to { AtEnd { Series(Shelf.reading, Shelf.READING, Shelf.READ) } },
     "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
@@ -356,11 +357,17 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     },
     "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
+    "browse-search-fresh" to {
+        val fresh = Shelf.browseStores.copy(stores = emptyList(), offers = emptyList(), browsableOffers = emptyList())
+        Tab(TopLevelRoute.Browse) { BrowseSearch("nightjar", fresh) }
+    },
+    "browse-search-stores" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browseStores) } },
     "history-scanning" to { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } },
     "history-scan-waits" to { Tab(TopLevelRoute.History, scan(scanWaits)) { History(message = null) } },
     "history-scanned" to { Tab(TopLevelRoute.History, scan(scanned)) { History(message = null) } },
     "history-scanning-side" to { AtSide { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } } },
     "home-tracking" to { Tab(HomeRoute, Need.Tracking) { Home() } },
+    "home-sources" to { Tab(HomeRoute, Need.Missing(listOf(1, 2, 3, 4))) { Home() } },
     "home-logged-out" to { Tab(HomeRoute, loggedOut) { Home() } },
     "history-unlinked" to { Tab(TopLevelRoute.History, Need.Unlinked(87)) { History(message = null) } },
     "queue" to { Queue(QueueStatus.Running) },
@@ -661,6 +668,7 @@ private fun Restoring(
 ) = RestorePage(
     stage = stage,
     progress = progress,
+    made = LocalDate.now().minusDays(1).atTime(22, 24),
     series = if (stage == RestoreStage.RESTORED) 1498 else 620,
     reason = reason,
     needs = listOf(Need.NotRestored(3), Need.Missing(listOf(1, 2, 3, 4))),
@@ -678,8 +686,10 @@ private fun RestoreFrom(state: RestoreFromState) =
 internal fun Reading() = Series(Shelf.reading, Shelf.READING, Shelf.READ)
 
 @Composable
-internal fun Series(manga: Manga, count: Int, read: Int) {
-    val chapters = remember { Shelf.chapters(manga, count, read) }
+internal fun Series(manga: Manga, count: Int, read: Int, isDownloaded: Boolean = true) {
+    val chapters = remember {
+        Shelf.chapters(manga, count, read, downloaded = if (isDownloaded) read..read + 3 else IntRange.EMPTY)
+    }
     val groups = chapters.flatMap { it.chapter.scanlators }.toSet()
     val state = remember {
         MangaViewModel.State.Success(
@@ -1109,6 +1119,7 @@ private fun BrowseSearch(query: String, state: BrowseHomeState) = Scaffold { pad
             titleSearch = metroViewModel(),
             askTitleSearch = true,
             onSearchTitles = {},
+            onGetSources = {},
             actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
             onToggleStore = {},
             contentPadding = PaddingValues(),

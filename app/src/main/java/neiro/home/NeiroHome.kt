@@ -174,9 +174,10 @@ fun neiroHome(tabNavigator: Navigator): Boolean {
         // A backup brings its own
         LaunchedEffect(opensOn, bar) { tabNavigator.restart(HomeTabs.start(opensOn, bar)) }
     }
+    // Also under the page of a restore, which offers them too
+    LaunchedEffect(Unit) { context.metroGraph<SetupGraph>().missingSources.goOn() }
     // Its page is over the app; what the app draws would only be done again with each part of the backup
     if (remember { Restore.instance }.stage.collectAsStateWithLifecycle().value != RestoreStage.NONE) return true
-    LaunchedEffect(Unit) { context.metroGraph<SetupGraph>().missingSources.goOn() }
     Box {
         if (stage != SetupStage.FIRST) {
             SetupWays(isOn = stage == SetupStage.UPDATED, tabNavigator) { SetUpHome(tabNavigator, bar) }
@@ -206,6 +207,7 @@ private fun SetUpHome(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
     val current = tabNavigator.current as TopLevelRoute
     val place = HomeTabs.placeOf(current, bar)
     LaunchedEffect(Unit) { context.metroGraph<DiscoverGraph>().discoverFill.start() }
+    FirstToBrowse(tabNavigator, bar)
     TabEvents(tabNavigator, bar)
     // Back closes the series beside them first
     val beside = LocalBeside.current?.open != null
@@ -217,6 +219,7 @@ private fun SetUpHome(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
     }
     LibraryAhead()
     val needs = currentNeeds()
+    val isAtSeries = place == HomeRoute || place == TopLevelRoute.Library
     // Whichever tab shows, or the bar is drawn again once it has them
     val chapters = newChapters()
     CompositionLocalProvider(LocalCurrentTab provides remember(tabNavigator) { { tabNavigator.current } }) {
@@ -254,15 +257,31 @@ private fun SetUpHome(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
                     // Asked on Home, or wherever they are without one
                     Need.Tracking -> place == HomeRoute || HomeRoute !in bar
 
-                    is Need.LoggedOut ->
-                        !it.isPutOff && (place == HomeRoute || place == TopLevelRoute.Library)
+                    is Need.LoggedOut, is Need.Unlinked -> !it.isPutOff && isAtSeries
 
-                    is Need.Unlinked -> place == HomeRoute || place == TopLevelRoute.Library
-
-                    else -> it.isNow
+                    // Browse says it itself
+                    else -> it.isNow || (it.isAboutSources && !it.isPutOff && isAtSeries)
                 }
             },
         )
+    }
+}
+
+/** With nothing to read and nowhere to get it from the app opens on Browse, whatever it is set to open on. */
+@Composable
+private fun FirstToBrowse(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
+    val context = LocalContext.current
+    val opensOn by HomePreferences.instance.opensOn.collectAsState()
+    var hasLooked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (hasLooked) return@LaunchedEffect
+        val isEmpty = Setup.instance.isEmpty.filterNotNull().first() &&
+            context.metroGraph<SetupGraph>().missingSources.hasSources.first().not()
+        // He may have gone elsewhere meanwhile, or a shortcut has
+        if (isEmpty && tabNavigator.current == HomeTabs.start(opensOn, bar)) {
+            tabNavigator.replaceAll(TopLevelRoute.Browse)
+        }
+        hasLooked = true
     }
 }
 

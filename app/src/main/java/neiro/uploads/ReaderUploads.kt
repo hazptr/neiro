@@ -6,6 +6,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import neiro.app.OfflineErrors
+import neiro.setup.MissingSources
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -93,8 +95,11 @@ class ReaderUploadsViewModel(
     private val lists: SeriesListFilter,
     private val preferences: ChapterUploadsPreferences,
     private val pick: PickUpload,
+    internal val sources: MissingSources,
 ) : ViewModel() {
     internal val open = MutableStateFlow<ReaderUploads.Open?>(null)
+
+    internal val reopens = ReaderReopens()
 
     /** The chapter the reader was started with is not to be had. */
     internal var hasNone = false
@@ -219,7 +224,14 @@ fun ReaderActivity.hasFailedToOpen(): Boolean {
 fun ReaderUploadsHost() {
     val activity = readerActivity() ?: return
     val model = remember(activity) { activity.uploads }
+    ReopensWithSource(activity)
     val open = model.open.collectAsState().value ?: return
+    open.failed?.chapter?.id?.let { chapterId ->
+        DisposableEffect(chapterId) {
+            model.reopens.sees(chapterId, true)
+            onDispose { model.reopens.sees(chapterId, false) }
+        }
+    }
     AdaptiveSheet(
         onDismissRequest = {
             model.open.value = null
@@ -227,12 +239,14 @@ fun ReaderUploadsHost() {
         },
     ) {
         val downloaded by produceState<Set<Long>?>(null, open.uploads) { value = model.downloaded(open.uploads) }
+        val failed = open.failed
         UploadList(
             uploads = open.uploads,
             downloaded = downloaded,
             onPick = { model.switch(activity, open, it) },
-            message = open.failed?.let { it.message ?: stringResource(MR.strings.unknown_error) },
-            onRetry = { open.failed?.let { model.switch(activity, open, it.chapter) } },
+            message = failed?.let { it.message ?: stringResource(MR.strings.unknown_error) },
+            getSource = failed?.let { rememberGetSource(activity, open.uploads.manga, it.chapter.id) },
+            onRetry = { failed?.let { model.switch(activity, open, it.chapter) } },
         )
     }
 }

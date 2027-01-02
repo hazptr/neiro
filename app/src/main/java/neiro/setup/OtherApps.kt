@@ -125,7 +125,7 @@ private fun List<FolderFile>.inside(name: String, children: (String) -> List<Fol
     filter { it.isFolder && it.name.equals(name, ignoreCase = true) }.flatMap { children(it.id) }
 
 /** When the backup called [name] was made. */
-private fun madeAt(name: String): LocalDateTime? {
+internal fun madeAt(name: String): LocalDateTime? {
     val parts = MADE.find(name)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: 0 } ?: return null
     return try {
         LocalDateTime.of(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5])

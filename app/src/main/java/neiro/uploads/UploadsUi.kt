@@ -31,6 +31,7 @@ import neiro.look.appLocale
 import neiro.look.appLook
 import neiro.look.dotted
 import neiro.preview.languageName
+import neiro.setup.GetSource
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -45,14 +46,15 @@ data class SeriesUploads(val manga: Manga, val copies: ChapterCopies) {
 
 /**
  * The uploads of a chapter by group, date and whether they're in [downloaded], the shown one ticked; nothing until that is
- * known. [message]: what failed, for which there is [onRetry].
+ * known. [message]: what failed, for which there is [getSource], or [onRetry].
  */
 @Composable
-fun UploadList(
+internal fun UploadList(
     uploads: SeriesUploads,
     downloaded: Set<Long>?,
     onPick: (Chapter) -> Unit,
     message: String? = null,
+    getSource: GetSource? = null,
     onRetry: () -> Unit = {},
 ) {
     val (shown, others) = uploads.copies
@@ -82,7 +84,11 @@ fun UploadList(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                 )
-                Word(stringResource(MR.strings.action_retry), onRetry)
+                Word(
+                    stringResource(getSource?.label ?: MR.strings.action_retry),
+                    getSource?.get ?: onRetry,
+                    enabled = getSource?.running != true,
+                )
             }
         }
         // With nothing to pick from there is only the error

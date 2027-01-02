@@ -45,6 +45,8 @@ fun ExtensionStoresScreen() {
         navigateUp = navigator::pop,
     )
 
+    if (neiro.browse.addStoreDialog(successState.dialog, viewModel::dismissDialog)) return
+
     when (val dialog = successState.dialog) {
         null -> {}
         is ExtensionStoreDialog.Create -> {

@@ -33,6 +33,7 @@ import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Favorite
 import mihon.icons.materialsymbols.roundedfilled.Favorite
 import neiro.chapters.rememberNearbyChapters
+import neiro.look.CoverColors
 import neiro.look.Foot
 import neiro.look.FootSide
 import neiro.look.Hold
@@ -44,6 +45,8 @@ import neiro.look.movingCoverColors
 import neiro.place.SeriesStand
 import neiro.selection.rememberPicking
 import neiro.selection.untouched
+import neiro.setup.GetSource
+import neiro.setup.rememberGetSource
 import neiro.ui.messagesOverThis
 import neiro.uploads.ChapterUploads
 import neiro.uploads.RAIL
@@ -166,7 +169,16 @@ private fun storyButton(story: Story): MainButton? {
     val stand = story.model.stand ?: return null
     val onRead = { story.model.read(context) }
     val hold = rememberNearbyChapters(story.manga.id, onRead)
-    return readButton(stand, story.manga.asMangaCover(), hold, onRead)
+    val getSource = rememberGetSource(
+        story.manga.source,
+        story.manga.id,
+        stand.opens?.id,
+        onMigrate = story.actions.onMigrate,
+        says = true,
+    )
+    val cover = story.manga.asMangaCover()
+    if (getSource != null) return getSourceButton(getSource, movingCoverColors(cover))
+    return readButton(stand, cover, hold, onRead)
 }
 
 /** What the round corners at the screen's foot take of each side, where the lowest words of the bar stand. */
@@ -208,6 +220,21 @@ internal fun readButton(stand: SeriesStand, cover: MangaCover, hold: Hold? = nul
         content = colors.content,
         onClick = onClick,
         hold = hold,
+    )
+}
+
+/** In the place of the button that would read, while the series' source isn't here. */
+@Composable
+internal fun getSourceButton(getSource: GetSource, colors: CoverColors): MainButton {
+    val label = stringResource(getSource.label)
+    return MainButton(
+        label = label,
+        number = null,
+        together = label,
+        container = colors.container,
+        content = colors.content,
+        onClick = getSource.get,
+        enabled = !getSource.running,
     )
 }
 

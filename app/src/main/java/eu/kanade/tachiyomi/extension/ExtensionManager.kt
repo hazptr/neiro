@@ -83,6 +83,9 @@ class ExtensionManager(
     @Volatile
     private var failedSigningKeys = emptySet<String>()
 
+    /** Neiro: whether a store didn't answer the last time, so that it may have what none of the others has. */
+    val hasSilentStore: Boolean get() = failedSigningKeys.isNotEmpty()
+
     // A fetch that finishes after a newer one would replace its listings with older ones
     private val fetchMutex = Mutex()
 

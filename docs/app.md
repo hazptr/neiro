@@ -12,8 +12,20 @@ for something changes it in the same change. It also says when the app asks a so
 - **While a backup is restored, nothing else of the app is open.** `RestoreHost` covers everything until the end was seen,
   `RestoreIntents` keeps a link or shortcut until then, and a notification opens no chapter.
 - A restore is Mihon's worker, started by `neiro.setup.Restore` alone.
-- A backup's app and time are read from its file's name (`findBackups`).
+- A backup's app and time are read from its file's name (`findBackups`). `Restore` keeps the time, as a copy has another name.
+- While the restore's page is before the user, no notification says how it ended (`Restore.isSeen`).
 - Automatic backups without a folder go to Documents/Neiro (`DocumentsBackups`), where they stay when the app is uninstalled.
+- A missing source is got in place of reading wherever its series would open: Home, the library's card, the series' page and
+  both pages of the reader that say a chapter failed. Never in front of a chapter that is on the phone: it goes by the one the
+  button opens (`SeriesStand.opens`) and follows the index of downloads.
+- A source the user leaves out by its content warning isn't missing, and nothing offers to get it.
+- The reader keeps the source it was opened with, so it opens again, once, when that is there and the user is at the chapter
+  that failed (`ReaderReopens`). The high quality reader says nothing of one that failed between two chapters.
+- A series is only offered to migrate once every store answered (`Listed.isAll`).
+- Over the tabs of Home and the Library the sources come after what is under way and before a login that is lost. "Not now"
+  holds until another source is missing; Browse says it all the same.
+- Android 11 ends the app once it may install. What was wanted goes on at the next start (`MissingSources.goOn`), also under
+  the restore's page.
 - `NeiroStartup` is called from `App`. Its work in the background never holds up the start.
 
 ## Site checks
@@ -41,6 +53,8 @@ A device that is offline says so, whatever a source made of the error (`OfflineE
 - **Every class an extension may make needs a keep rule** in `source-api/consumer-proguard.pro`, or the shrunk app changes its
   constructor and the extension fails. Debug builds don't show it.
 - `ExtensionAutoUpdates` only updates where Android won't ask. Those are left out of the notification.
+- A store is added in one dialog wherever that is (`AddStoreDialog`), which says why it couldn't be in our words
+  (`storeProblem`). After one from a link Browse opens with the sources to get.
 - Source migrators (`SourceMigratorRunner`) run once an extension's new version is loaded.
 - Related titles are asked for by reflection (`RelatedTitlesSupport`), so `source-api` stays Mihon's.
 - `TrustedSigners` has the keys of the stores that are trusted from the start.
