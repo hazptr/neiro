@@ -42,6 +42,7 @@ import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
 class TrackFinder(
     private val tracks: TrackRepository,
     private val trackerManager: TrackerManager,
+    private val logins: Logins,
     private val seriesSettings: SeriesSettings,
     private val incognito: GetIncognitoState,
     private val sourcePreferences: SourcePreferences,
@@ -68,7 +69,7 @@ class TrackFinder(
 
     /** The trackers series have to be put on, in their order in the settings. */
     fun own(): Map<MangaTracker, Tracker> =
-        trackerManager.loggedInTrackers().mapNotNull { tracker -> siteOf(tracker.id)?.let { it to tracker } }.toMap()
+        logins.own().mapNotNull { one -> trackerManager.get(one.id)?.let { one.site!! to it } }.toMap()
 
     /** The trackers [manga] isn't on. */
     suspend fun unlinked(manga: Manga): Map<MangaTracker, Tracker> = own().without(tracks.getTracksByMangaId(manga.id))
@@ -271,12 +272,9 @@ class TrackFinder(
 
     suspend fun unlink(manga: Manga, trackerId: Long) = tracks.delete(manga.id, trackerId)
 
-    fun loggedIn(trackerId: Long): Tracker? = trackerManager.get(trackerId)?.takeIf { it.isLoggedIn }
+    fun loggedIn(trackerId: Long): Tracker? = trackerManager.get(trackerId)?.takeIf { logins.isIn(trackerId) }
 
     fun tracker(trackerId: Long): Tracker? = trackerManager.get(trackerId)
-
-    /** The trackers the user is logged in to, by their ids. */
-    fun loggedIn(): Set<Long> = trackerManager.loggedInTrackers().mapTo(HashSet()) { it.id }
 
     fun nameOf(trackerId: Long): String = trackerManager.get(trackerId)?.name.orEmpty()
 
@@ -404,7 +402,7 @@ class TrackFinder(
     fun leaveOut(manga: Manga, ids: Set<Long>) = setLeftOut(manga, ids.mapTo(HashSet()) { "$it" })
 
     /** Keeps [manga] off all trackers, also those the user logs in to later. */
-    fun leaveOutEverywhere(manga: Manga) = setLeftOut(manga, loggedIn().mapTo(HashSet()) { "$it" } + EVERYWHERE)
+    fun leaveOutEverywhere(manga: Manga) = setLeftOut(manga, logins.all().mapTo(HashSet()) { "${it.id}" } + EVERYWHERE)
 
     /**
      * What is added to [manga] by itself is private from now on, also on trackers the user logs in to later, and those

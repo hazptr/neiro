@@ -43,7 +43,6 @@ import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TrailingWidgetBuffer
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.util.system.toast
-import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.core.navigation.LocalBackButtonVisibility
 import mihon.core.navigation.LocalNavigator
@@ -163,27 +162,29 @@ fun openCheck(context: Context, tracker: AnimePlanet): Boolean {
     return true
 }
 
-/** The user's [own] trackers, whether something is to be asked about them, and whether he is asked about each series. */
-private class Asking(val own: List<Tracker>, val isAsking: Boolean, val asksToTrack: PreferenceData<Boolean>)
+/** The names of the user's [own] trackers by their ids, whether something is to be asked about them, and whether he is asked about each series. */
+private class Asking(val own: Map<Long, String>, val isAsking: Boolean, val asksToTrack: PreferenceData<Boolean>)
 
 @Composable
 private fun rememberTracking(): Asking {
     val context = LocalContext.current
     val answers = remember { context.metroGraph<AutoTrackingGraph>().trackingAnswers }
-    val trackers = remember { context.appGraph.trackerManager }
-    val loggedIn by remember { trackers.loggedInTrackersFlow() }.collectAsState(trackers.loggedInTrackers())
+    val logins = remember { context.metroGraph<AutoTrackingGraph>().logins }
+    val loggedIn by logins.changes.collectAsState(remember { logins.all() })
     val open by answers.open.collectAsState(null)
     // Of the same moment
-    return remember(loggedIn, open) { Asking(answers.ownTrackers(), answers.openNow().isAny, answers.asksToTrack) }
+    return remember(loggedIn, open) {
+        Asking(logins.own().associate { it.id to it.name }, answers.openNow().isAny, answers.asksToTrack)
+    }
 }
 
 @Composable
-private fun TrackLibraryRow(own: List<Tracker>) {
+private fun TrackLibraryRow(own: Map<Long, String>) {
     val context = LocalContext.current
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
     val trackedOn by graph.trackingAnswers.trackedOn.collectAsState(remember { graph.trackingAnswers.trackedOn() })
-    TrackLibraryRow(own.associate { it.id to it.name }, trackedOn) { ticked ->
-        val (on, off) = own.map { it.id }.filter { (it in ticked) != (it in trackedOn) }.partition { it in ticked }
+    TrackLibraryRow(own, trackedOn) { ticked ->
+        val (on, off) = own.keys.filter { (it in ticked) != (it in trackedOn) }.partition { it in ticked }
         if (off.isNotEmpty()) graph.libraryScan.trackLibrary(off, false)
         if (on.isNotEmpty()) graph.libraryScan.trackLibrary(on, true)
     }

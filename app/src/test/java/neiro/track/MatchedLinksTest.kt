@@ -21,7 +21,14 @@ class MatchedLinksTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val base = TestDatabase()
     private val settings = SeriesSettings(base.db, FakeSharedPreferences(), scope, { false })
-    private val links = Tracking(base.db, base.edits, settings, mockk(relaxed = true)).matched
+    private val links = Tracking(
+        base.db,
+        base.edits,
+        settings,
+        mockk(relaxed = true),
+        emptyList(),
+        scope,
+    ).matched
 
     @AfterEach
     fun tearDown() {

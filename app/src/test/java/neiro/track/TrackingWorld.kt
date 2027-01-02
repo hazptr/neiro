@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.job
@@ -44,6 +45,7 @@ import neiro.library.SeriesKey
 import neiro.network.networkChanges
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
+import neiro.trackers.MihonTracker
 import neiro.trackers.Tracker
 import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -144,17 +146,18 @@ class TrackingWorld(
     val store = AndroidPreferenceStore(preferences)
     private val settingsNow = MutableStateFlow<Map<Pair<SeriesKey, String>, String>>(emptyMap())
 
-    private fun tracker(trackerId: Long, called: String) =
+    private fun tracker(trackerId: Long, called: String): BaseTracker =
         mockedTracker<BaseTracker>(trackerId, called, DeletableTracker::class)
 
     private inline fun <reified T : BaseTracker> mockedTracker(
         trackerId: Long,
         called: String,
         vararg more: KClass<*>,
-    ) = mockk<T>(moreInterfaces = more) {
+    ): T = mockk<T>(moreInterfaces = more) {
         every { id } returns trackerId
         every { name } returns called
-        every { isLoggedIn } answers { trackerId !in loggedOut }
+        every { isLoggedIn } answers { trackerId !in loggedOut && loggedIn.value.any { it.id == trackerId } }
+        every { isLoggedInFlow } answers { loggedIn.map { isLoggedIn } }
         every { supportsPrivateTracking } returns (trackerId in PRIVATE)
         every { getStatusList() } returns WORDS.keys.toList()
         every { getStatus(any()) } answers { WORDS[firstArg()] }
@@ -281,10 +284,6 @@ class TrackingWorld(
         every { subscribe(any()) } returns incognito
     }
     val trackerManager = mockk<TrackerManager> {
-        every { loggedInTrackers() } answers {
-            loggedIn.value.filter { it.id !in loggedOut }.sortedBy { ORDER.indexOf(it.id) }
-        }
-        every { loggedInTrackersFlow() } returns loggedIn
         every { get(any<Long>()) } answers { sites.find { it.id == firstArg<Long>() } }
     }
     var restsFor = Duration.ZERO
@@ -320,11 +319,14 @@ class TrackingWorld(
     }
 
     private val listEntry = ListEntry(repository, getChapters, mockk { coEvery { await(any()) } returns emptyList() })
+    val trackPreferences = TrackPreferences(store)
     private val parts = parts()
-    val said = TrackingAnswers(store, trackerManager)
+    val logins = parts.logins
+    val said = parts.answers
     val finder = TrackFinder(
         tracks = repository,
         trackerManager = trackerManager,
+        logins = logins,
         seriesSettings = settings,
         incognito = getIncognito,
         sourcePreferences = SourcePreferences(store),
@@ -334,7 +336,6 @@ class TrackingWorld(
         preferenceStore = store,
     )
     val matched = parts.matched
-    val trackPreferences = TrackPreferences(store)
     val scans = parts.scans
     val choices = parts.choices
     val auto = AutoTracking(
@@ -344,6 +345,7 @@ class TrackingWorld(
         getChapters = getChapters,
         trackPreferences = trackPreferences,
         finder = finder,
+        logins = logins,
         said = said,
         matched = matched,
         listEntry = listEntry,
@@ -365,7 +367,7 @@ class TrackingWorld(
         getTracks = GetTracks(repository),
         getChapters = getChapters,
         getIncognito = getIncognito,
-        trackerManager = trackerManager,
+        logins = logins,
         settings = settings,
         said = said,
         finder = finder,
@@ -374,7 +376,7 @@ class TrackingWorld(
         matched = matched,
         changes = ListChanges(finder, getChapters),
         catalog = catalog,
-        shown = SeriesTracks(trackerManager),
+        shown = SeriesTracks(trackerManager, logins),
         scans = scans,
         choices = choices,
         appScope = appScope,
@@ -410,6 +412,7 @@ class TrackingWorld(
         context = context,
         appScope = appScope,
         getManga = getManga,
+        logins = logins,
         said = said,
         finder = finder,
         sources = ScanSources(base.db, sourceManager, getManga, finder, parts.sourceAsked, updateFromRemote),
@@ -423,7 +426,10 @@ class TrackingWorld(
     )
 
     /** Tracking's own parts, as the app has them once it is opened again. */
-    fun parts() = Tracking(base.db, base.edits, settings, store)
+    fun parts(): Tracking {
+        val trackers = sites.sortedBy { ORDER.indexOf(it.id) }.map { MihonTracker(it, trackPreferences) }
+        return Tracking(base.db, base.edits, settings, store, trackers, appScope)
+    }
 
     /** The app was closed and is opened again. */
     fun reopen() {
@@ -586,4 +592,8 @@ fun contractTracker(id: Long): Tracker = object : Tracker {
     override val name = "$id"
     override val canBePrivate = false
     override val isLoggedIn = true
+    override val login = 1
+    override val logins = flowOf(1)
+    override val account = ""
+    override fun logOut() = Unit
 }

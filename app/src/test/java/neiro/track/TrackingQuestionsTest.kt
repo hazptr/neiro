@@ -40,7 +40,7 @@ class TrackingQuestionsTest {
         Dispatchers.resetMain()
     }
 
-    private fun model() = TrackingQuestionsModel(world.auto, world.scan, said).also { models += it }
+    private fun model() = TrackingQuestionsModel(world.auto, world.scan, said, world.logins).also { models += it }
 
     private fun TrackingQuestionsModel.library() = question.value as TrackingQuestion.Library
 
@@ -127,7 +127,8 @@ class TrackingQuestionsTest {
     fun `Track automatically asks again for the trackers it isn't tracked on`() {
         said.setMangaBaka(false)
         said.setLibrary(listOf(2), false)
-        fun again() = TrackingQuestionsModel(world.auto, world.scan, said, said.notTracked()).also { models += it }
+        fun again() = TrackingQuestionsModel(world.auto, world.scan, said, world.logins, said.notTracked())
+            .also { models += it }
         again().library().names shouldBe listOf("AniList")
         again().back().shouldBeTrue()
         said.trackedOn() shouldBe emptySet()

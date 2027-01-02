@@ -6,7 +6,6 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.source.service.SourcePreferences
-import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
 class Untracked(
     context: Context,
     private val db: NeiroDb,
-    trackerManager: TrackerManager,
+    logins: Logins,
     seriesSettings: SeriesSettings,
     sourcePreferences: SourcePreferences,
     private val incognito: GetIncognitoState,
@@ -56,7 +55,7 @@ class Untracked(
     val count: Flow<Int> = merge(
         db.followed("manga", "chapter", "manga_track"),
         seriesSettings.changes(),
-        trackerManager.loggedInTrackersFlow(),
+        logins.changes,
         HiddenSeries.locked,
         incognito.subscribe(null),
         sourcePreferences.incognitoExtensions.changes(),

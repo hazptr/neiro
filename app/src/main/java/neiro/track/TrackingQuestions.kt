@@ -104,6 +104,7 @@ internal class TrackingQuestionsModel(
     private val auto: AutoTracking,
     private val scan: LibraryScan,
     private val answers: TrackingAnswers,
+    private val logins: Logins,
     private val asked: TrackingAnswers.Questions = answers.openNow(),
 ) : ViewModel() {
     private var counting: Job? = null
@@ -181,7 +182,7 @@ internal class TrackingQuestionsModel(
     }
 
     private fun library() = TrackingQuestion.Library(
-        names = answers.ownTrackers().filter { it.id in asked.trackers }.map { it.name },
+        names = logins.own().filter { it.id in asked.trackers }.map { it.name },
         goesOn = auto.followsReading,
     )
 }
@@ -194,7 +195,7 @@ internal fun TrackingQuestionsScreen(isAgain: Boolean = false) {
     val model = viewModel {
         context.metroGraph<AutoTrackingGraph>().run {
             val asked = trackingAnswers.run { if (isAgain) notTracked() else openNow() }
-            TrackingQuestionsModel(autoTracking, libraryScan, trackingAnswers, asked)
+            TrackingQuestionsModel(autoTracking, libraryScan, trackingAnswers, logins, asked)
         }
     }
     val question by model.question.collectAsStateWithLifecycle()

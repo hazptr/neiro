@@ -1,5 +1,6 @@
 package neiro.trackers
 
+import kotlinx.coroutines.flow.Flow
 import tachiyomi.domain.manga.model.MangaTracker
 
 /** A site that keeps lists of what its users read. What it says here needs no request. */
@@ -13,6 +14,16 @@ interface Tracker {
     /** Whether an entry on it can be private. */
     val canBePrivate: Boolean
     val isLoggedIn: Boolean
+
+    /** Tells the login there from another, also from one of the same user. 0 without one. */
+    val login: Int
+
+    /** [login], at once and each time it may be another. */
+    val logins: Flow<Int>
+
+    /** The user's name there, empty where it isn't known. */
+    val account: String
+    fun logOut()
 }
 
 const val ANIME_PLANET = 1001L

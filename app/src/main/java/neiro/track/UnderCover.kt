@@ -337,7 +337,7 @@ internal fun TrackingOnPage(story: Story) {
             list = list,
             manga = story.manga,
             tracker = page::tracker,
-            trackersOf = page::trackersOf,
+            trackersOf = page.tracking::trackersOf,
             onPick = { match, isPrivate ->
                 page.tracking.track(match, isPrivate, onLeft = context::sayNotPrivate)
                 story.closeList()

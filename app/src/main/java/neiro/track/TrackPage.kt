@@ -116,9 +116,8 @@ internal fun trackDoor(isAnswer: Boolean = false): ((TrackScope) -> Unit)? {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
-    val trackers = remember { context.appGraph.trackerManager }
-    val loggedIn by remember { trackers.loggedInTrackersFlow() }.collectAsState(trackers.loggedInTrackers())
-    val hasOwn = remember(loggedIn) { graph.trackingAnswers.ownTrackers().isNotEmpty() }
+    val loggedIn by graph.logins.changes.collectAsState(remember { graph.logins.all() })
+    val hasOwn = loggedIn.any { it.site != null }
     return { scope: TrackScope -> navigator.push(TrackPageRoute(graph.libraryScan.open(scope), isAnswer)) }
         .takeIf { hasOwn }
 }

@@ -1,34 +1,41 @@
 package neiro.track
 
-import eu.kanade.tachiyomi.data.track.BaseTracker
-import eu.kanade.tachiyomi.data.track.TrackerManager
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
-import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import neiro.series.FakeSharedPreferences
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
+import kotlin.properties.Delegates
 
 class TrackingAnswersTest {
 
-    // 6 links by itself
-    private var loggedIn = listOf(2L, 1L, 6L)
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val store = AndroidPreferenceStore(FakeSharedPreferences())
-    private val said = TrackingAnswers(
-        store,
-        mockk<TrackerManager> {
-            every { loggedInTrackers() } answers { loggedIn.map(::tracker) }
-            every { loggedInTrackersFlow() } answers { flowOf(loggedIn.map(::tracker)) }
-        },
-    )
 
-    private fun tracker(trackerId: Long) = mockk<BaseTracker> { every { id } returns trackerId }
+    // 6 links by itself
+    private val trackers = listOf(2L, 1L, 3L, 6L).map { FakeTracker(it) }
+    private val said = TrackingAnswers(store, Logins(trackers, mockk(relaxed = true), store, scope))
+    private var loggedIn: List<Long> by Delegates.observable(emptyList()) { _, _, now ->
+        trackers.forEach { it.logIn(if (it.id in now) 1 else 0) }
+    }
+
+    @BeforeEach
+    fun setUp() {
+        loggedIn = listOf(2, 1, 6)
+    }
+
+    @AfterEach
+    fun tearDown() = scope.cancel()
 
     private fun open() = runBlocking { said.open.first() }
 

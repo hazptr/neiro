@@ -7,7 +7,6 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.tachiyomi.data.track.Tracker
-import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -65,7 +64,7 @@ class SeriesTrackings(
     internal val getTracks: GetTracks,
     internal val getChapters: GetChaptersByMangaId,
     internal val getIncognito: GetIncognitoState,
-    internal val trackerManager: TrackerManager,
+    internal val logins: Logins,
     internal val settings: SeriesSettings,
     internal val said: TrackingAnswers,
     internal val finder: TrackFinder,
@@ -320,7 +319,7 @@ class SeriesTracking internal constructor(
     private fun basis(): Flow<Basis> {
         val series = app.getManga.subscribe(mangaId).distinctUntilChanged()
         val links = combine(app.getTracks.subscribe(mangaId), app.auto.pending(mangaId)) { _, _ -> }
-        val answers = combine(app.said.changes, app.trackerManager.loggedInTrackersFlow(), idsAsked) { _, _, _ -> }
+        val answers = combine(app.said.changes, app.logins.changes, idsAsked) { _, _, _ -> }
         val hidden = combine(
             HiddenSeries.locked,
             series.map { it.source }.distinctUntilChanged().transformLatest { emitAll(app.getIncognito.subscribe(it)) },
@@ -601,6 +600,10 @@ class SeriesTracking internal constructor(
         asked(question.all)
         act { app.auto.skip(it, question.all.toSet()) }
     }
+
+    /** Those of his trackers that [match] has the series on. */
+    internal fun trackersOf(match: Match): List<Tracker> =
+        app.finder.own().filterKeys { it in match.ids }.values.toList()
 
     /** Whether the library isn't tracked on some tracker of his. */
     val canBeAutomatic: Boolean get() = app.said.notTracked().isAny

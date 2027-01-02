@@ -73,6 +73,7 @@ class LibraryScan(
     private val context: Context,
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val getManga: GetManga,
+    private val logins: Logins,
     private val said: TrackingAnswers,
     private val finder: TrackFinder,
     private val sources: ScanSources,
@@ -261,7 +262,7 @@ class LibraryScan(
     /** The answer to whether the library is tracked on [trackers]. With yes it is scanned. */
     fun trackLibrary(trackers: Collection<Long>, isTracked: Boolean) {
         said.setLibrary(trackers, isTracked)
-        auto.waitsNoMore(trackers.toSet())
+        logins.waitsNoMore(trackers.toSet())
         if (isTracked) appScope.launch { begin(isAsked = false) }
     }
 
@@ -397,7 +398,7 @@ class LibraryScan(
     internal suspend fun run(longest: Duration = LONGEST, pace: Duration = PACE): AutoTracking.Outcome =
         running.withLock {
             val pass = Pass(TimeSource.Monotonic.markNow() + longest)
-            auto.startsAnew()
+            logins.triesAgain()
             try {
                 store.open(ScanStep.IDS).forEach { pass.follow(it) }
                 coroutineScope {

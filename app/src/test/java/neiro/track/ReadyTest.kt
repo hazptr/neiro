@@ -833,7 +833,7 @@ class ReadyTest {
         has(2)
         world.said.setMangaBaka(false)
         world.said.asksToTrack.set(false)
-        val questions = TrackingQuestionsModel(world.auto, world.scan, world.said)
+        val questions = TrackingQuestionsModel(world.auto, world.scan, world.said, world.logins)
         val door = world.begun { world.scan.open(TrackScope.Library) }
         world.scanned()
         val model = model(door, isAnswer = true)

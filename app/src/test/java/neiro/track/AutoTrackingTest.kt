@@ -30,6 +30,7 @@ import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
+import neiro.trackers.MihonTracker
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -59,17 +60,18 @@ class AutoTrackingTest {
 
     private val aniList = tracker(2)
     private val mal = tracker(1)
-    private var loggedIn = listOf(aniList, mal)
+    private var loggedIn: List<BaseTracker> = listOf(aniList, mal)
     private val catalog = mockk<MangaBakaCatalog>()
     private val store = AndroidPreferenceStore(FakeSharedPreferences())
     private val trackPreferences = TrackPreferences(store)
 
-    private fun tracker(trackerId: Long) = mockk<BaseTracker> {
+    private fun tracker(trackerId: Long): BaseTracker = mockk {
         every { supportsPrivateTracking } returns (trackerId == 2L)
         coEvery { listed(any()) } returns null
         every { id } returns trackerId
         every { name } returns "$trackerId"
-        every { isLoggedIn } returns true
+        every { isLoggedIn } answers { loggedIn.any { it.id == trackerId } }
+        every { isLoggedInFlow } answers { flowOf(isLoggedIn) }
         coEvery { search(any()) } answers {
             val query = firstArg<String>()
             listOf(
@@ -82,11 +84,17 @@ class AutoTrackingTest {
     }
 
     private val trackerManager = mockk<TrackerManager> {
-        every { loggedInTrackers() } answers { loggedIn }
         every { get(any<Long>()) } answers { loggedIn.find { it.id == firstArg<Long>() } }
-        every { loggedInTrackersFlow() } answers { flowOf(loggedIn) }
     }
-    private val said = TrackingAnswers(store, trackerManager).apply { setLibrary(listOf(2, 1), true) }
+    private val parts = Tracking(
+        db = mockk(relaxed = true),
+        edits = mockk(),
+        settings = mockk(relaxed = true),
+        preferences = store,
+        trackers = loggedIn.map { MihonTracker(it, trackPreferences) },
+        scope = CoroutineScope(Dispatchers.Unconfined),
+    )
+    private val said = parts.answers.apply { setLibrary(listOf(2, 1), true) }
     private val context = mockk<Context>()
     private val seriesSettings = mockk<SeriesSettings> {
         every { get(any(), any()) } returns null
@@ -106,6 +114,7 @@ class AutoTrackingTest {
         finder = TrackFinder(
             tracks = mockk { coEvery { getTracksByMangaId(any()) } answers { tracked } },
             trackerManager = trackerManager,
+            logins = parts.logins,
             seriesSettings = seriesSettings,
             incognito = mockk { coEvery { await(any()) } answers { isIncognito } },
             sourcePreferences = mockk(),
@@ -114,6 +123,7 @@ class AutoTrackingTest {
             getLibrary = mockk(),
             preferenceStore = store,
         ),
+        logins = parts.logins,
         said = said,
         matched = mockk(relaxed = true),
         listEntry = mockk {
@@ -126,7 +136,7 @@ class AutoTrackingTest {
             }
         },
         store = mockk(relaxed = true),
-        choices = Tracking(mockk(relaxed = true), mockk(), mockk(relaxed = true), store).choices,
+        choices = parts.choices,
         preferenceStore = store,
     )
 
