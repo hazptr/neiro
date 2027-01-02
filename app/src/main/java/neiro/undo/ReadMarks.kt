@@ -98,10 +98,10 @@ class ReadMarks(
 
     /**
      * Marks [chapters] read that a tracker's list has as read already, and says so with Undo on [bar]. No tracker is told,
-     * nor is their series put on one for it.
+     * nor is their series put on one for it. They are marked as they are by now, not as they were when the list was looked at.
      */
     suspend fun markFromList(bar: SnackbarHostState, chapters: List<Chapter>) {
-        val _ = mark(read = true, track = false, { chapters }, isFromList = true) { count ->
+        val _ = mark(read = true, track = false, { now(chapters.bySeries()) }, isFromList = true) { count ->
             bar.offerUndo(context, context.stringResource(MR.strings.neiro_story_count_read, count))
         }
     }

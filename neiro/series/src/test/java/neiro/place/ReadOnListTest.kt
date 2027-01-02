@@ -27,6 +27,7 @@ class ReadOnListTest {
     private fun chapters(numbers: IntRange, read: Int = 0) = numbers.map { chapter("$it").copy(read = it <= read) }
 
     private fun Chapter.locked() = copy(contentAccess = ContentAccess.Locked)
+    private fun Chapter.inVolume(volume: Int) = copy(volume = MangaOrdinal.parse("$volume"))
     private fun Chapter.by(group: String) = copy(scanlators = listOf(group))
 
     /** An extra without a number, right after the chapter [after]. */
@@ -79,6 +80,13 @@ class ReadOnListTest {
             "less far" to (found(series, kitsu(2.0)) to null),
             "nothing on the list" to (found(series, kitsu(0.0)) to null),
             "no list" to (found(series) to null),
+            "skipped some, and looked into an old one again" to (
+                found(
+                    chapters(1..49).map { it.copy(read = it.chapterId in 1..4 || it.chapterId in 9..20) },
+                    kitsu(20.0),
+                    opened = listOf(40),
+                ) to null
+                ),
             "left halfway" to (
                 found(
                     chapters(1..3, read = 3) + chapter("4").copy(lastPageRead = 5) + chapters(5..49),
@@ -106,6 +114,7 @@ class ReadOnListTest {
                 ),
 
             "waved off" to (found(series, kitsu(32.0), wavedOff = 32.0) to null),
+            "less than was waved off" to (found(series, kitsu(30.0), wavedOff = 32.0) to null),
             "moved since" to (found(series, kitsu(33.0), wavedOff = 32.0) to kitsu(4.0, 33.0)),
 
             "the furthest of two" to
@@ -119,13 +128,18 @@ class ReadOnListTest {
                 (found(chapters(1..32, read = 32) + chapter("32.5") + chapter("33"), kitsu(32.0)) to null),
 
             "it counts volumes" to (found(series, kitsu(12.0, volume = 12.0)) to null),
+            "the source counts volumes" to
+                (found(chapters(1..12).map { it.inVolume(it.chapterId) }, kitsu(8.0, volume = 1.0)) to null),
+            "the source has volumes too" to (
+                found(series.map { it.inVolume((it.chapterId + 7) / 8) }, kitsu(32.0)) to kitsu(4.0, 32.0)
+                ),
             "it has volumes too" to (found(series, kitsu(32.0, volume = 4.0)) to kitsu(4.0, 32.0)),
             "its entry is a season" to (found(chapters(1..120, read = 3), kitsu(20.0, chapters = 40)) to null),
             "its entry lacks the extras" to (found(series, kitsu(32.0, chapters = 45)) to kitsu(4.0, 32.0)),
             "the numbers start over here" to (
                 found(
-                    chapters(1..20, read = 20).map { it.copy(volume = MangaOrdinal.parse("1")) } +
-                        (1..40).map { chapter("$it", 1_000L + it).copy(volume = MangaOrdinal.parse("2")) },
+                    chapters(1..20, read = 20).map { it.inVolume(1) } +
+                        (1..40).map { chapter("$it", 1_000L + it).inVolume(2) },
                     kitsu(32.0),
                 ) to null
                 ),

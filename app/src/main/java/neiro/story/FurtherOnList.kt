@@ -65,7 +65,7 @@ class FurtherOnList(
 
     suspend fun mark(read: ReadOnList, bar: SnackbarHostState) = marks.markFromList(bar, read.chapters)
 
-    /** He doesn't want what [read] has: it isn't said again until a list has another number. */
+    /** He doesn't want what [read] has: it isn't said again until a list is further than that. */
     suspend fun waveOff(mangaId: Long, read: ReadOnList) {
         getManga.await(mangaId)?.let { wishes.waveOff(it, read.to) }
     }

@@ -3,6 +3,7 @@ package neiro.place
 import androidx.compose.runtime.Immutable
 import neiro.chapters.chapterNumber
 import neiro.chapters.isRecognizedNumber
+import neiro.downloads.ChapterIdentity
 import neiro.library.ContinueChapter
 import neiro.uploads.SameChapter
 import tachiyomi.domain.chapter.model.Chapter
@@ -23,13 +24,15 @@ data class ReadOnList(
 ) {
     companion object {
         /**
-         * Whether one of [lists] is further than [facts] are at [now], and reading goes on here after it. Null too for the
+         * Whether one of [lists] is further than [facts] are at [now], and reading goes on here after it. Null too up to the
          * number the user [wavedOff], and wherever the list may mean other chapters by its numbers than the source does.
          */
         fun of(lists: List<ListSays>, facts: StandFacts, wavedOff: Double?, now: Instant): ReadOnList? {
             val list = lists.maxByOrNull { it.chapter } ?: return null
-            if (list.chapter <= 0 || list.chapter == wavedOff) return null
+            if (list.chapter <= 0 || list.chapter <= (wavedOff ?: 0.0)) return null
             val through = ReadThrough.of(facts, now)
+            // With that one read here the list isn't further: what is unread before it was skipped
+            if (through.all.any { it.read && it.isRecognizedNumber && it.chapterNumber >= list.chapter }) return null
             val start = firstUnread(through) ?: return null
             if (countsOtherwise(list, through.shown)) return null
             val rest = through.shown.dropWhile { it.id != start.id }
@@ -65,13 +68,14 @@ data class ReadOnList(
             return SeriesStand.of(after.place(ReadThrough.of(after, now)), after.manga.status).goesOn != null
         }
 
-        /** Whether [list] may count volumes, a season or another edition, or the numbers of [shown] start over. */
+        /** Whether [list] or [shown] may count volumes, [list] a season or another edition, or [shown] starts over. */
         private fun countsOtherwise(list: ListSays, shown: List<Chapter>): Boolean {
-            val numbers = SameChapter.cells(shown).map { it.first() }
-                .filter { it.isRecognizedNumber }
-                .map { it.chapterNumber }
+            val numbered = SameChapter.cells(shown).map { it.first() }.filter { it.isRecognizedNumber }
+            val numbers = numbered.map { it.chapterNumber }
+            // Most of them, as chapter 1 of volume 1 is nothing unusual
+            val volumes = numbered.count { ChapterIdentity.volumeOf(it)?.toDoubleOrNull() == it.chapterNumber }
             val isFar = list.chapters > 0 && (numbers.maxOrNull() ?: 0.0) > list.chapters * 1.5 + 3
-            return isFar || (list.chapter > 1 && list.volume >= list.chapter) ||
+            return isFar || volumes * 2 > numbered.size || (list.chapter > 1 && list.volume >= list.chapter) ||
                 numbers.size - numbers.distinct().size > EXTRAS
         }
 

@@ -163,10 +163,17 @@ class StoryViewModel(
         place?.read(context)
     }
 
-    /** Marks what [onList] has as read, and says so with Undo on [bar]. */
+    /** What [markOnList] is at, until its Undo is gone. */
+    private var marking: ReadOnList? = null
+
+    /** Marks what [onList] has as read, and says so with Undo on [bar]. Once, however often it's tapped. */
     fun markOnList(bar: SnackbarHostState) {
-        val read = onList ?: return
-        viewModelScope.launch { furtherOnList.mark(read, bar) }
+        val read = onList?.takeIf { it != marking } ?: return
+        marking = read
+        viewModelScope.launch {
+            furtherOnList.mark(read, bar)
+            if (marking == read) marking = null
+        }
     }
 
     fun waveOffList() {
