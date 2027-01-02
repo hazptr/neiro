@@ -137,7 +137,7 @@ class SameListTest {
         val manga = now.manga(1)
         now.uploads.titleMode(manga).set(ChapterUploads.Mode.ONE_PER_CHAPTER.name)
         // The locked one picked by hand
-        UploadPicks.set(manga, listOf(two, other), two)
+        PickUpload(now.uploads, now.chapters, now.scope)(manga, listOf(two, other), two)
         now.settings.flush()
         now.places.of(manga).ahead.map { it.id } shouldBe listOf(other.id, three.id)
     }
