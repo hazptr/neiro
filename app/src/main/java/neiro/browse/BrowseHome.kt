@@ -276,6 +276,8 @@ private fun BrowseHome() {
                             titleSearch = titleSearch,
                             askTitleSearch = askTitleSearch,
                             onSearchTitles = { titleSearch.searchTitles(query, searchedSources) },
+                            // They are what is under the search
+                            onGetSources = { query = "" },
                             actions = actions,
                             onToggleStore = viewModel::toggleStore,
                             contentPadding = listPadding,

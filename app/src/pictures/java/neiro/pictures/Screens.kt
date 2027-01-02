@@ -357,6 +357,11 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     },
     "browse-search" to { Tab(TopLevelRoute.Browse) { BrowseSearch("book", Shelf.browse) } },
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
+    "browse-search-fresh" to {
+        val fresh = Shelf.browseStores.copy(stores = emptyList(), offers = emptyList(), browsableOffers = emptyList())
+        Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", fresh) }
+    },
+    "browse-search-stores" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browseStores) } },
     "history-scanning" to { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } },
     "history-scan-waits" to { Tab(TopLevelRoute.History, scan(scanWaits)) { History(message = null) } },
     "history-scanned" to { Tab(TopLevelRoute.History, scan(scanned)) { History(message = null) } },
@@ -1111,6 +1116,7 @@ private fun BrowseSearch(query: String, state: BrowseHomeState) = Scaffold { pad
             titleSearch = metroViewModel(),
             askTitleSearch = true,
             onSearchTitles = {},
+            onGetSources = {},
             actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
             onToggleStore = {},
             contentPadding = PaddingValues(),

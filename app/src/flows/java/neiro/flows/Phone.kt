@@ -59,7 +59,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** The app with its own start, graph, database and workers, and its screens from the first look at them on. */
-internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boolean) {
+internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boolean, hasSource: Boolean) {
     val clock = AppClock { sites.calls }
     val start: Duration = clock.now
 
@@ -78,7 +78,7 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
 
     /** Kept here, as the registry holds it only weakly. */
     private val beforeStart = ApplicationLifecycleCallback { app, stage ->
-        if (stage == ApplicationStage.PRE_ON_CREATE) prepare(app)
+        if (stage == ApplicationStage.PRE_ON_CREATE) prepare(app, hasSource)
     }
 
     init {
@@ -98,7 +98,7 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         return Finger(clock).also { it.screen() }
     }
 
-    private fun prepare(app: Application) {
+    private fun prepare(app: Application, hasSource: Boolean) {
         val work = Configuration.Builder().setExecutor(clock.workers).setTaskExecutor(clock.workers)
             // As without an executor of its own: one's waits wouldn't be on the main thread
             .setWorkerCoroutineContext(Dispatchers.Default)
@@ -114,7 +114,7 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
         // Android's own code gets ready with the first picture, and here falls over if several come at once
         val dot = File(notes, "dot").apply { writeBytes(Sites.PAGE) }
         val _ = ImageDecoder.decodeBitmap(ImageDecoder.createSource(dot))
-        ShelfSource.install(app)
+        if (hasSource) ShelfSource.install(app)
         sites.answerFor(app.appGraph.networkHelper)
         connect(app, !offline.exists())
     }
