@@ -186,6 +186,34 @@ internal val EVERYTHING: Set<String> = SETTINGS.keys + LOCKED.keys + TRACKING.ke
     "edited details", "groups left out", "history", "reading log",
 )
 
+/** What of [EVERYTHING] each table has. [BelongingsTest] fails for one that is neither here nor in [NOT_KEPT]. */
+internal val KEPT_IN: Map<String, Set<String>> = mapOf(
+    "neiro_series_setting" to SETTINGS.keys + LOCKED.keys + TRACKING.keys.filter { it.startsWith("track") },
+    "neiro_series_edit" to setOf("edited details"),
+    "neiro_read_series" to setOf("reading log"),
+    "neiro_read_sitting" to setOf("reading log"),
+    "neiro_related_section" to setOf("related titles"),
+    "neiro_related_title" to setOf("related titles"),
+    "neiro_update_last" to setOf("last update"),
+    "neiro_source_migrator" to setOf("migrator version"),
+    "neiro_source_asked" to setOf("no ids there"),
+    "neiro_home_page" to setOf("Home's page"),
+)
+
+/** The other tables, and why a series takes nothing along from them. */
+internal val NOT_KEPT: Map<String, String> = mapOf(
+    "neiro_kept_chapter" to "goes with the files, as Downloads.records",
+    "neiro_download" to "goes with the files, as Downloads.index",
+    "neiro_open_journal" to "of a move of files, not of a series",
+    "neiro_category_parent" to "of a category",
+    "neiro_category_lock" to "of a category",
+    "neiro_update_run" to "of an update of the library",
+    "neiro_update_result" to "of an update of the library, whose last one is kept",
+    "neiro_title_match" to "of the row's title, and asked for again",
+    "neiro_scan_series" to "of the last scan, which begins anew",
+    "neiro_scan_tracker" to "of the last scan: to undo a link of the row it was made for",
+)
+
 /** What of [had] the series [id] doesn't have, or has another of. */
 internal suspend fun PinnedApp.lost(had: Map<String, String>, id: Long): Set<String> {
     had.keys shouldBe EVERYTHING
