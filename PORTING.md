@@ -57,7 +57,7 @@ question is answered on both sides, and few of Mihon's changes there are of use 
 | Updating a series from its source (`SyncChaptersWithSource`, `UpdateMangaFromRemote`) | Mihon's, with our calls | stays |
 | Backup, database, network, extensions, the extension API | Mihon's, with our calls. Backups and extensions have to work in both apps | stays |
 
-Nothing is ours whole yet. Once an area is, its files of Mihon's are deleted, and ours are written the way AGENTS.md says.
+No area has had its files of Mihon's deleted yet. Once one is ours whole, they are, and ours are written the way AGENTS.md says.
 Moving Mihon's file under our name is a first commit at most, never the end. Names that Android or a phone has stored stay:
 workers' classes, preference files, keys.
 
