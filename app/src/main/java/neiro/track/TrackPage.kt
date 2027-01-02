@@ -296,6 +296,7 @@ internal fun TrackPage(
             when (open?.tab) {
                 TrackTab.CHECK -> CheckFoot(
                     sight = sight,
+                    rows = remember(open) { open.items.filterIsInstance<TrackItem.Row>() },
                     choices = choices,
                     checkOn = state?.checkOn.orEmpty().mapNotNull(tracker),
                     to = state?.to ?: TrackTo(),

@@ -30,8 +30,10 @@ internal class Finger(private val clock: AppClock) {
     /** Taps the button at the end of the row that says [words], which TalkBack has among the row's actions. */
     fun tapEnd(words: String) {
         val (view, _) = place(words, SemanticsActions.OnClick)
-        val row = nodes().first { (_, node) -> words in node.words }.second.boundsInWindow
-        touch(view to Offset(row.right - row.height / 2, row.center.y), FRAME)
+        val node = nodes().first { (_, node) -> words in node.words }.second
+        val row = node.boundsInWindow
+        val half = minOf(row.height, BUTTON * node.layoutInfo.density.density) / 2
+        touch(view to Offset(row.right - half, row.center.y), FRAME)
     }
 
     /** Does what TalkBack offers as [label] on what says [words]. */
@@ -234,5 +236,8 @@ internal class Finger(private val clock: AppClock) {
         val HELD = 800.milliseconds
         val STEP = 16.milliseconds
         const val STEPS = 20
+
+        /** About as wide as the button at the end of a row, in dp. */
+        const val BUTTON = 64
     }
 }

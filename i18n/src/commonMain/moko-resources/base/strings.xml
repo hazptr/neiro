@@ -620,6 +620,17 @@
     <string name="neiro_not_tracked_removed">Tracking removed</string>
     <string name="neiro_not_tracked_skipped">Skipped</string>
     <string name="neiro_match_title_only">Title only</string>
+    <string name="neiro_match_title_author">Title and author</string>
+    <string name="neiro_match_linked">Linked to another</string>
+    <string name="neiro_match_color">Color version</string>
+    <string name="neiro_match_one_shot">One-shot</string>
+    <string name="neiro_match_spin_off">Spin-off</string>
+    <string name="neiro_match_fan_comic">Fan comic</string>
+    <string name="neiro_match_book">Anthology or guide</string>
+    <string name="neiro_match_novel">Novel</string>
+    <string name="neiro_match_edition">Other edition</string>
+    <string name="neiro_match_season">Other season</string>
+    <string name="neiro_match_author">Other author</string>
     <string name="neiro_not_tracked_logged_out">Logged out of %1$s</string>
     <string name="neiro_not_tracked_missing">Not on %1$s</string>
     <string name="neiro_not_tracked_log_in">Log in</string>

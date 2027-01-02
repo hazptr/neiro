@@ -233,19 +233,11 @@ class LibraryScanTest {
 
     @Test
     fun `of two with its name the one by its author is to check, and nothing is tracked by it`() = runBlocking<Unit> {
-        world.has(world.manga(1).copy(author = "Aki Ito"))
-        world.sql(
-            """
-            INSERT INTO chapter(manga_id, remote_url, remote_name, remote_scanlators, remote_order, remote_number,
-                remote_memo, remote_content_access, remote_stats, remote_has_music, user_read, user_bookmark,
-                user_last_page_read, state_date_fetch)
-            VALUES (1, '/c', 'Chapter', '[]', 0, '40', x'', 0, '{}', 0, 0, 0, 0, 0)
-            """,
-        )
+        world.has(world.manga(1))
         world.bySource = { emptyMap() }
-        fun named(id: Int, by: String) = world.entry(aniList = id, id = id + 0L)
-            .copy(authors = listOf(by), totalChapters = JsonPrimitive("41"))
-        world.byName = { listOf(named(11, "Mori Ren"), named(12, "Ito Aki")) }
+        world.byName = {
+            listOf(world.entry(aniList = 11, id = 11, by = "Mori Ren"), world.entry(aniList = 12, id = 12))
+        }
         yes(2)
         world.scanAll()
         results().toCheck.single().match.ids[AniList] shouldBe "12"

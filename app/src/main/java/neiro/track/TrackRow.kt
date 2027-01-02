@@ -118,17 +118,20 @@ internal fun wordsOf(say: Say): String = when (say) {
 
     Say.Queued -> stringResource(MR.strings.neiro_queue_queued)
 
-    is Say.Will -> when (val read = say.read) {
-        ReadTo.Nothing -> stringResource(MR.strings.plan_to_read)
+    is Say.Will -> listOfNotNull(
+        if (say.isByTitle) stringResource(MR.strings.neiro_match_title_only) else null,
+        when (val read = say.read) {
+            ReadTo.Nothing -> stringResource(MR.strings.plan_to_read)
 
-        ReadTo.End -> stringResource(MR.strings.completed)
+            ReadTo.End -> stringResource(MR.strings.completed)
 
-        is ReadTo.Chapter -> listOfNotNull(
-            stringResource(MR.strings.reading),
-            read.number.takeIf { it > 0 }
-                ?.let { stringResource(MR.strings.neiro_track_chapter, formatChapterNumber(it)) },
-        ).dotted()
-    }
+            is ReadTo.Chapter -> listOfNotNull(
+                stringResource(MR.strings.reading),
+                read.number.takeIf { it > 0 }
+                    ?.let { stringResource(MR.strings.neiro_track_chapter, formatChapterNumber(it)) },
+            ).dotted()
+        },
+    ).dotted()
 
     is Say.Missing -> stringResource(MR.strings.neiro_not_tracked_missing, say.on)
 

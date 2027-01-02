@@ -42,10 +42,10 @@ class ReadyChoices internal constructor(preferenceStore: PreferenceStore) {
 
     val now: StateFlow<Choices> get() = kept.changes()
 
-    /** The user ticked the series [mangaId], or took that away. [isLeftOut]: it came without a tick. */
-    fun tick(mangaId: Long, isTicked: Boolean, isLeftOut: Boolean) = change {
-        // One he only put back as it came has no tick once he skips it
-        val isAsItCame = isTicked && !isLeftOut && !it.isLost
+    /** The user ticked the series [mangaId], or took that away. [isUnticked]: it came without. */
+    fun tick(mangaId: Long, isTicked: Boolean, isUnticked: Boolean) = change {
+        // One he only put back as it came isn't his to answer
+        val isAsItCame = isTicked != (isUnticked || it.isLost)
         it.copy(ticks = if (isAsItCame) it.ticks - mangaId else it.ticks + (mangaId to isTicked))
     }
 

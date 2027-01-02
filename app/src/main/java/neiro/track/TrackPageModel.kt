@@ -61,6 +61,9 @@ internal class TrackPageModel(
     private val answered = MutableStateFlow(emptyMap<Long, Boolean>())
     private var answering: Job? = null
 
+    /** Those of Check he saw and neither ticked nor unticked, the last at the end. */
+    private val passed = MutableStateFlow(emptyList<Long>())
+
     /** What he changed in Ready and Check. */
     val choices: StateFlow<ReadyChoices.Choices> get() = app.choices.now
 
@@ -109,10 +112,10 @@ internal class TrackPageModel(
     val state: StateFlow<TrackPageState?> = combine(
         seen,
         tracking,
-        combine(undoing, answered) { undoing, answered -> undoing to answered },
+        combine(undoing, answered, passed, ::Triple),
         combine(isHeld, choices.map { it.to }.distinctUntilChanged(), ::Pair),
         readings,
-    ) { seen, (atWork, isWorking, tried), (undoing, answered), (isHeld, to), reading ->
+    ) { seen, (atWork, isWorking, tried), (undoing, answered, passed), (isHeld, to), reading ->
         val results = seen?.results ?: return@combine null
         seen.view to TrackNow(
             scan = seen.scan,
@@ -123,6 +126,7 @@ internal class TrackPageModel(
             isWorking = isWorking,
             tried = tried,
             answered = answered,
+            passed = passed,
             sources = sourcesOf(results),
             readTo = readTo(results, reading),
             to = to,
@@ -211,7 +215,7 @@ internal class TrackPageModel(
         }
     }
 
-    fun tick(row: TrackItem.Row, isTicked: Boolean) = app.choices.tick(row.series.id, isTicked, row.isLeftOut)
+    fun tick(row: TrackItem.Row, isTicked: Boolean) = app.choices.tick(row.series.id, isTicked, row.isUnticked)
 
     /** Those of [tab] with [mangaIds] that aren't settled yet. */
     private fun open(tab: TrackTab, mangaIds: Collection<Long>): List<TrackItem.Row> {
@@ -268,19 +272,25 @@ internal class TrackPageModel(
         }
     }
 
-    /** The user saw those of Check with [mangaIds]: the ticked ones are tracked, the others are none of what was found. */
+    /**
+     * The user saw those of Check with [mangaIds]: the ticked ones are tracked, and what he took the tick off isn't what was
+     * found. He said nothing of the others: they make room for those he didn't see yet.
+     */
     fun answer(mangaIds: Collection<Long>) {
         // One that would go nowhere has no tick to say anything by
         val open = open(TrackTab.CHECK, mangaIds).filter { it.on.isNotEmpty() }
-        if (open.isEmpty()) return
+        val (ticks, to) = choices.value
         val answers = open.associate { it.series.id to it.isTicked(choices.value) }
-        // Its turn may come once he has the next ones go elsewhere
-        val to = choices.value.to
+            .filter { (id, isTicked) -> isTicked || ticks[id] == false }
+        val over = open.map { it.series.id } - answers.keys
+        passed.update { it - over.toSet() + over }
+        if (answers.isEmpty()) return
         settle(answers)
+        // Its turn may come once he has the next ones go elsewhere
         answer {
-            open.forEach { row ->
+            open.filter { it.series.id in answers }.forEach { row ->
                 val manga = app.getManga.await(row.series.id) ?: return@forEach
-                if (answers.getValue(manga.id)) track(manga, row, to) else app.noneOfThese(manga)
+                if (answers.getValue(manga.id)) track(manga, row, to) else app.isNot(manga, row.match!!)
             }
         }
     }

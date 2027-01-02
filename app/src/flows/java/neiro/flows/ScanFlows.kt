@@ -149,9 +149,9 @@ class TrackPageFlow : Flow() {
  */
 class CheckFlow : Flow() {
     override val comics = listOf(
-        Comic("Emma", 101, 201),
-        Comic("Carmilla", 102, 202),
-        Comic("Harbour", 103, 203),
+        Comic("Emma", 101, 201, by = "Jane Austen"),
+        Comic("Carmilla", 102, 202, by = "Sheridan Le Fanu"),
+        Comic("Harbour", 103, 203, by = "Ada Reed"),
     )
 
     override fun fill(home: Home) {
@@ -165,7 +165,7 @@ class CheckFlow : Flow() {
         until("the end", within = 5.minutes) { says("3 to check") }
         tap("Check")
         see("MangaBaka")
-        see("Emma, MangaBaka: Emma, Manga")
+        see("Emma, MangaBaka: Emma, Manga, Title and author")
         see("Track 3")
         clock.pass(5.seconds)
         assertTrue("$this", sites.sent.isEmpty())
@@ -255,7 +255,7 @@ class ScanGoesOnFlow : Flow() {
     }, {
         until("the end", within = 2.hours) { says("Tracked 3 · 1 to check") }
         assertEquals(6, sites.sent.count { it.isNew })
-        assertEquals("$this", 3, sites.asked.count { it.host == MANGABAKA && it.path.endsWith("search") })
+        assertEquals("$this", 3, sites.asked.count { it.host == MANGABAKA && it.path.endsWith("match") })
     })
 }
 

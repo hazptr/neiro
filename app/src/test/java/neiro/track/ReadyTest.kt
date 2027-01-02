@@ -425,7 +425,7 @@ class ReadyTest {
         val row = TrackItem.Row(ScannedSeries(1, "1", MangaCover(1, 9, true, null, null)))
         choices.now.value.to.isPrivate shouldBe true
         row.isTicked(choices.now.value) shouldBe false
-        choices.tick(1, isTicked = true, isLeftOut = false)
+        choices.tick(1, isTicked = true, isUnticked = false)
         row.isTicked(choices.now.value) shouldBe true
         choices.begin(listOf(1), isAlone = true)
         choices.now.value shouldBe ReadyChoices.Choices()

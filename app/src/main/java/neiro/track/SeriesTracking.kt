@@ -203,6 +203,12 @@ class SeriesTrackings(
         return picks
     }
 
+    /** [manga] isn't what was found for it, [match]: a later scan may find another. */
+    internal suspend fun isNot(manga: Manga, match: Match) {
+        match.ids[MangaTracker.MangaBaka]?.let { wishes.itIsNot(manga, it) }
+        scans.noneOf(manga.id)
+    }
+
     /** As [SeriesTracking.noneOfThese], for [manga]. */
     internal suspend fun noneOfThese(manga: Manga) {
         wishes.giveUp(manga)

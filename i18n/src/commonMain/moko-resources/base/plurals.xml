@@ -418,4 +418,8 @@
         <item quantity="one">%1$d more waiting: %2$s</item>
         <item quantity="other">%1$d more waiting: %2$s</item>
     </plurals>
+    <plurals name="neiro_match_chapters">
+        <item quantity="one">%1$d chapter here, %2$d there</item>
+        <item quantity="other">%1$d chapters here, %2$d there</item>
+    </plurals>
 </resources>

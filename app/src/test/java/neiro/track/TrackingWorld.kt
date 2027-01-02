@@ -452,6 +452,7 @@ class TrackingWorld(
         source = 9,
         url = "/$id",
         title = called,
+        author = AUTHOR,
         favoriteAt = Instant.fromEpochSeconds(1),
         trackers = ids.toMap(),
     )
@@ -481,6 +482,8 @@ class TrackingWorld(
         base.exec("DELETE FROM manga WHERE id = ? AND source_id != ?", manga.id, manga.source)
         if (base.column("SELECT id FROM manga WHERE id = ${manga.id}").isEmpty()) {
             base.manga(manga.id, manga.url, manga.source)
+            base.chapter(manga.id, manga.id)
+            base.exec("UPDATE chapter SET remote_number = ? WHERE id = ?", "$CHAPTERS", manga.id)
         }
         base.exec(
             "UPDATE manga SET remote_title = ?, remote_trackers = ?, user_favorite_at = ?, remote_memo = CAST('{}' AS BLOB) WHERE id = ?",
@@ -521,10 +524,14 @@ class TrackingWorld(
         called: String = "Harbour",
         id: Long = 9,
         type: String = "manga",
+        by: String? = AUTHOR,
+        chapters: Int? = CHAPTERS,
     ) = CatalogEntry(
         id = id,
         type = type,
         title = called,
+        authors = listOfNotNull(by),
+        totalChapters = chapters?.let(::JsonPrimitive),
         source = mapOf("anilist" to aniList, "my_anime_list" to mal, "shikimori" to shikimori)
             .mapValues { (_, id) -> id?.let { CatalogEntry.SourceId(JsonPrimitive(it)) } },
     )
@@ -582,6 +589,10 @@ class TrackingWorld(
     }
 
     private companion object {
+        /** Who made every series here, and how many chapters each has. */
+        const val AUTHOR = "Aki Ito"
+        const val CHAPTERS = 40
+
         /** The trackers' ids in the order of the app's own list. */
         val ORDER: List<Long> = TrackerManager(
             myAnimeList = mockk { every { id } returns 1 },

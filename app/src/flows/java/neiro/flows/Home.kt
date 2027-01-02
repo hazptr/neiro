@@ -109,6 +109,7 @@ internal class Home(private val folder: File) {
                     ids,
                     id,
                 )
+                if (comic.by != null) db.exec("UPDATE manga SET remote_author = ? WHERE id = ?", comic.by, id)
                 if (comic.banner != null) db.exec("UPDATE manga SET remote_banner = ? WHERE id = ?", comic.banner, id)
                 if (comic.cover != null) {
                     db.exec("UPDATE manga SET remote_cover = ? WHERE id = ?", Sites.coverOf(comic.cover), id)

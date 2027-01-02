@@ -14,10 +14,12 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import mihon.app.di.appGraph
 import neiro.look.lookColors
+import neiro.track.Doubt
 import neiro.track.MANGABAKA
 import neiro.track.Match
 import neiro.track.NotTracked
 import neiro.track.OnTracker
+import neiro.track.Proof
 import neiro.track.ReadTo
 import neiro.track.ReadyChoices
 import neiro.track.ScanResults
@@ -76,10 +78,11 @@ private val missed = listOf(
 
 private val ready = listOf(ScanResults.Ready(series(9), listOf(ANILIST, MAL)))
 
-/** One he took off before, and one that can only go where he has it off. */
+/** One he took off before, one that can only go where he has it off, and one that is linked by its title alone. */
 private val someReady = listOf(1, 3, 11, 4).map { ScanResults.Ready(series(it), listOf(ANILIST, MAL, KITSU)) } +
     ScanResults.Ready(series(10), listOf(ANILIST), isLeftOut = true) +
     ScanResults.Ready(series(8), listOf(KITSU)) +
+    ScanResults.Ready(series(5), listOf(ANILIST, MAL), isUnsure = true) +
     (13..22).map { ScanResults.Ready(series(it), listOf(ANILIST, MAL)) }
 
 private val read = (0..22).associate { at ->
@@ -102,8 +105,30 @@ private fun toCheck(at: Int, type: String = "manga", year: Int = 2009 + at, cove
         ),
     )
 
-private val found = listOf(toCheck(9), toCheck(1, "manhwa"), toCheck(3, cover = 6, title = 6), toCheck(0), toCheck(2)) +
-    (4..22).filter { it != 9 }.map(::toCheck)
+private fun ScanResults.ToCheck.because(
+    isByAuthor: Boolean = true,
+    doubt: Doubt? = null,
+    chapters: Match.Chapters? = null,
+) = copy(
+    match = match.copy(
+        isByAuthor = isByAuthor,
+        doubt = doubt,
+        proof = if (isByAuthor && doubt == null) Proof.NAME_AND_AUTHOR else Proof.NAME,
+        chapters = chapters,
+    ),
+)
+
+/** One of each that differs in how sure it is, the rest by title and author. */
+private val found = listOf(toCheck(9), toCheck(1, "manhwa"), toCheck(3, cover = 6, title = 6), toCheck(0), toCheck(2))
+    .zip(
+        listOf<ScanResults.ToCheck.() -> ScanResults.ToCheck>(
+            { because() },
+            { because(isByAuthor = false) },
+            { because(isByAuthor = false, Doubt.AUTHOR) },
+            { because(doubt = Doubt.CHAPTERS, chapters = Match.Chapters(here = 12, there = 180)) },
+            { because(doubt = Doubt.COLOR) },
+        ),
+    ) { one, how -> one.how() } + (4..22).filter { it != 9 }.map { toCheck(it).because() }
 
 internal val trackPages: Array<Pair<String, Screen>> = arrayOf(
     "track-running" to { Page(ScanState.Running(31, 89), someTracked, missed) },

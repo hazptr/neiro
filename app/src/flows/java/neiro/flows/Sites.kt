@@ -52,8 +52,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * A comic as the sites know it, by its [id] on each. [isNamed]: the source names those of the two trackers;
  * [isHalfNamed]: only that of MyAnimeList. [listed]:
  * how far it is read on the user's lists from the start. [readAgo]: when the user last read it. [started] and [finished]:
- * the dates the user has on the lists, which may be a year alone. [banner]: its address at the source. [told]: what a
- * site says of it besides, by the site.
+ * the dates the user has on the lists, which may be a year alone. [banner]: its address at the source. [by]: who made it,
+ * to its source and to MangaBaka. [told]: what a site says of it besides, by the site.
  */
 class Comic(
     val title: String,
@@ -70,6 +70,7 @@ class Comic(
     val banner: String? = null,
     /** How wide its cover is, null without one. */
     val cover: Int? = null,
+    val by: String? = null,
     val told: Map<String, Told> = emptyMap(),
 )
 
@@ -289,6 +290,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
             }
         }
         if (path.last() == "search") return found(request)
+        if (path.last() == "match") return called(request)
         val comic = comics.find { "${it.id}" == path.last() } ?: return null
         return buildJsonObject { putJsonObject("data") { entry(comic) } }
     }
@@ -297,10 +299,7 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         put("id", comic.id)
         put("type", "manga")
         put("title", comic.title)
-        putJsonObject("source") {
-            putJsonObject("anilist") { put("id", comic.anilist) }
-            putJsonObject("my_anime_list") { put("id", comic.myanimelist) }
-        }
+        ids(comic)
         val told = comic.told[MANGABAKA] ?: return
         putJsonArray("authors") { add(told.author) }
         put("description", told.summary)
@@ -315,12 +314,42 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         putJsonObject("cover") { putJsonObject("raw") { put("url", coverOf(told)) } }
     }
 
+    private fun JsonObjectBuilder.ids(comic: Comic) = putJsonObject("source") {
+        putJsonObject("anilist") { put("id", comic.anilist) }
+        putJsonObject("my_anime_list") { put("id", comic.myanimelist) }
+    }
+
     private fun found(request: RecordedRequest): JsonElement {
         val words = request.url.queryParameter("q").orEmpty()
         return buildJsonObject {
             putJsonArray("data") {
                 comics.filter { it.title.contains(words, ignoreCase = true) }.forEach { comic ->
                     addJsonObject { entry(comic) }
+                }
+            }
+        }
+    }
+
+    /** At its newer address it only knows whole titles, and has other names for what it says. */
+    private fun called(request: RecordedRequest): JsonElement {
+        val title = request.url.queryParameter("q").orEmpty()
+        return buildJsonObject {
+            putJsonArray("data") {
+                comics.filter { it.title.equals(title, ignoreCase = true) }.forEach { comic ->
+                    addJsonObject {
+                        put("id", comic.id)
+                        put("type", "manga")
+                        ids(comic)
+                        putJsonArray("titles") {
+                            addJsonObject {
+                                put("language", "en")
+                                put("title", comic.title)
+                                put("is_primary", true)
+                            }
+                        }
+                        (comic.told[MANGABAKA]?.author ?: comic.by)?.let { putJsonArray("authors") { add(it) } }
+                        put("total_chapters", CHAPTERS)
+                    }
                 }
             }
         }
@@ -520,6 +549,9 @@ internal class Sites(private val comics: List<Comic>, private val file: File) {
         /** There is no such site, but it can be seen who asks for it. */
         const val STORE = "store.invalid"
         private val ALL = setOf(MANGABAKA, ANILIST, MYANIMELIST, ANIMEPLANET, SHELF)
+
+        /** So many MangaBaka knows of each. */
+        private const val CHAPTERS = 12
 
         /** One dot. */
         val PAGE = Base64.decode(

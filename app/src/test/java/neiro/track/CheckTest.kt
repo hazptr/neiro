@@ -123,6 +123,44 @@ class CheckTest {
     }
 
     @Test
+    fun `one that came without a tick waits for him, and only his own untick is a no`() = runBlocking<Unit> {
+        val byName = world.byName
+        // The second has another author there, and nobody knows how many chapters the third has
+        world.byName = { name ->
+            byName(name).map {
+                when (name) {
+                    NAMES[1] -> it.copy(authors = listOf("Mori Ren"))
+                    NAMES[2] -> it.copy(totalChapters = null)
+                    else -> it
+                }
+            }
+        }
+        val model = found(3)
+        fun ticked() = model.state.value!!.rows(TrackTab.CHECK).filter { it.isTicked(model.choices.value) }
+            .map { it.series.id }
+        ticked() shouldBe listOf(1L)
+        model.row(TrackTab.CHECK, 2).match!!.doubt shouldBe Doubt.AUTHOR
+        model.answer(setOf(2))
+        // It is only passed over, also after a new scan
+        model.until("the next") { it.toCheck() == listOf(1L, 3L, 2L) }
+        world.scanAll()
+        model.until("scanned") { it.scan is ScanState.Over && it.toCheck() == listOf(1L, 3L, 2L) }
+        // A tick he takes back leaves it as it came
+        listOf(true, false).forEach { model.tick(model.row(TrackTab.CHECK, 3), it) }
+        model.tick(model.row(TrackTab.CHECK, 1), false)
+        model.answer(setOf(1, 3))
+        model.until("one no") { it.toCheck() == listOf(2L, 3L) && it.missed().keys == setOf(1L) }
+        val first = world.series.value.getValue(1)
+        world.wishes.asked(first).isNot shouldBe setOf("1")
+        world.wishes.asked(first).isGivenUp shouldBe false
+        // What he ticks goes on his lists
+        model.tick(model.row(TrackTab.CHECK, 2), true)
+        model.answer(setOf(2))
+        world.work()
+        model.until("tracked") { it.tracked() == mapOf(2L to null) && it.toCheck() == listOf(3L) }
+    }
+
+    @Test
     fun `a second tap on what he settled does nothing`() = runBlocking<Unit> {
         val model = found(2)
         repeat(2) { model.answer(setOf(1)) }

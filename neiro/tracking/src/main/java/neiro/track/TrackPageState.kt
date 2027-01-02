@@ -34,8 +34,8 @@ sealed interface TrackItem {
 
     /**
      * A series, how it [stands][on] with trackers by their ids, what there is to [say] of it and what its button does,
-     * null while it has none. [isBusy]: that is being done. One to check is to be compared with its [match]. A ready one
-     * is only ticked by the user himself if he took it off or skipped it before ([isLeftOut]).
+     * null while it has none. [isBusy]: that is being done. One to check is to be compared with its [match]. One that
+     * [comes without a tick][isUnticked] only gets it from the user.
      */
     @Immutable
     data class Row(
@@ -46,10 +46,10 @@ sealed interface TrackItem {
         val day: LocalDate? = null,
         val isBusy: Boolean = false,
         val match: Match? = null,
-        val isLeftOut: Boolean = false,
+        val isUnticked: Boolean = false,
     ) : TrackItem {
         fun isTicked(choices: ReadyChoices.Choices): Boolean =
-            choices.ticks[series.id] ?: !(isLeftOut || choices.isLost)
+            choices.ticks[series.id] ?: !(isUnticked || choices.isLost)
     }
 }
 
@@ -58,8 +58,8 @@ sealed interface Say {
     data object Tracking : Say
     data object Queued : Say
 
-    /** How it will stand on the lists. */
-    data class Will(val read: ReadTo) : Say
+    /** How it will stand on the lists. [isByTitle]: nothing but its title says that the entry there is this series. */
+    data class Will(val read: ReadTo, val isByTitle: Boolean = false) : Say
 
     /** [of]: who the [reason] is about, by name; [words] are its own. */
     data class Why(val reason: NotTracked, val of: String = "", val words: String? = null) : Say
@@ -74,7 +74,7 @@ enum class Act { UNDO, CHOOSE, SEARCH, RETRY, LOG_IN, TRACK }
  * All the lists go by. [undoing] and [atWork] are series by their ids: their tracking is being taken back, or they are
  * being put on trackers or in line for it. [isWorking]: the line moves. [tried]: those the user had tracked from here,
  * with the trackers they were to be on, null where their ids led nowhere. [answered]: those he settled in Check, by
- * whether they are to be tracked, and so for Ready. [sources]: their names. [readTo]: how far he is with the ready ones.
+ * whether they are to be tracked, and so for Ready. [passed]: those he saw there and said nothing of, in that order. [sources]: their names. [readTo]: how far he is with the ready ones.
  * Both go [to] these trackers. While [isHeld] nothing in Tracked moves but to close up.
  */
 class TrackNow(
@@ -86,6 +86,7 @@ class TrackNow(
     val isWorking: Boolean = false,
     val tried: Map<Long, String?> = emptyMap(),
     val answered: Map<Long, Boolean> = emptyMap(),
+    val passed: List<Long> = emptyList(),
     val sources: Map<Long, String> = emptyMap(),
     val readTo: Map<Long, ReadTo> = emptyMap(),
     val to: TrackTo = TrackTo(),
@@ -200,8 +201,8 @@ class TrackLists(
             TrackItem.Row(
                 series = one.series,
                 on = inOrder(goesOn(one, now.to).associateWith { OnTracker.READY }),
-                say = now.readTo[one.series.id]?.let(Say::Will),
-                isLeftOut = one.isLeftOut || one.isUnsure,
+                say = now.readTo[one.series.id]?.let { Say.Will(it, one.isUnsure) },
+                isUnticked = one.isLeftOut || one.isUnsure,
             )
         }
         return TrackList(TrackTab.READY, rows.size, standing(shown, rows))
@@ -221,14 +222,23 @@ class TrackLists(
 
     /**
      * What the user has to compare. What stands there stays where it is, and new ones come in at the end; after all that
-     * can be tracked those that would go nowhere.
+     * can be tracked those he [passed over][TrackNow.passed], and last those that would go nowhere. Only where the title,
+     * the author and the chapters agree it comes with a tick.
      */
     fun check(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
         val rows = now.results.toCheck.filterNot { it.series.id in now.answered || it.series.id in now.undoing }
             // He is logged out of all it could go on
             .filter { trackersOf(it.match).isNotEmpty() }
-            .map { TrackItem.Row(it.series, on = trackersOf(it.match, now.to), match = it.match) }
-        return TrackList(TrackTab.CHECK, rows.size, standing(shown, rows).sortedBy { it.on.isEmpty() })
+            .map {
+                TrackItem.Row(
+                    series = it.series,
+                    on = trackersOf(it.match, now.to),
+                    match = it.match,
+                    isUnticked = it.match.proof != Proof.NAME_AND_AUTHOR,
+                )
+            }
+        val order = compareBy<TrackItem.Row>({ it.on.isEmpty() }, { now.passed.indexOf(it.series.id) })
+        return TrackList(TrackTab.CHECK, rows.size, standing(shown, rows).sortedWith(order))
     }
 
     /** Those that only wait for the user first. What stands there stays where it is while the page is open. */

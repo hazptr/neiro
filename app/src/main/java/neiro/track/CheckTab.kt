@@ -39,6 +39,7 @@ import neiro.look.Quiet
 import neiro.look.appLook
 import neiro.look.lookColors
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
@@ -82,7 +83,9 @@ internal fun CheckRows(
                     across.forEach { row ->
                         key(row.series.id) {
                             val isTicked = row.isTicked(choices) && row.on.isNotEmpty()
-                            CheckRow(row, isTicked, onOpen, onTick, Modifier.weight(1f).height(height))
+                            // One he said nothing of is still to be compared
+                            val isOut = row.on.isEmpty() || choices.ticks[row.series.id] == false
+                            CheckRow(row, isTicked, isOut, onOpen, onTick, Modifier.weight(1f).height(height))
                         }
                     }
                     repeat(columns - across.size) { Spacer(Modifier.weight(1f)) }
@@ -97,22 +100,26 @@ internal fun CheckRows(
 private fun rowHeight(): Dp {
     val type = MaterialTheme.typography
     val words =
-        with(LocalDensity.current) { type.titleMedium.lineHeight.toDp() * 2 + type.bodyMedium.lineHeight.toDp() }
-    return maxOf(COVER * 1.5f, words + 4.dp) + GAP_ROWS
+        with(LocalDensity.current) { type.titleMedium.lineHeight.toDp() * 2 + type.bodyMedium.lineHeight.toDp() * 2 }
+    return maxOf(COVER * 1.5f, words + GAP_WORDS * 3) + GAP_ROWS
 }
 
-/** A tap opens the series, one at its end ticks it. TalkBack reads it as one box to tick, with both titles. */
+/** A tap opens the series, one at its end ticks it. One that [is out][isOut] is dimmed. TalkBack reads it as one box to tick, with both titles. */
 @Composable
 private fun CheckRow(
     row: TrackItem.Row,
     isTicked: Boolean,
+    isOut: Boolean,
     onOpen: (TrackItem.Row) -> Unit,
     onTick: (TrackItem.Row, isTicked: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val match = row.match ?: return
     val facts = factsOf(match)
-    val said = listOf(row.series.title, "$MANGABAKA: ${match.title}", facts).filter { it.isNotEmpty() }.joinToString()
+    val why = whyOf(match)
+    val said = listOf(row.series.title, "$MANGABAKA: ${match.title}", facts, why).filter {
+        it.isNotEmpty()
+    }.joinToString()
     // It would go nowhere
     val tick = { onTick(row, !isTicked) }.takeIf { row.on.isNotEmpty() }
     Row(
@@ -120,13 +127,13 @@ private fun CheckRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).alpha(if (isTicked) 1f else DIMMED),
+            Modifier.weight(1f).alpha(if (isOut) DIMMED else 1f),
             horizontalArrangement = Arrangement.spacedBy(GAP),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             appLook.cover(row.series.cover, row.series.title, Modifier.size(COVER, COVER * 1.5f))
             EntryCover(match, COVER)
-            Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(GAP_WORDS)) {
                 Text(
                     text = row.series.title,
                     color = lookColors.ink,
@@ -134,20 +141,58 @@ private fun CheckRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (facts.isNotEmpty()) {
-                    val size = MaterialTheme.typography.bodyMedium.fontSize
-                    Quiet(facts, autoSize = TextAutoSize.StepBased(minFontSize = size * 0.7f, maxFontSize = size))
-                }
+                val size = MaterialTheme.typography.bodyMedium.fontSize
+                val fitted = TextAutoSize.StepBased(minFontSize = size * 0.7f, maxFontSize = size)
+                if (facts.isNotEmpty()) Quiet(facts, autoSize = fitted)
+                Quiet(why, color = if (match.doubt == null) lookColors.mid else lookColors.ink, autoSize = fitted)
             }
         }
         RowTick(isTicked, tick, Modifier.fillMaxHeight())
     }
 }
 
-/** Where the ticked ones go of the trackers [checkOn], and the button for as many as the user saw. */
+/** What speaks against [match] being the series, else what it was found by. */
+@Composable
+private fun whyOf(match: Match): String {
+    val chapters = match.chapters
+    return when (match.doubt) {
+        null -> stringResource(
+            if (match.isByAuthor) MR.strings.neiro_match_title_author else MR.strings.neiro_match_title_only,
+        )
+
+        Doubt.LINKED -> stringResource(MR.strings.neiro_match_linked)
+
+        Doubt.COLOR -> stringResource(MR.strings.neiro_match_color)
+
+        Doubt.ONE_SHOT -> stringResource(MR.strings.neiro_match_one_shot)
+
+        Doubt.SPIN_OFF -> stringResource(MR.strings.neiro_match_spin_off)
+
+        Doubt.FAN_COMIC -> stringResource(MR.strings.neiro_match_fan_comic)
+
+        Doubt.BOOK -> stringResource(MR.strings.neiro_match_book)
+
+        Doubt.NOVEL -> stringResource(MR.strings.neiro_match_novel)
+
+        Doubt.EDITION -> stringResource(MR.strings.neiro_match_edition)
+
+        Doubt.SEASON -> stringResource(MR.strings.neiro_match_season)
+
+        Doubt.AUTHOR -> stringResource(MR.strings.neiro_match_author)
+
+        Doubt.CHAPTERS ->
+            pluralStringResource(MR.plurals.neiro_match_chapters, chapters!!.here, chapters.here, chapters.there)
+    }
+}
+
+/**
+ * Where the ticked ones go of the trackers [checkOn], and the button for as many as the user saw: without a tick it goes on
+ * to the next of the [rows].
+ */
 @Composable
 internal fun CheckFoot(
     sight: CheckSight,
+    rows: List<TrackItem.Row>,
     choices: ReadyChoices.Choices,
     checkOn: List<Tracker>,
     to: TrackTo,
@@ -158,16 +203,20 @@ internal fun CheckFoot(
     // Until then it says what it will do
     val about = sight.rows.filter { it.on.isNotEmpty() && (ready.isEmpty() || it.series.id in ready) }
     val count = about.count { it.isTicked(choices) }
+    val isNoneOfThese = about.isNotEmpty() && about.all { choices.ticks[it.series.id] == false }
+    val goesOn = about.any { choices.ticks[it.series.id] == false } ||
+        (about.isNotEmpty() && rows.count { it.on.isNotEmpty() } > about.size)
     TrackFoot(
         trackers = checkOn,
         to = to,
         onTo = onTo,
         label = when {
             count > 0 -> stringResource(MR.strings.neiro_track_count, count)
-            about.isEmpty() -> stringResource(MR.strings.action_track)
-            else -> stringResource(MR.strings.neiro_tracking_none)
+            isNoneOfThese -> stringResource(MR.strings.neiro_tracking_none)
+            goesOn -> stringResource(MR.strings.onboarding_action_next)
+            else -> stringResource(MR.strings.action_track)
         },
-        isReady = ready.isNotEmpty() && about.isNotEmpty(),
+        isReady = ready.isNotEmpty() && (count > 0 || goesOn),
         onClick = { onAnswer(if (sight.isPressed) sight.ready else sight.forTap()) },
         button = Modifier.pointerInput(sight) {
             awaitEachGesture {
@@ -189,6 +238,7 @@ internal fun CheckFoot(
 private val COVER = 64.dp
 private val GAP = 10.dp
 private val GAP_ROWS = 16.dp
+private val GAP_WORDS = 4.dp
 
 /** No narrower than this are two beside each other. */
 private val COLUMN = 360.dp
