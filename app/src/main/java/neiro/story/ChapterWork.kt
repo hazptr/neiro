@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import neiro.chapters.ChapterSettings
 import neiro.chapters.ReadPlace
 import neiro.chapters.sortGroupRows
 import neiro.chapters.usualGroup
@@ -34,18 +35,14 @@ internal data class ChapterInput(
 ) {
     companion object {
         /** What [rememberChapterWork] will ask for first, before there is a page. */
-        fun of(
-            context: Context,
-            order: ChapterOrderPreferences,
-            state: MangaViewModel.State.Success,
-            stand: SeriesStand?,
-        ) = ChapterInput(
-            state = state,
-            stand = stand,
-            kept = NotOnSource.kept(state.manga),
-            fromPlace = order.isFromPlace(state.manga),
-            locale = context.resources.configuration.locales[0] ?: Locale.getDefault(),
-        )
+        fun of(context: Context, settings: ChapterSettings, state: MangaViewModel.State.Success, stand: SeriesStand?) =
+            ChapterInput(
+                state = state,
+                stand = stand,
+                kept = NotOnSource.kept(state.manga),
+                fromPlace = settings.isFromPlace(state.manga),
+                locale = context.resources.configuration.locales[0] ?: Locale.getDefault(),
+            )
     }
 }
 

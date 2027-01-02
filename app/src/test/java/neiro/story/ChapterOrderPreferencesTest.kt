@@ -55,7 +55,7 @@ class ChapterOrderPreferencesTest {
 
     private fun fromPlace() = library.map(preferences::isFromPlace)
 
-    /** As `MangaViewModel.setCurrentSettingsAsDefault` does it. */
+    /** As `neiro.chapters.ChapterSettings.setAsDefault` does it. */
     private suspend fun setAsDefault(manga: Manga, applyToExisting: Boolean = false) {
         preferences.setAsDefault(manga, applyToExisting)
         libraryPreferences.setChapterSettingsDefault(manga)

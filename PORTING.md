@@ -415,9 +415,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `ChapterThumbnailImage` and `asMangaCover` imports go).
   Mihon's `chapterThumbnailRatio` still sizes the image.
 - **Set as default and Reset** of the chapter settings cover Neiro's own too (thumbnails, chapter languages, chapter
-  order, the Locked filter): `MangaViewModel` takes `chapterSettings` (`neiro.series.ChapterSettings`), which the chapter
-  sheet uses too. `setCurrentSettingsAsDefault` first calls its `setAsDefault` (ahead of Mihon's own defaults, whose old
-  sort the chapter order needs) and `resetToDefaultSettings` its `reset`.
+  order, the Locked filter): the sheet calls `setAsDefault` and `reset` of `neiro.chapters.ChapterSettings`, which
+  do Mihon's part too, in place of `MangaViewModel`'s `setCurrentSettingsAsDefault` and `resetToDefaultSettings`. Mihon's
+  defaults change last, as the chapter order goes by the old sort.
 - **Chapter languages:** each title's chapter rows name their language as Name, Code or Hidden, and the title can hide
   languages' chapters (`neiro.preview.ChapterLanguagePreferences`: series settings `chapter_language_display` and
   `chapter_languages_hidden`, the display's default `pref_neiro_chapter_language_display`, set only by "Set as default",

@@ -435,7 +435,7 @@ fun storyOf(mangaId: Long): StoryViewModel {
 fun rememberStory(state: MangaViewModel.State.Success, actions: StoryActions, sheet: ChapterSheetModel): Story {
     val model = storyOf(state.manga.id)
     val view = rememberSaveable(saver = StoryView.Saver) {
-        SeriesOpening.view(state.manga.id, foldOpen = !model.order.foldRead.get())
+        SeriesOpening.view(state.manga.id, foldOpen = !model.chapterSettings.foldsRead())
     }
     val isStill = rememberStill()
     LaunchedEffect(view) { view.arrival.run(isStill) }

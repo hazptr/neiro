@@ -16,7 +16,7 @@ fun rememberChapterWork(state: MangaViewModel.State): ChapterWork? {
             state = state,
             stand = model.stand,
             kept = kept,
-            fromPlace = rememberFromPlace(model.order, state.manga),
+            fromPlace = rememberFromPlace(model.chapterSettings, state.manga),
             locale = appLocale(),
         )
     }
