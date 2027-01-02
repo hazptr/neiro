@@ -37,7 +37,8 @@ class HomeChoiceTest {
 
     private fun mark(id: Long, seconds: Int = 60, moved: Boolean = false) = ReadMark(id, now, seconds * 1000L, moved)
 
-    private fun place(chapters: List<Chapter>, vararg marks: ReadMark) = Place.of(chapters, chapters, marks.toList())
+    private fun place(chapters: List<Chapter>, vararg marks: ReadMark) =
+        Place.of(chapters, chapters, marks.toList(), Instant.fromEpochMilliseconds(now), held = emptySet())
 
     private fun candidate(place: Place, lastRead: Int? = 1, favorite: Boolean = true) = HomeCandidate(
         manga = Manga.create().copy(favoriteAt = Instant.fromEpochMilliseconds(ago(500)).takeIf { favorite }),

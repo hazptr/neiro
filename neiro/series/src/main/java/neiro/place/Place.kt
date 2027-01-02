@@ -2,10 +2,12 @@ package neiro.place
 
 import neiro.library.ContinueChapter
 import neiro.live.firstFree
+import neiro.live.isLocked
 import tachiyomi.domain.chapter.model.Chapter
-import kotlin.time.Clock
+import tachiyomi.domain.chapter.model.ContentAccess
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /**
  * A chapter in History: when it was last open and for how long in all (0 when unknown), in milliseconds. [moved] when a
@@ -13,11 +15,14 @@ import kotlin.time.Duration.Companion.seconds
  */
 data class ReadMark(val chapterId: Long, val at: Long, val duration: Long, val moved: Boolean = false)
 
-/** Where the user is in a series. */
+/** What follows is locked. It [opens] then, or the first of it that does; null when its source doesn't say. */
+data class Lock(val opens: Instant?)
+
+/** Where the user is in a series. A chapter that is locked for them is nothing to go on with. */
 data class Place(
     /** The chapter that says where they are: the last one really read. Null when nothing was. */
     val anchor: Chapter? = null,
-    /** The chapter to go on with, from [anchor] on. Null at the end of the series, or before its start. */
+    /** The chapter to go on with, from [anchor] on. Null at the end of the series, before its start, or at a [lock]. */
     val next: Chapter? = null,
     /** The unread chapters from [next] on, or from [first] on when nothing was read, in reading order. */
     val ahead: List<Chapter> = emptyList(),
@@ -34,6 +39,8 @@ data class Place(
     private val shown: List<Chapter> = emptyList(),
     /** What a chapter of the series usually takes, in milliseconds; null while too few were read to tell. */
     val pace: Long? = null,
+    /** All that could be read is, but locked chapters follow. */
+    val lock: Lock? = null,
 ) {
     /** The chapter reading goes on with, or starts with. Null at the end of the series. */
     val goesOn: Chapter? get() = next ?: first.takeIf { anchor == null }
@@ -71,7 +78,8 @@ data class Place(
     companion object {
         /**
          * The place in a series with the listed chapters [shown] in reading order, [all] of its chapters and its
-         * History [marks], newest first.
+         * History [marks], newest first. Chapters locked at [now] are passed over, but not one with progress or
+         * among those [held], by id: on the device, or with a page turned.
          *
          * A chapter only opened doesn't move it: one that isn't finished counts when a page was turned or its strip
          * scrolled. Where that isn't known (read before Home was here, or restored from a backup) it counts with
@@ -79,19 +87,20 @@ data class Place(
          * between the last finished one and it. Looking back into a finished chapter keeps a chapter left halfway
          * further on.
          */
-        fun of(shown: List<Chapter>, all: List<Chapter>, marks: List<ReadMark>): Place {
-            val first = firstFree(shown, Clock.System.now())
+        fun of(shown: List<Chapter>, all: List<Chapter>, marks: List<ReadMark>, now: Instant, held: Set<Long>): Place {
+            val first = firstFree(shown, now, held)
+            val open = shown.filter { it.read || !it.isLocked(now, held) }
             val chapters = all.associateBy { it.id }
-            val position = shown.withIndex().associate { (index, chapter) -> chapter.id to index }
+            val position = open.withIndex().associate { (index, chapter) -> chapter.id to index }
             val opened = marks.mapNotNull { mark -> chapters[mark.chapterId]?.let { mark to it } }
-            val furthest = shown.lastOrNull { it.read }
+            val furthest = open.lastOrNull { it.read }
             val finished = opened.firstOrNull { (_, chapter) -> chapter.read }?.second ?: furthest
 
             fun isPeek(chapter: Chapter): Boolean {
                 val from = finished?.let { position[it.id] } ?: return false
                 val to = position[chapter.id] ?: return false
                 if (to <= from) return false
-                return shown.subList(from + 1, to).filter { !it.read }.distinctBy(::numberOrId).size >= PEEK
+                return open.subList(from + 1, to).filter { !it.read }.distinctBy(::numberOrId).size >= PEEK
             }
 
             val counted = opened.filter { (mark, chapter) ->
@@ -105,14 +114,14 @@ data class Place(
                     )
             }.map { it.second }
             val last = counted.firstOrNull() ?: finished
-                ?: return Place(first = first, ahead = first?.let { unreadFrom(shown, it) }.orEmpty(), shown = shown)
+                ?: return Place(first = first, ahead = first?.let { unreadFrom(open, it) }.orEmpty(), shown = shown)
             val lastPosition = position[last.id]
             val halfway = counted.firstOrNull { !it.read }
                 ?.takeIf { last.read && lastPosition != null && (position[it.id] ?: -1) > lastPosition }
             val anchor = halfway ?: last
 
-            val next = ContinueChapter.of(shown, all, anchor.id, anchor.chapterNumber)
-            val ahead = next?.let { unreadFrom(shown, it) }.orEmpty()
+            val next = ContinueChapter.of(open, all, anchor.id, anchor.chapterNumber)
+            val ahead = next?.let { unreadFrom(open, it) }.orEmpty()
             return Place(
                 anchor,
                 next,
@@ -123,6 +132,18 @@ data class Place(
                 first = first,
                 shown = shown,
                 pace = pace(opened),
+                lock = if (next == null) lockAfter(anchor, shown, all, now) else null,
+            )
+        }
+
+        /** What is locked after [anchor], with nothing else left to read there; null when nothing is. */
+        private fun lockAfter(anchor: Chapter, shown: List<Chapter>, all: List<Chapter>, now: Instant): Lock? {
+            val locked = ContinueChapter.of(shown, all, anchor.id, anchor.chapterNumber) ?: return null
+            return Lock(
+                opens = unreadFrom(shown, locked)
+                    .mapNotNull { (it.contentAccess as? ContentAccess.Scheduled)?.unlockAt }
+                    .filter { it > now }
+                    .minOrNull(),
             )
         }
 

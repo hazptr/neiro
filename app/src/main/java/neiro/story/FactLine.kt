@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import neiro.home.nextChapter
+import neiro.home.nextToRead
 import neiro.look.Word
 import neiro.look.appLocale
 import neiro.look.appLook
@@ -63,7 +63,7 @@ internal fun SeriesFact.text(): String = when (this) {
 internal fun StoryFacts(story: Story) {
     val state = story.state
     val locale = appLocale()
-    val nextDay = story.manga.nextChapter?.let { nextDay(it, locale) }
+    val nextDay = story.manga.nextToRead(story.model.stand?.opens)?.let { nextDay(it, locale) }
     val fact = SeriesFact.of(story.stands, story.work.count, story.work.read, nextDay)
     // For a few frames only its place is known
     FactLine(fact?.text().orEmpty(), isKnown = story.model.stand != null) {

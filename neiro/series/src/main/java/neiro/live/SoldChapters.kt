@@ -5,9 +5,12 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ContentAccess
 import kotlin.time.Instant
 
-/** The first of [chapters] that isn't sold, as far as its source says; when all are, the first. */
-fun firstFree(chapters: List<Chapter>, now: Instant): Chapter? =
-    chapters.firstOrNull { !it.isSold(now) } ?: chapters.firstOrNull()
+/** The first of [chapters] that isn't locked for the user ([isLocked]); when all are, the first. */
+fun firstFree(chapters: List<Chapter>, now: Instant, held: Set<Long> = emptySet()): Chapter? =
+    chapters.firstOrNull { !it.isLocked(now, held) } ?: chapters.firstOrNull()
+
+/** Whether it [isSold] and the user hasn't got it all the same: begun, or one of those [held], by id. */
+fun Chapter.isLocked(now: Instant, held: Set<Long>): Boolean = isSold(now) && lastPageRead == 0 && id !in held
 
 /** Whether its source says that it can't be read for free, or not yet. */
 fun Chapter.isSold(now: Instant): Boolean =

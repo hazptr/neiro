@@ -482,7 +482,7 @@ class HomeData internal constructor(
                     lastNumber = candidate.place.anchor?.takeIf { it.isRecognizedNumber }?.chapterNumber,
                     newCount = HomeChoice.newChapters(candidate, time).size,
                     isUpToDate = isUpToDate,
-                    expected = manga.nextChapter?.takeIf { isUpToDate },
+                    expected = manga.nextToRead(candidate.place.lock?.opens).takeIf { isUpToDate },
                 )
                 if (isUpToDate) return@map home
                 val away = HomeChoice.away(candidate.lastRead, time)

@@ -52,7 +52,7 @@ import eu.kanade.presentation.util.relativeTimeSpanString
 import neiro.home.HomeChoice
 import neiro.home.KeptPicture
 import neiro.home.LoadedPicture
-import neiro.home.nextChapter
+import neiro.home.nextToRead
 import neiro.live.PlacePage
 import neiro.live.SeriesPlace
 import neiro.live.isSold
@@ -84,6 +84,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** What is known of a series before its [SeriesPlace] is: [read] of its [total] chapters, its source's [language]. */
 @Immutable
@@ -185,10 +186,10 @@ internal fun TrayPanel(
             Name(name, actions.onOpenSeries)
             Column(Modifier.weight(1f)) {
                 if (series.hasPage) {
-                    Standing(series, kind, actions, reason)
+                    Standing(series, kind, stand?.opens, actions, reason)
                 } else {
                     reason?.let { Quiet(it) }
-                    InShort(series, kind, details, actions.onOpenSeries)
+                    InShort(series, kind, stand?.opens, details, actions.onOpenSeries)
                 }
             }
             val onDownload = actions.onDownload.takeIf { !series.hasPage && kind == SeriesStand.Kind.MIDDLE }
@@ -242,7 +243,13 @@ private fun Name(name: String, onClick: () -> Unit) {
 
 /** How far it is read, and what else to do with it. */
 @Composable
-private fun ColumnScope.Standing(series: TraySeries, kind: SeriesStand.Kind, actions: TrayActions, reason: String?) {
+private fun ColumnScope.Standing(
+    series: TraySeries,
+    kind: SeriesStand.Kind,
+    opens: Instant?,
+    actions: TrayActions,
+    reason: String?,
+) {
     val isMiddle = kind == SeriesStand.Kind.MIDDLE
     val read = stringResource(MR.strings.neiro_read_of, series.read, series.total)
     val last = series.lastRead?.takeIf { isMiddle }?.let { relativeTimeSpanString(it) }
@@ -264,7 +271,7 @@ private fun ColumnScope.Standing(series: TraySeries, kind: SeriesStand.Kind, act
     val isFinished = kind == SeriesStand.Kind.FINISHED
     val state = stringResource(if (isFinished) MR.strings.neiro_tray_finished else MR.strings.neiro_story_up_to_date)
     Text(state, Modifier.padding(top = 10.dp), style = appLook.fitted(MaterialTheme.typography.titleMedium, state))
-    series.manga.nextChapter?.let { nextDay(it, appLocale()) }?.let {
+    series.manga.nextToRead(opens)?.let { nextDay(it, appLocale()) }?.let {
         Quiet(stringResource(MR.strings.neiro_story_next_around, it))
     }
     Box(Modifier.offset(x = (-12).dp)) { ChaptersWord(actions.onOpenSeries) }
@@ -275,10 +282,11 @@ private fun ColumnScope.Standing(series: TraySeries, kind: SeriesStand.Kind, act
 private fun ColumnScope.InShort(
     series: TraySeries,
     kind: SeriesStand.Kind,
+    opens: Instant?,
     details: TrayDetails?,
     onOpenSeries: () -> Unit,
 ) {
-    val facts = if (series.isStarted) startedFacts(series, kind) else newFacts(series, kind, details)
+    val facts = if (series.isStarted) startedFacts(series, kind, opens) else newFacts(series, kind, details)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Quiet(facts.dotted(), Modifier.weight(1f))
         // The line keeps its height; the word is as large to the touch as elsewhere
@@ -301,14 +309,14 @@ private fun ColumnScope.InShort(
 }
 
 @Composable
-private fun startedFacts(series: TraySeries, kind: SeriesStand.Kind): List<String> = listOfNotNull(
+private fun startedFacts(series: TraySeries, kind: SeriesStand.Kind, opens: Instant?): List<String> = listOfNotNull(
     stringResource(MR.strings.neiro_read_of, series.read, series.total),
     when (kind) {
         SeriesStand.Kind.FINISHED -> stringResource(MR.strings.neiro_tray_finished)
         SeriesStand.Kind.UP_TO_DATE -> stringResource(MR.strings.neiro_story_up_to_date)
         else -> series.lastRead?.let { relativeTimeSpanString(it) }
     },
-    series.manga.nextChapter?.takeIf { kind == SeriesStand.Kind.UP_TO_DATE }
+    series.manga.nextToRead(opens)?.takeIf { kind == SeriesStand.Kind.UP_TO_DATE }
         ?.let { nextDay(it, appLocale()) }
         ?.let { stringResource(MR.strings.neiro_story_next_around, it) },
 )

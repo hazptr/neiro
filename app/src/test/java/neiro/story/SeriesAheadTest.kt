@@ -38,7 +38,8 @@ class SeriesAheadTest {
     private val db = mockk<NeiroDb> {
         every { onMihonChange(*anyVararg(), listener = capture(listeners)) } returns AutoCloseable {}
     }
-    private val ahead = SeriesAhead(mangas, chapters, mockk { coEvery { of(any(), any(), any()) } returns Place() }, db)
+    private val ahead =
+        SeriesAhead(mangas, chapters, mockk { coEvery { of(any(), any(), any(), any()) } returns Place() }, db)
 
     @Test
     fun `what the finger's press read is there for everyone who asks`(): Unit = runBlocking {

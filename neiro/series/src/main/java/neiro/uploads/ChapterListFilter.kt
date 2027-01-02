@@ -95,13 +95,32 @@ object ChapterListFilter {
 
     /**
      * Those of [chapters] the series is read through by its [settings], [keepId] among them. A read one doesn't stand
-     * for a series with every chapter hidden: then there are none.
+     * for a series with every chapter hidden: then there are none. Where the upload shown [isLocked], the next best
+     * that isn't stands for it.
      */
-    fun readThrough(chapters: List<Chapter>, settings: Settings, keepId: Long?): List<Chapter> {
-        val shown = apply(chapters, settings, keepId) { it }
+    fun readThrough(
+        chapters: List<Chapter>,
+        settings: Settings,
+        keepId: Long?,
+        isLocked: (Chapter) -> Boolean,
+    ): List<Chapter> {
+        val shown = open(chapters, settings, keepId, isLocked)
         val only = shown.singleOrNull() ?: return shown
         if (!only.read || only.id != keepId) return shown
-        return apply(chapters, settings) { it }
+        return open(chapters, settings, keepId = null, isLocked)
+    }
+
+    private fun open(
+        chapters: List<Chapter>,
+        settings: Settings,
+        keepId: Long?,
+        isLocked: (Chapter) -> Boolean,
+    ): List<Chapter> {
+        if (!settings.filters) return chapters
+        val listed = list(chapters, settings, keepId)
+        return chapters.filter { it.id !in listed.hidden }.map { chapter ->
+            if (isLocked(chapter)) listed.others(chapter.id).firstOrNull { !isLocked(it) } ?: chapter else chapter
+        }
     }
 
     /**
