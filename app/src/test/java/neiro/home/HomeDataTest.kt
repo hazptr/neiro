@@ -353,6 +353,17 @@ class HomeDataTest {
     }
 
     @Test
+    fun `a chapter that was begun and is sold is gone on with, but said to be sold`() = runBlocking<Unit> {
+        series(1, lastRead = 1)
+        chapters(1) {
+            if (it.id == 106L) it.copy(contentAccess = ContentAccess.Locked, lastPageRead = 3) else it
+        }
+        series(2, lastRead = 2)
+        ready()
+        content().reading.map { it.chapterId to it.isSold } shouldBe listOf(106L to true, 206L to false)
+    }
+
+    @Test
     fun `a chapter that opens in a series Home doesn't look into brings it back`() = runBlocking<Unit> {
         series(1, lastRead = 1)
         // Read before those that count, with something new since

@@ -79,6 +79,9 @@ internal class Locks private constructor(private val shown: List<Chapter>, priva
         .takeWhile { it.id !in instead || instead[it.id] != null }
         .toList()
 
+    /** Those of [upToLock] in the upload that can be read. */
+    fun openUpTo(from: Chapter): List<Chapter> = upToLock(from).map { instead[it.id] ?: it }
+
     /** The unread chapters of [upToLock], each once and in an open upload. */
     fun openFrom(from: Chapter): List<Chapter> = upToLock(from)
         .filter { !it.read }

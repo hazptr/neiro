@@ -157,10 +157,25 @@ class WhereHeIsTest {
         history().row(one.id) shouldBe null
         history().getNextChapter() shouldBe null
         next(DownloadAction.NEXT_5_CHAPTERS) shouldBe emptyList()
-        // Downloaded it isn't locked
+        // Once begun it can be read, but it still isn't downloaded
         val two = now.chaptersOf(1).single { it.name == "Chapter 2" }
         now.chapters.update(ChapterUpdate(two.id) { lastPageRead = 3 })
         library().getNextUnreadChapter(now.manga(1))?.id shouldBe two.id
+        history().row(one.id) shouldBe two.id
+        history().getNextChapter()?.id shouldBe two.id
+        val three = now.chaptersOf(1).single { it.name == "Chapter 3" }
+        next(DownloadAction.NEXT_1_CHAPTER) shouldBe listOf(three.id)
+    }
+
+    @Test
+    fun `read once more, History goes on with the chapter that follows`() = pinned {
+        val (one, two) = moonrise(
+            chapter(1, change = read),
+            chapter(2, change = read),
+            chapter(3, change = read),
+            chapter(4),
+            opened = 0,
+        )
         history().row(one.id) shouldBe two.id
         history().getNextChapter()?.id shouldBe two.id
     }

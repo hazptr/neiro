@@ -40,6 +40,8 @@ data class SeriesStand(
     val changesAt: Instant? = null,
     /** The chapter that comes next, downloaded or not. */
     private val nextId: Long? = null,
+    /** When the chapter that comes next was there first, locked or not. */
+    private val nextCame: Instant? = null,
     /** When each chapter that is left could be read first. */
     private val arrivals: List<Instant> = emptyList(),
     /** What a chapter takes, in milliseconds. */
@@ -76,9 +78,8 @@ data class SeriesStand(
         return News(fresh.size, older = arrivals.size - fresh.size, last = fresh.maxOrNull())
     }
 
-    /** Whether there was something to go on with at the moment [at]. */
-    fun wasLeft(at: Instant): Boolean =
-        kind == Kind.MIDDLE && (page > 0 || arrivals.firstOrNull()?.let { it <= at } == true)
+    /** Whether the next chapter was there at the moment [at], though it may have been locked then. */
+    fun wasLeft(at: Instant): Boolean = kind == Kind.MIDDLE && (page > 0 || nextCame?.let { it <= at } == true)
 
     /**
      * The minutes [chapter] still takes, [share] of it read. Null when that can't be told, also of one left halfway
@@ -109,6 +110,7 @@ data class SeriesStand(
                 hasBegun = facts.all.filter { it.read }.distinctBy(::numberOrId).size >= BEGUN,
                 isSold = stand.chapter?.isSold(now) == true,
                 changesAt = facts.nextOpening(now),
+                nextCame = place.next?.dateFetch,
                 arrivals = if (place.next == null) emptyList() else arrivals(place.ahead, now),
                 pace = through.pace,
             )

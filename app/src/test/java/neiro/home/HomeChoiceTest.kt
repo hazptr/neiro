@@ -12,6 +12,7 @@ import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaStatus
@@ -81,6 +82,19 @@ class HomeChoiceTest {
         HomeChoice.inSince(tried, now) shouldBe null
         val started = candidate(stand(chapters(10, read = 4)), favorite = false)
         HomeChoice.inSince(started, now) shouldBe ago(1)
+    }
+
+    @Test
+    fun `a series outside the library stays when its locked next chapter opens`() {
+        val opened = chapters(10, read = 4) {
+            val unlockAt = Instant.fromEpochMilliseconds(ago(1))
+            if (it.id == 5L) it.copy(contentAccess = ContentAccess.Scheduled(unlockAt)) else it
+        }
+        HomeChoice.inSince(candidate(stand(opened), lastRead = 3, favorite = false), now) shouldBe ago(3)
+        // The same for one added after it opened
+        val added = candidate(stand(opened), lastRead = 3)
+            .copy(manga = Manga.create().copy(favoriteAt = Instant.fromEpochMilliseconds(now)))
+        HomeChoice.inSince(added, now) shouldBe ago(3)
     }
 
     @Test

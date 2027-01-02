@@ -312,7 +312,7 @@ class SeriesStandTest {
     }
 
     @Test
-    fun `after a chapter comes that one until it is finished, then what the series goes on with`() {
+    fun `after a chapter comes that one until it is finished, then the one that follows`() {
         fun World.after(id: Long) = facts().after(id, now)?.id
         val world = series(read(1), chapter(2).at(4), chapter(3), chapter(4), locked(5), chapter(6))
         world.after(1) shouldBe 2
@@ -323,14 +323,16 @@ class SeriesStandTest {
         series(read(1), read(2), locked(3), chapter(4)).after(2) shouldBe null
         series(read(1), read(2)).after(2) shouldBe null
         series(read(1), read(2)).after(9) shouldBe null
-        // Another upload of the next one was read
-        series(read(1), chapter(2).by("A"), read(12, "2").by("B"), chapter(3)).after(1) shouldBe 3
         // Had open though it's locked
         series(read(1), locked(2)).after(2) shouldBe 2
         // Read once more
         series(read(1), read(2), read(3)).after(1) shouldBe 2
+        series(read(1), read(2), read(3), chapter(4)).after(1) shouldBe 2
+        series(read(1), locked(2), read(3), chapter(4)).after(1) shouldBe null
+        series(read(1), locked(2).by("A"), chapter(12, "2").by("B"), read(3)).after(1) shouldBe 12
         series(read(1), read(2), locked(3)).after(1) shouldBe 2
         series(read(1), chapter(2), downloaded = emptySet()).after(1) shouldBe null
+        series(read(1), chapter(2).at(4), chapter(3), downloaded = setOf(3)).after(2) shouldBe 2
     }
 
     @Test

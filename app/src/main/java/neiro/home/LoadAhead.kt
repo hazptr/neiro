@@ -58,6 +58,7 @@ class LoadAhead(
             downloadedOnly = basePreferences.downloadedOnly.get(),
             incognito = getIncognitoState.await(manga.source),
             stored = chapter.url in NotOnSource.kept(manga) || files.isStored(manga, chapter, source),
+            sold = series.isSold,
         )
         if (conditions.allow) start.load(chapter, source, series.page?.top?.page)
     }
@@ -76,8 +77,10 @@ class LoadAhead(
         val incognito: Boolean,
         /** On the device: there is nothing to load. */
         val stored: Boolean,
+        /** Its source won't give it for free. */
+        val sold: Boolean,
     ) {
-        val allow: Boolean get() = unmetered && !downloadedOnly && !incognito && !stored
+        val allow: Boolean get() = unmetered && !downloadedOnly && !incognito && !stored && !sold
     }
 }
 

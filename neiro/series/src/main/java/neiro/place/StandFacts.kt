@@ -35,8 +35,8 @@ class StandFacts(
     fun ahead(now: Instant): List<Chapter> = place(ReadThrough.of(this, now)).ahead
 
     /**
-     * The chapter someone goes on with who last had [chapterId] open, whatever they had open before: that one until
-     * it's finished, then the next unread one. Reading it all again it is the one that follows, read or not.
+     * The chapter someone goes on with who last had [chapterId] open, whatever they read before: that one until it's
+     * finished, then the one that follows it, read or not. Null when that one is locked.
      */
     fun after(chapterId: Long, now: Instant): Chapter? {
         val mark = ReadMark(chapterId, at = 0, duration = 0, moved = true)
@@ -45,11 +45,11 @@ class StandFacts(
             now,
         )
         val last = through.opened.firstOrNull()?.second ?: return null
-        val place = Place.at(last, through, downloaded.takeIf { onlyDownloaded })
-        place.target?.let { return it.takeUnless { place.isMissing } }
-        return through.shown.dropWhile { it.id != last.id }
-            .filter { numberOrId(it) != numberOrId(last) && (!onlyDownloaded || it.id in downloaded) }
-            .firstOrNull()?.takeIf { it.read }
+        if (!last.read && all.none { it.id == chapterId && it.read }) return last
+        val following = through.shown.dropWhile { it.id != last.id }
+            .firstOrNull { numberOrId(it) != numberOrId(last) } ?: return null
+        return through.locks.openUpTo(following)
+            .firstOrNull { !onlyDownloaded || it.id in downloaded }
     }
 
     /** The chapters round where the user is, to start from another. */

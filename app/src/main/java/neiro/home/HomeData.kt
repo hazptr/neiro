@@ -78,6 +78,8 @@ data class HomeSeries(
     val bannerSource: Long = cover.sourceId,
     /** Only downloaded chapters may be read and there is none to go on with. */
     val isMissing: Boolean = false,
+    /** Its source sells the chapter, though the user may go on with it. */
+    val isSold: Boolean = false,
     /** The number of the last chapter read, when it has one. */
     val lastNumber: Double? = null,
     /** How many chapters are left to read from here, as the series page lists them. */
@@ -473,6 +475,7 @@ class HomeData internal constructor(
                     chapterNumber = chapter.chapterNumber,
                     chapterName = chapter.name,
                     isMissing = !isUpToDate && stand.isMissing,
+                    isSold = stand.isSold,
                     banner = manga.shownBanner,
                     bannerSource = manga.bannerSource,
                     page = page,

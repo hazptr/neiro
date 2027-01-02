@@ -23,7 +23,11 @@ it. `Place`, which works it out, is `internal`. **Don't look at a chapter's lock
   user picked.
 - What a series' list is filtered to (read, downloaded, bookmarked, Locked) doesn't change where the user is. Hidden groups and
   languages and the choice of upload do.
-- History asks for what comes after the chapter of its row (`PlaceReader.after`): that one until it's finished.
+- History asks for what comes after the chapter of its row (`PlaceReader.after`): that one until it's finished, then the one
+  that follows it, read or not, so reading a series again goes on from there. If the following one is locked there is none.
+- A chapter that is locked but begun can be gone on with, and still isn't downloaded or loaded ahead (`LockedChapters`,
+  `SeriesStand.isSold`): its source sells it.
+- A series counts as begun with three chapters read. Uploads of one chapter count once.
 - Nothing is written when a chapter opens. Who stays on screen waits for `changesAt` (`waitUntil`) and asks again.
 - A chapter that opened is new from then on, and so are those behind it: nobody could go on to them before.
 
