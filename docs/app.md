@@ -12,7 +12,8 @@ for something changes it in the same change. It also says when the app asks a so
 - **While a backup is restored, nothing else of the app is open.** `RestoreHost` covers everything until the end was seen,
   `RestoreIntents` keeps a link or shortcut until then, and a notification opens no chapter.
 - A restore is Mihon's worker, started by `neiro.setup.Restore` alone.
-- A backup's app and time are read from its file's name (`findBackups`).
+- A backup's app and time are read from its file's name (`findBackups`). `Restore` keeps the time, as a copy has another name.
+- While the restore's page is before the user, no notification says how it ended (`Restore.isSeen`).
 - Automatic backups without a folder go to Documents/Neiro (`DocumentsBackups`), where they stay when the app is uninstalled.
 - A missing source is got in place of reading wherever its series would open: Home, the library's card, the series' page and
   both pages of the reader that say a chapter failed. The reader keeps the source it was opened with, so it opens again once

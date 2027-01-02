@@ -359,7 +359,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "browse-search-none" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browse) } },
     "browse-search-fresh" to {
         val fresh = Shelf.browseStores.copy(stores = emptyList(), offers = emptyList(), browsableOffers = emptyList())
-        Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", fresh) }
+        Tab(TopLevelRoute.Browse) { BrowseSearch("nightjar", fresh) }
     },
     "browse-search-stores" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browseStores) } },
     "history-scanning" to { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } },
@@ -668,6 +668,7 @@ private fun Restoring(
 ) = RestorePage(
     stage = stage,
     progress = progress,
+    made = LocalDate.now().minusDays(1).atTime(22, 24),
     series = if (stage == RestoreStage.RESTORED) 1498 else 620,
     reason = reason,
     needs = listOf(Need.NotRestored(3), Need.Missing(listOf(1, 2, 3, 4))),

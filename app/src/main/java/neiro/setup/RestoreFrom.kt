@@ -347,9 +347,7 @@ private fun Backups(state: RestoreFromState, onPick: (FoundBackup) -> Unit) {
                 Box(Modifier.size(40.dp), Alignment.Center) { RadioButton(isPicked, onClick = null) }
                 Column(Modifier.weight(1f, fill = false)) {
                     Text(
-                        text = "${relativeDateText(
-                            backup.made.toLocalDate().toKotlinLocalDate(),
-                        )}, ${timeOf(backup.made)}",
+                        text = madeText(backup.made),
                         color = lookColors.ink,
                         style = MaterialTheme.typography.bodyLarge,
                     )
@@ -366,6 +364,11 @@ private fun Backups(state: RestoreFromState, onPick: (FoundBackup) -> Unit) {
         }
     }
 }
+
+/** When a backup was made: "Yesterday, 10:24 PM". */
+@Composable
+internal fun madeText(made: LocalDateTime): String =
+    "${relativeDateText(made.toLocalDate().toKotlinLocalDate())}, ${timeOf(made)}"
 
 @Composable
 private fun timeOf(made: LocalDateTime): String {

@@ -450,18 +450,17 @@ internal fun Answer(text: String, color: Color) = Text(
     maxLines = 1,
 )
 
-/** The [problem]'s reason in full. */
 @Composable
 internal fun FileProblemDialog(problem: FileProblem, onDismissRequest: () -> Unit) = AlertDialog(
     onDismissRequest = onDismissRequest,
-    title = { Text(stringResource(problem.kind.title)) },
-    text = problem.reason.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+    title = { Text(stringResource(problem.title)) },
+    text = { Text(stringResource(problem.details)) },
     confirmButton = { TextButton(onClick = onDismissRequest) { Text(stringResource(MR.strings.action_ok)) } },
 )
 
 @Composable
 internal fun needText(need: Need): String = when (need) {
-    is Need.BadFile -> stringResource(need.problem.kind.title)
+    is Need.BadFile -> stringResource(need.problem.title)
 
     is Need.Getting -> stringResource(MR.strings.neiro_sources_getting, need.done, need.total)
 

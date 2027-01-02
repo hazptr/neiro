@@ -76,6 +76,8 @@ class InstallPermission internal constructor(
 internal object AppInFront {
     private val state get() = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
 
+    val isIt: Boolean get() = state.value.isAtLeast(Lifecycle.State.STARTED)
+
     suspend fun back() {
         val _ = state.first { it.isAtLeast(Lifecycle.State.RESUMED) }
     }

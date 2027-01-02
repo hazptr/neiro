@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.core.net.toFile
 import androidx.core.net.toUri
 import dev.zacsweers.metro.Inject
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -28,6 +31,17 @@ class RestoreFiles(private val context: Context) {
         }
         return copy?.toUri() ?: uri
     }
+
+    /** What [uri] is called where it is, null where that isn't said. */
+    fun nameOf(uri: Uri): String? = try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    } catch (e: Exception) {
+        // Whatever the app that has the file throws
+        logcat(LogPriority.WARN, e)
+        null
+    } ?: uri.lastPathSegment
 
     /** Lets go of [uri] and of the copy. */
     fun clear(uri: Uri?) {

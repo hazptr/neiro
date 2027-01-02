@@ -250,10 +250,10 @@ class SetupTest {
 
     @Test
     fun `what an unreadable file is`() {
-        FileProblem.kindOf(byteArrayOf(0x1f, 0x8b.toByte())) shouldBe FileProblem.Kind.DAMAGED
-        FileProblem.kindOf("{\"".toByteArray()) shouldBe FileProblem.Kind.JSON
-        FileProblem.kindOf("PK".toByteArray()) shouldBe FileProblem.Kind.NOT_A_BACKUP
-        FileProblem.kindOf(byteArrayOf()) shouldBe FileProblem.Kind.NOT_A_BACKUP
+        FileProblem.of(byteArrayOf(0x1f, 0x8b.toByte())) shouldBe FileProblem.DAMAGED
+        FileProblem.of("{\"".toByteArray()) shouldBe FileProblem.JSON
+        FileProblem.of("PK".toByteArray()) shouldBe FileProblem.NOT_A_BACKUP
+        FileProblem.of(byteArrayOf()) shouldBe FileProblem.NOT_A_BACKUP
     }
 
     private fun extension(name: String, version: Long, vararg sources: Long) = Extension.Available(

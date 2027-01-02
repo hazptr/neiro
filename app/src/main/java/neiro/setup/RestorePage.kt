@@ -47,6 +47,7 @@ import mihon.core.metro.metroGraph
 import mihon.core.navigation.Navigator
 import neiro.look.AlertDialog
 import neiro.look.appLook
+import neiro.look.dotted
 import neiro.look.lookColors
 import neiro.track.TrackerLogo
 import neiro.track.trackersWithLogin
@@ -54,6 +55,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 /**
@@ -97,6 +99,7 @@ private fun RestorePage(stage: RestoreStage, restore: Restore, resultEventBus: R
     val isFirst = remember { setup.stage.value != SetupStage.DONE }
     val progress by restore.progress.collectAsStateWithLifecycle()
     val reason by restore.reason.collectAsStateWithLifecycle()
+    val made by restore.made.collectAsStateWithLifecycle(null)
     val hasEnded = stage != RestoreStage.RUNNING
     val series by produceState<Int?>(null, hasEnded) { if (hasEnded) restore.series.collect { value = it } }
     val folder = remember { context.metroGraph<SetupGraph>().otherFolder }
@@ -131,6 +134,7 @@ private fun RestorePage(stage: RestoreStage, restore: Restore, resultEventBus: R
     RestorePage(
         stage = stage,
         progress = progress,
+        made = made,
         series = series,
         reason = reason,
         // Where to migrate from is another page; Browse says so too
@@ -170,7 +174,7 @@ internal class RestoreActions(
 )
 
 /**
- * A restore at a [stage] that isn't NONE: [progress] while it runs; then how many [series] there are or the [reason] it
+ * A restore at a [stage] that isn't NONE: [progress] of the backup [made] then while it runs; then how many [series] there are or the [reason] it
  * stopped, what it left to do ([needs]), the trackers whose login didn't come along ([loggedOut]) and the name of the app whose
  * folder is [offered]. In setup ([isFirst]) its end is setup's too.
  */
@@ -178,6 +182,7 @@ internal class RestoreActions(
 internal fun RestorePage(
     stage: RestoreStage,
     progress: RestoreProgress,
+    made: LocalDateTime?,
     series: Int?,
     reason: String?,
     needs: List<Need>,
@@ -222,9 +227,15 @@ internal fun RestorePage(
                 onOneLine = false,
             )
             val line = when {
-                isRunning -> progress.minutesLeft?.let { stringResource(MR.strings.neiro_restore_left, it) }
+                isRunning -> listOfNotNull(
+                    made?.let { madeText(it) },
+                    progress.minutesLeft?.let { stringResource(MR.strings.neiro_restore_left, it) },
+                ).dotted()
+
                 reason != null && stage == RestoreStage.STOPPED -> reason
+
                 series == null || series == 0 -> null
+
                 else -> pluralStringResource(MR.plurals.neiro_restore_series, series, series)
             }
             Text(

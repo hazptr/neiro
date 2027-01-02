@@ -130,6 +130,7 @@ class BackupNotifier(
     fun showRestoreError(error: String?) {
         neiro.setup.Restore.instance.onStopped(error)
         context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
+        if (neiro.setup.Restore.instance.isSeen) return
 
         with(completeNotificationBuilder) {
             setContentTitle(context.stringResource(MR.strings.restoring_backup_error))
@@ -154,6 +155,7 @@ class BackupNotifier(
         }
 
         context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
+        if (neiro.setup.Restore.instance.isSeen) return
 
         val timeString = duration.toComponents { minutes, seconds, _ ->
             context.stringResource(MR.strings.restore_duration, minutes, seconds)
