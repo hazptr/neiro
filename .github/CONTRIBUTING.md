@@ -6,9 +6,11 @@ Looking to report a bug or ask for a feature? Open an [issue](https://github.com
 
 Pull requests are welcome.
 
-Neiro tracks every Mihon release, so changes to Mihon's own files are kept to small hooks. New features go
-under `app/src/main/java/neiro/`, and Mihon's files only get the call that reaches them. [PORTING.md](../PORTING.md)
-explains the layout and lists every place Neiro touches Mihon's code; add yours there.
+Read [AGENTS.md](../AGENTS.md) first. It is short and meant for people too: which part owns what, how we write code and what to run. Then the file in
+[docs](../docs/README.md) for the area you change, which has what you can break without noticing.
+
+Neiro takes in Mihon's changes all the time. So in Mihon's files there is only the call that reaches ours, and the work is done in `neiro` packages.
+[PORTING.md](../PORTING.md) has more on that.
 
 [TESTING.md](../TESTING.md) says what to run before a pull request. Most of it needs no phone.
 

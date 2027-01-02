@@ -1,0 +1,73 @@
+# Series
+
+## Which chapters show
+
+- One upload for each chapter by default. What a series shows is `SeriesListFilter`'s to say: groups, languages, uploads, kept
+  rows. **Don't read those settings yourself to work it out.** Our classes get `SeriesListFilter`, `ShownUploads` or
+  `ChapterListCounts` by constructor, Mihon's files go through `SeriesLists`.
+- What handles chapters outside the list goes by it too: new chapters of an update, marking as unread, downloads ahead,
+  History's next chapter, the library's counts.
+- Hidden languages are no filter: the line that says "filtered" doesn't count them, Clear leaves them, Reset shows them again.
+- `StoryList` orders and folds for the eye only. What counts, marks or downloads goes by Mihon's `processedChapters`.
+- "Set as default" and Reset go through `ChapterSettings`, for ours and Mihon's. Mihon's change last, as the order of chapters
+  goes by the old sort.
+- Blocked groups are added to a series the first time it lists them (`ChapterUploadsSeeder`).
+
+## The page
+
+- `neiro.story` draws all but the chapters' actions. `Story` is made once from `MangaScreen`'s parameters and handed to both
+  layouts.
+- `SeriesAhead` reads a series from the moment a finger is on its cover. `SeriesModels` makes its view models then too, if
+  nothing has to be fetched.
+- What takes longer with more chapters is in `ChapterWork`, off the main thread. The page draws from that alone.
+- Each list in `MangaScreen` needs `story.listArrives`, `story.rows`, `storyEnd`, `storyTail` and `unfolding`, or what unfolds
+  and the opening from the cover break.
+- The opening finds its screen by `NavEntry.contentKey`, which starts with the route's name.
+
+## Edited details
+
+What the user changed is a row of `neiro_series_edit`, beside Mihon's columns, which keep what the source says. The repositories
+put it on what they hand out, so all of the app shows, sorts and searches by it. `Manga.given` has the source's values.
+
+**Whatever goes to a source, into Mihon's columns, into a backup's own fields or names a download folder takes the source's
+values:** `sourceTitle` for the title, `asGiven()` for all of it.
+
+- Taken off in `Manga.toSManga()`, `insertNetworkManga`, `RestoreRepositoryImpl.restore`, `MangaBackupCreator` and for the
+  series `UpdateMangaFromRemote` hands to `SyncChaptersWithSource`. A new way out needs it too.
+- `DownloadManager.downloadChapters` reads the series anew: the library update hands on the one from before, with an old title
+  and so an old folder.
+- A copy of a series under another title of its source's is `manga.asGiven().copy(title = …)`. With its edits on, `sourceTitle`
+  stays the old one.
+- `scripts/check-boundaries` names a folder that is asked for by the title that shows.
+- Our own SQL on title, author, artist, description, genre, status or cover asks `SeriesEditStore` itself.
+- The editor stores only the fields that changed, so two editors of one series keep each other's (`EditWriter`).
+
+## Pictures
+
+- A cover the user gave is Mihon's custom cover, and the edit has its link. **Whatever changes a custom cover goes through
+  `seriesPictures.replace`,** or the link and the picture don't belong together any more, and a restore brings the wrong one.
+- An address with a login, key or signature in it is never kept as a link (`isLinkToKeep`): it would be in the backup. The
+  picture is kept as a file. A home server's banner is always a file.
+- What an edit names may come out of anybody's backup. It loads through `asStranger()`: no cookies, no WebView, nothing in the
+  user's own network.
+- Banners from a file are in `banners/custom`. Those no edit names are deleted at the start.
+- A source's covers that are `file://` are read from the decoded path.
+
+## To another source
+
+- **`TakesAlong` is the one list of what a series takes along. A new thing that is kept for each series goes into it,** and so
+  does what Mihon adds to `MigrateMangaUseCase`. The source migrators (`LibraryMerger`) go by it too.
+- A series isn't migrated to itself: `plan` refuses it, as Mihon's manual search allows it.
+- **A file that can't move stays with the old entry, and the entry in the library.** `deleteOld` is always false.
+- Marks, categories and links are written through `downloadMoves.first`, in the transaction that writes the move's journal: all
+  or nothing. Use the repositories there, as Mihon's interactors keep a failure to themselves.
+- `MigrationEnds` ends a migration, also after the app was ended in the middle of it. `MigrationHost` looks for one left half
+  way at each start.
+- A series' settings are stored by source and url. They follow a source migrator's move by themselves, a migration only by
+  `TakesAlong`.
+- A source migrator moves no files: they stay in the old source's folder, and the message says how many.
+
+## Names
+
+`SeriesName` compares series by title, other names and tracker ids, `SearchByName` searches by the other names when the title
+finds nothing, three at most.
