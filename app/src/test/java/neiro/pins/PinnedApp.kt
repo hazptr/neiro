@@ -650,9 +650,10 @@ internal class PinnedApp(
             val manga = manga(chapter(ids.first()).mangaId)
             val source = sites.getValue(manga.source)
             val folder = "/${provider.getSourceDirName(source)}/${provider.getMangaDirName(manga.sourceTitle)}"
+            val filled = HashSet<String>()
             coEvery { source.getPageList(any()) } answers {
-                // They are there already
-                storage.names(folder).filter { it.endsWith(Downloader.TMP_DIR_SUFFIX) }
+                // They are there already. Only in this chapter's folder: the one before it may be done at any moment
+                storage.names(folder).filter { it.endsWith(Downloader.TMP_DIR_SUFFIX) && filled.add(it) }
                     .forEach { dir ->
                         listOf("001.jpg", ".nomedia").forEach { storage.putFile("$folder/$dir", it, page) }
                     }
