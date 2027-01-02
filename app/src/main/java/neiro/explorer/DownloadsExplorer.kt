@@ -3,19 +3,16 @@ package neiro.explorer
 import android.app.Application
 import android.content.Context
 import android.text.format.Formatter
-import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,22 +28,16 @@ import neiro.data.db.NeiroDb
 import neiro.details.sourceTitle
 import neiro.downloads.ChapterAddress
 import neiro.downloads.DownloadIndex
-import neiro.downloads.DownloadLocation
+import neiro.downloads.DownloadSizes
 import neiro.downloads.FileEntry
 import neiro.downloads.FolderFiles
 import neiro.downloads.FolderRef
-import neiro.downloads.KeptDeletes
 import neiro.downloads.KeptRow
 import neiro.downloads.Known
-import neiro.downloads.Listing
-import neiro.downloads.MoveFs
+import neiro.downloads.MoveToLocal
 import neiro.downloads.NotOnSource
-import neiro.downloads.Outcome
 import neiro.downloads.PickedFiles
-import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
-import neiro.downloads.SizeIndex
-import neiro.downloads.SizeIndexFile
 import neiro.downloads.StoredFolders
 import neiro.downloads.address
 import neiro.downloads.cacheName
@@ -59,10 +50,9 @@ import neiro.look.counted
 import neiro.look.dotted
 import neiro.migration.DownloadCounts
 import neiro.migration.DownloadFiles
-import neiro.migration.MoveDownloadsToTarget
+import neiro.migration.FolderChapters
+import neiro.migration.MovePicked
 import neiro.migration.downloadsMessage
-import neiro.pill.MoveKind
-import neiro.pill.MoveProgress
 import neiro.pill.PillMessage
 import neiro.pill.PillMessages
 import tachiyomi.core.common.i18n.stringResource
@@ -73,14 +63,10 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
-import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.i18n.MR
-import tachiyomi.source.local.LocalSource
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.File
-import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
@@ -117,7 +103,7 @@ data class ExplorerSelection(val series: ExplorerSeries, val chapters: List<Expl
 
 /**
  * The downloads explorer's data and verbs: every series folder with downloads, read from the download index (and, for
- * sources the app doesn't know and for sizes, from [SizeIndex]), and Move to…, To Local and Delete, each through the
+ * sources the app doesn't know and for sizes, from [DownloadSizes]), and Move to…, To Local and Delete, each through the
  * folder locks and the move journal as the rest of the app's download file work.
  */
 @Inject
@@ -133,13 +119,11 @@ class DownloadsExplorer internal constructor(
     private val db: NeiroDb,
     private val files: DownloadFiles,
     private val folders: StoredFolders,
-    private val fs: MoveFs,
     private val seriesFiles: SeriesFiles,
-    private val migrate: MoveDownloadsToTarget,
-    private val storageManager: StorageManager,
-    private val location: DownloadLocation,
+    private val sizes: DownloadSizes,
+    private val movePicked: MovePicked,
+    private val moveToLocal: MoveToLocal,
     private val messages: PillMessages,
-    private val coverCache: CoverCache,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
 
@@ -147,8 +131,6 @@ class DownloadsExplorer internal constructor(
     fun start(verb: suspend DownloadsExplorer.() -> Unit) {
         scope.launch { verb() }
     }
-
-    private val index = SizeIndexFile(File(context.noBackupFilesDir, "neiro_download_sizes.json"))
 
     /** One verb at a time; a scan waits for it. */
     private val working = Mutex()
@@ -163,7 +145,7 @@ class DownloadsExplorer internal constructor(
     }
 
     /** Whether the downloads folder was ever read for sizes. */
-    fun indexed(): Boolean = index.read() != null
+    fun indexed(): Boolean = sizes.read() != null
 
     /**
      * Every series folder with downloads, once for each series that has some in it, but those of the series in [hidden]
@@ -174,7 +156,7 @@ class DownloadsExplorer internal constructor(
         val cache = downloadCache.folders()
         val installed = sourceManager.getOnlineSources().associateBy { it.id }
         val stubs = sourceManager.getStubSources().associateBy { it.id }
-        val sizes = index.read()
+        val sizes = this@DownloadsExplorer.sizes.read()
         val sources = HashMap<Long, Source>()
         suspend fun sourceOf(id: Long): Source =
             sources.getOrPut(id) { installed[id] ?: stubs[id] ?: sourceManager.getOrStub(id) }
@@ -321,34 +303,6 @@ class DownloadsExplorer internal constructor(
         }
     }
 
-    /** The series the folder of each of [selections] may have files of, by its key. */
-    private suspend fun ownersOf(selections: List<ExplorerSelection>): Map<String, Set<SeriesKey>> =
-        NotOnSource.graph().chapterFiles.seriesOf(selections.mapTo(HashSet()) { it.series.ref.key })
-
-    /**
-     * Those of [entries], what the folder of [selection] has now, it takes. With all of a series, what is surely its: also
-     * what it has got since, and nothing that may be one of the folder's other [owners]'. Picked alone, an unclear one too.
-     */
-    private fun taken(
-        selection: ExplorerSelection,
-        entries: Collection<String>,
-        owners: Map<String, Set<SeriesKey>>,
-    ): List<String> {
-        val folder = selection.series.ref.key
-        val files = provider.neiroIndex.folder(folder)
-        val key = selection.series.manga?.let(SeriesKey::of)
-        val asked = selection.items.mapTo(HashSet()) { collisionKey(it.file) }
-        return entries.filter { name ->
-            val of = files[name]?.chapter?.of
-            val isListed = collisionKey(name) in asked
-            if (selection.whole || key == null) {
-                (isListed || (key != null && of == key)) && files.isSurely(name, key, owners.getValue(folder))
-            } else {
-                isListed && (of == null || of == key)
-            }
-        }
-    }
-
     /**
      * Sizes the list lacks: with no size index yet, the whole downloads folder is read once; else the folders whose
      * chapters it doesn't have (downloaded since the last index rebuild) are listed again. True when anything changed.
@@ -357,7 +311,7 @@ class DownloadsExplorer internal constructor(
         if (!indexed()) return@withContext scan()
         val missing = series.filter { !it.sizeKnown }
         if (missing.isEmpty()) return@withContext false
-        refreshSizes(missing.map { it.ref }.distinct())
+        sizes.refresh(missing.map { it.ref }.distinct())
         true
     }
 
@@ -367,8 +321,7 @@ class DownloadsExplorer internal constructor(
     /** Reads the whole downloads folder for the size index; false when it can't be read, and nothing changed. */
     suspend fun scan(): Boolean = withContext(Dispatchers.IO) {
         working.withLock {
-            val root = location.root()?.uri?.toString() ?: return@withContext false
-            index.write(SizeIndex.scan(fs, root, index.read()) ?: return@withContext false)
+            if (!sizes.scan()) return@withContext false
         }
         changed()
         true
@@ -377,16 +330,6 @@ class DownloadsExplorer internal constructor(
     /** The download index rebuilt from disk (Mihon's "Reindex downloads"), and the size index after it. */
     fun reindex() = NotOnSource.graph().chapterFiles.reindex()
 
-    /** Lists the folders [refs] again for the size index, which is written once. */
-    private fun refreshSizes(refs: Collection<FolderRef>) {
-        val known = index.read()
-        val listed = refs.mapNotNull { ref ->
-            val at = folders.place(ref) ?: return@mapNotNull ref to null
-            SizeIndex.folder(fs, at.uri, ref, known?.of(ref))?.let { ref to it }
-        }
-        if (listed.isNotEmpty()) index.update { listed.fold(it) { sizes, (ref, folder) -> sizes.with(ref, folder) } }
-    }
-
     /** The library's series, each with its source's name, for Move to…'s picker; Local's take no downloads. */
     suspend fun library(): List<Pair<Manga, String>> = withContext(Dispatchers.IO) {
         HiddenSeries.awaitVisible(mangaRepository.getFavorites()) { it.id }
@@ -394,207 +337,25 @@ class DownloadsExplorer internal constructor(
             .map { it to sourceManager.getOrStub(it.source).name }
     }
 
-    /**
-     * Move to…: each selection's downloads onto [target] as a migration onto it moves them ([MoveDownloadsToTarget.moveDownloads]):
-     * exact matches merge onto listed chapters, the rest become rows labelled with the old source. No library change.
-     */
+    /** Move to…: each selection's downloads onto [target] ([MovePicked]). */
     @IgnorableReturnValue
     suspend fun moveTo(selections: List<ExplorerSelection>, target: Manga) = verb {
-        val targetSource = sourceManager.getOrStub(target.source)
         val counts = DownloadCounts(copy = false)
-        val owners = ownersOf(selections)
-        selections.forEach { selection ->
-            val ref = selection.series.ref
-            val origin = folders.place(ref)
-            if (origin == null) {
-                counts.failed += selection.items.size
-                return@forEach
-            }
-            if (selection.series.manga?.id == target.id) return@forEach
-            val (targetDir, targetPlace) = migrate.targetFolder(target, targetSource)
-            val batch = DownloadCounts(copy = false)
-            files.withFolders(listOf(ref, targetPlace.ref)) {
-                withContext(NonCancellable) {
-                    try {
-                        files.recover(origin, targetPlace)
-                        val manga = selection.series.manga
-                        val source = manga?.let { sourceManager.getOrStub(it.source) }
-                        val entries = folders.chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
-                        val going = taken(selection, entries, owners)
-                        // Of a chapter's files the one that goes
-                        val dbDownloads = manga?.let { m ->
-                            NotOnSource.graph().chapterFiles
-                                .chapterOf(m, chapterRepository.getChapterByMangaId(m.id), entries)
-                                .filterKeys { it in going }.entries.associate { (file, chapter) -> chapter to file }
-                        }.orEmpty()
-                        val from = ExplorerOrigins.of(
-                            place = origin,
-                            title = manga?.sourceTitle ?: ref.series,
-                            entries = entries,
-                            dbDownloads = dbDownloads,
-                            selected = going,
-                            // Two sources of one name are told apart by their language, as a migration does
-                            sourceName = source?.let { if (it.name == targetSource.name) it.toString() else it.name },
-                            sourceId = source?.id,
-                            sourceLanguage = source?.language,
-                            kept = manga?.let { NotOnSource.keptNow(it) }.orEmpty(),
-                        )
-                        if (from.downloads.isEmpty()) return@withContext
-                        val keptGoing = manga?.let { m ->
-                            NotOnSource.deletes(m, source!!, from.downloads.keys.filter { it.id > 0 })
-                        }
-                        val moved = migrate.moveDownloads(
-                            origin = from,
-                            target = target,
-                            targetSource = targetSource,
-                            targetPlace = targetPlace,
-                            copy = false,
-                            chapterState = true,
-                            end = null,
-                            counts = batch,
-                            beforeFiles = { plan ->
-                                ExplorerOrigins.carried(plan).takeIf { it.isNotEmpty() }
-                                    ?.let { chapterRepository.updateAll(it) }
-                            },
-                            resync = {
-                                folders.refresh(targetDir to target)
-                                folders.resyncFolder(ref)
-                            },
-                        )
-                        if (manga != null && keptGoing != null) {
-                            val became = moved.became(chapterRepository.getChapterByMangaId(target.id))
-                            keptMoved(manga, keptGoing, moved.outcomes, became)
-                        }
-                    } catch (e: Exception) {
-                        logcat(LogPriority.ERROR, e) { "Failed to move the downloads of $ref" }
-                        batch.failed = maxOf(batch.failed, selection.items.size - batch.placed)
-                    } finally {
-                        folders.removeIfEmpty(ref)
-                        if (batch.placed == 0) folders.removeIfEmpty(targetPlace.ref)
-                    }
-                }
-            }
-            counts += batch
-            refreshSizes(listOf(ref, targetPlace.ref))
-        }
+        selections.forEach { counts += movePicked.move(it.picked, target) }
         say(downloadsMessage(context, counts))
     }
 
-    /**
-     * To Local: each selection's downloads into Local source's folder of the series' folder name, as one journaled
-     * batch whose end makes the Local entry, puts it in the library and hands its chapters the downloads' states
-     * ([LocalEnds]).
-     */
+    /** To Local: each selection's downloads into Local source's folder ([MoveToLocal]). */
     @IgnorableReturnValue
     suspend fun toLocal(selections: List<ExplorerSelection>) = verb {
-        var placed = 0
-        var failed = 0
-        val owners = ownersOf(selections)
-        selections.forEach { selection ->
-            val ref = selection.series.ref
-            val origin = folders.place(ref)
-            val localRoot = storageManager.getLocalSourceDirectory()
-            if (origin == null || localRoot == null) {
-                failed += selection.items.size
-                return@forEach
-            }
-            val name = ref.series
-            val localRef = FolderRef.local(name)
-            files.withFolders(listOf(ref, localRef)) {
-                withContext(NonCancellable) {
-                    val made = localRoot.findFile(name) == null
-                    val localDir =
-                        localRoot.findFile(name)?.takeIf { it.isDirectory } ?: localRoot.createDirectory(name)
-                    if (localDir == null) {
-                        failed += selection.items.size
-                        return@withContext
-                    }
-                    val local = Place(localRef, localDir.uri.toString())
-                    var batchPlaced = 0
-                    try {
-                        files.recover(origin, local)
-                        val entries = folders.chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
-                        val going = taken(selection, entries, owners)
-                        val taken = (fs.list(local.uri) as? Listing.Listed)?.nodes?.map { it.name }
-                            ?: throw IOException("Couldn't list Local's $name")
-                        val finals = ToLocalPlan.finals(going, taken)
-                        val manga = selection.series.manga
-                        val source = manga?.let { sourceManager.getOrStub(it.source) }
-                        val chapterOf = manga?.let { m ->
-                            NotOnSource.graph().chapterFiles
-                                .chapterOf(m, chapterRepository.getChapterByMangaId(m.id), entries)
-                        }.orEmpty()
-                        if (taken.none { it.substringBeforeLast('.').equals("cover", ignoreCase = true) }) {
-                            manga?.let { writeCover(it, localDir) }
-                        }
-                        val keptGoing = manga?.let { m ->
-                            NotOnSource.deletes(m, source!!, going.mapNotNull(chapterOf::get))
-                        }
-                        messages.progress(MoveProgress(0, finals.size, MoveKind.MOVE))
-                        val outcomes = files.moves.move(
-                            origin = origin,
-                            target = local,
-                            files = ToLocalPlan.moves(finals),
-                            keep = false,
-                            reserved = emptyList(),
-                            series = null,
-                            local = ToLocalPlan.end(name, finals, chapterOf),
-                            onEach = { done, total -> messages.progress(MoveProgress(done, total, MoveKind.MOVE)) },
-                            resync = { folders.resyncFolder(ref) },
-                        )
-                        batchPlaced = outcomes.count { it == Outcome.PLACED }
-                        failed += outcomes.size - batchPlaced
-                        if (manga != null && keptGoing != null) {
-                            val localChapters = mangaRepository.getMangaByUrlAndSourceId(name, LocalSource.ID)
-                                ?.let { chapterRepository.getChapterByMangaId(it.id) }.orEmpty()
-                            val became = ToLocalPlan.became(name, finals, chapterOf, localChapters)
-                            val settled = finals.keys.zip(outcomes)
-                                .mapNotNull { (file, outcome) -> chapterOf[file]?.let { it.id to outcome } }.toMap()
-                            keptMoved(manga, keptGoing, settled, became)
-                        }
-                    } catch (e: Exception) {
-                        logcat(LogPriority.ERROR, e) { "Failed to move the downloads of $ref to Local" }
-                        failed += selection.items.size
-                    } finally {
-                        messages.progress(null)
-                        placed += batchPlaced
-                        folders.removeIfEmpty(ref)
-                        if (made && batchPlaced == 0) {
-                            if ((fs.list(local.uri) as? Listing.Listed)?.nodes?.isEmpty() ==
-                                true
-                            ) {
-                                localDir.delete()
-                            }
-                        }
-                    }
-                }
-            }
-            refreshSizes(listOf(ref))
-        }
+        val counts = DownloadCounts(copy = false)
+        selections.forEach { counts += moveToLocal.move(it.picked) }
         say(
             listOfNotNull(
-                context.counted(MR.plurals.neiro_explorer_to_local_done, placed),
-                context.counted(MR.plurals.neiro_migration_downloads_not_moved, failed),
+                context.counted(MR.plurals.neiro_explorer_to_local_done, counts.placed),
+                context.counted(MR.plurals.neiro_migration_downloads_not_moved, counts.failed),
             ).dotted().ifEmpty { null },
         )
-    }
-
-    /**
-     * After a move of [manga]'s downloads: each kept row ([keptGoing]) whose download is where it should be goes, its
-     * history to the chapter it [became], and so does one whose file is gone for good ([Outcome.GONE]). Every other one
-     * stays, with its read state and history, whatever its file is called now: a download left in flight goes back to
-     * it at a later recovery, and one whose new chapter isn't there yet has nothing to hand them to.
-     */
-    private suspend fun keptMoved(
-        manga: Manga,
-        keptGoing: KeptDeletes,
-        outcomes: Map<Long, Outcome?>,
-        became: Map<Long, Chapter>,
-    ) {
-        val left = outcomes.filter { (id, outcome) ->
-            outcome == Outcome.GONE || (outcome == Outcome.PLACED && id in became)
-        }.keys
-        NotOnSource.onDownloadsDeleted(manga, keptGoing.only(left), became)
     }
 
     private val _deleting = MutableStateFlow(emptySet<ExplorerEntry>())
@@ -638,7 +399,7 @@ class DownloadsExplorer internal constructor(
                         showProgress()
                     }
                 } finally {
-                    refreshSizes(selections.map { it.series.ref })
+                    sizes.refresh(selections.map { it.series.ref })
                 }
             } finally {
                 logcat(LogPriority.INFO) { "Deleted ${tally.deleted} of ${tally.total} in ${began.elapsedNow()}" }
@@ -757,19 +518,6 @@ class DownloadsExplorer internal constructor(
         }
         return listOfNotNull(deleted, context.counted(MR.plurals.neiro_explorer_not_deleted, tally.failed))
             .dotted().ifEmpty { null }
-    }
-
-    /** The series' cover (its own, else the cached one) as Local's `cover.jpg` in [dir]. */
-    private fun writeCover(manga: Manga, dir: UniFile) {
-        try {
-            val cover = coverCache.getCustomCoverFile(manga.id).takeIf { it.exists() }
-                ?: coverCache.getCoverFile(manga.thumbnailUrl)?.takeIf { it.exists() }
-                ?: return
-            val file = dir.createFile("cover.jpg") ?: return
-            file.openOutputStream().use { out -> cover.inputStream().use { it.copyTo(out) } }
-        } catch (e: Exception) {
-            logcat(LogPriority.WARN, e) { "No cover for the Local entry of ${manga.title}" }
-        }
     }
 
     /** Runs a verb after the sweep, one at a time, then says the list changed; whether it came to its end. */

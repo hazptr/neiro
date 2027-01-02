@@ -1,5 +1,9 @@
 package neiro.downloads
 
+import android.content.Context
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -125,3 +129,35 @@ internal fun IndexedFolder?.diskName(cacheName: String): String = this?.entryOf(
 
 /** The download index's name for the entry [name]: an archive without `.cbz`. */
 internal val String.cacheName: String get() = withoutCbz
+
+/** The sizes of the downloads, as last read: [SizeIndex] of the folder they are in now. */
+@Inject
+@SingleIn(AppScope::class)
+class DownloadSizes internal constructor(
+    context: Context,
+    private val folders: StoredFolders,
+    private val location: DownloadLocation,
+    private val fs: MoveFs,
+) {
+    private val index = SizeIndexFile(File(context.noBackupFilesDir, "neiro_download_sizes.json"))
+
+    /** Null when the downloads folder was never read for them. */
+    internal fun read(): SizeIndex? = index.read()
+
+    /** Reads the whole downloads folder; false when it can't be read, and nothing changed. */
+    internal fun scan(): Boolean {
+        val root = location.root()?.uri?.toString() ?: return false
+        index.write(SizeIndex.scan(fs, root, index.read()) ?: return false)
+        return true
+    }
+
+    /** Lists the folders [refs] again. The index is written once. */
+    internal fun refresh(refs: Collection<FolderRef>) {
+        val known = index.read()
+        val listed = refs.mapNotNull { ref ->
+            val at = folders.place(ref) ?: return@mapNotNull ref to null
+            SizeIndex.folder(fs, at.uri, ref, known?.of(ref))?.let { ref to it }
+        }
+        if (listed.isNotEmpty()) index.update { listed.fold(it) { sizes, (ref, folder) -> sizes.with(ref, folder) } }
+    }
+}

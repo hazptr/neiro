@@ -1,8 +1,7 @@
-package neiro.explorer
+package neiro.downloads
 
 import io.kotest.matchers.shouldBe
-import neiro.downloads.LocalChapterState
-import neiro.downloads.LocalEnd
+import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 
@@ -11,8 +10,13 @@ class ToLocalPlanTest {
     @Test
     fun `downloads keep their names in Local's folder, a taken name gets a number`() {
         val finals = ToLocalPlan.finals(
-            files = listOf("Alpha_Chapter 1.cbz", "Alpha_Chapter 2", "Alpha_Chapter 3.cbz", "alpha_chapter 3"),
-            taken = listOf("ALPHA_CHAPTER 1", "cover.jpg", "Alpha_Chapter 2 (2)"),
+            DownloadIndex(mockk()).taken(
+                "a/b",
+                listOf("Alpha_Chapter 1.cbz", "Alpha_Chapter 2", "Alpha_Chapter 3.cbz", "alpha_chapter 3"),
+                Wanted.All(null),
+                owners = emptySet(),
+            ),
+            there = listOf("ALPHA_CHAPTER 1", "cover.jpg", "Alpha_Chapter 2 (2)"),
         )
         finals shouldBe mapOf(
             // A folder and an archive of one name are one chapter to the storage

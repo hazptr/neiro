@@ -30,6 +30,7 @@ import neiro.downloads.FolderLocks
 import neiro.downloads.FolderRef
 import neiro.downloads.Known
 import neiro.downloads.Listing
+import neiro.downloads.LocalEnds
 import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
 import neiro.downloads.MoveFile
@@ -113,7 +114,7 @@ class DownloadFiles internal constructor(
     private val db: NeiroDb,
     preferenceStore: PreferenceStore,
     ends: MigrationEnds,
-    locals: neiro.explorer.LocalEnds,
+    locals: LocalEnds,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
 
@@ -266,11 +267,9 @@ class DownloadFiles internal constructor(
             if (from.series.equals(to.series, ignoreCase = true) || place == null) return@withFolders block()
             val listed = folders.listedNames(place.uri)
             val files = chapterFiles.look(manga, listed.orEmpty())
-            val isComing = chapterFiles.coming(manga, files)
-            val isWhole = !chapterFiles.isShared(manga, files) &&
-                (listed ?: files.all.map { it.name }).all(isComing)
+            val isWhole = chapterFiles.leaving(manga, listed ?: files.all.map { it.name }).isFolder
             if (fs.folder(to) != FolderAt.Missing || !isWhole) {
-                return@withFolders moveSeries(manga, source, title, place, files, isComing)
+                return@withFolders moveSeries(manga, source, title, place, files)
             }
             val (old, new) = listOf(from, to).map { DownloadIndex.folderKey(it.source, it.series) }
             provider.neiroIndex.renamingFolders({ key -> new.takeIf { key == old } }) {
@@ -288,27 +287,19 @@ class DownloadFiles internal constructor(
 
     /**
      * Moves the [files] of [manga] at [from] into the folder of its new [title], each named so that it can't be taken for
-     * another's there. Those [isComing] says no of stay, and so does what can't be moved.
+     * another's there. What may be another's stays ([ChapterFiles.leaving]), and so does what can't be moved.
      */
-    private suspend fun moveSeries(
-        manga: Manga,
-        source: Source,
-        title: String,
-        from: Place,
-        files: FolderFiles,
-        isComing: (String) -> Boolean,
-    ) {
+    private suspend fun moveSeries(manga: Manga, source: Source, title: String, from: Place, files: FolderFiles) {
         cancelQueued { it.manga.id == manga.id }
         val renamed = manga.asGiven().copy(title = title)
         val dir = provider.getMangaDir(title, source).getOrNull() ?: return
         val _ = chapterFiles.look(renamed, folders.listedNames(dir.uri.toString()) ?: return)
         val nameOf = chapterFiles.namer(renamed)
         val chapters = chapterRepository.getChapterByMangaId(manga.id).associateBy { it.url }
-        val moving = folders.listedNames(from.uri).orEmpty().mapNotNull { name ->
-            if (!isComing(name)) return@mapNotNull null
+        val moving = chapterFiles.leaving(manga, folders.listedNames(from.uri).orEmpty()).files.map { name ->
             val file = files[name]
             val address = file?.chapter
-                ?: return@mapNotNull MoveFile(
+                ?: return@map MoveFile(
                     name,
                     name,
                     row = null,

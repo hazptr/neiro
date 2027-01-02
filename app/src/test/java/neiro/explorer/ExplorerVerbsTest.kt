@@ -1,5 +1,6 @@
 package neiro.explorer
 
+import android.content.Context
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.Downloader
@@ -22,6 +23,7 @@ import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
 import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadMoves
+import neiro.downloads.DownloadSizes
 import neiro.downloads.FakeDownloads
 import neiro.downloads.FakeJournals
 import neiro.downloads.FakeStorage
@@ -34,12 +36,15 @@ import neiro.downloads.LocalEnd
 import neiro.downloads.LocalSink
 import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
+import neiro.downloads.MoveToLocal
 import neiro.downloads.NotOnSource
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
 import neiro.downloads.StoredFolders
 import neiro.migration.DownloadFiles
+import neiro.migration.FolderChapters
 import neiro.migration.MoveDownloadsToTarget
+import neiro.migration.MovePicked
 import neiro.pill.PillMessages
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -49,6 +54,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.history.model.History
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.source.local.LocalSource
 import java.io.File
 import java.io.IOException
@@ -230,20 +236,22 @@ class ExplorerVerbsTest {
     private val messages = PillMessages()
 
     private val explorer by lazy {
+        val mangas = mockk<MangaRepository>(relaxed = true) {
+            coEvery { getMangaByUrlAndSourceId("Ember Peak", LocalSource.ID) } returns localManga
+        }
+        val context = mockk<Context>(relaxed = true) { every { noBackupFilesDir } returns temp }
+        val sizes = DownloadSizes(context, folders, mockk { every { root() } returns null }, fs)
         DownloadsExplorer(
-            context = mockk(relaxed = true) { every { noBackupFilesDir } returns temp },
+            context = context,
             provider = fake.provider,
             downloadCache = fake.cache,
             sourceManager = sourceManager,
             getManga = mockk(relaxed = true),
-            mangaRepository = mockk(relaxed = true) {
-                coEvery { getMangaByUrlAndSourceId("Ember Peak", LocalSource.ID) } returns localManga
-            },
+            mangaRepository = mangas,
             chapterRepository = chapterRepository,
             db = fake.database.db,
             files = files,
             folders = folders,
-            fs = fs,
             seriesFiles = SeriesFiles(
                 fake.provider,
                 fake.cache,
@@ -252,11 +260,30 @@ class ExplorerVerbsTest {
                 folders,
                 sourceManager,
             ),
-            migrate = migrate,
-            storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },
-            location = mockk(relaxed = true),
+            sizes = sizes,
+            movePicked = MovePicked(
+                files,
+                folders,
+                sizes,
+                fake.chapterFiles,
+                migrate,
+                chapterRepository,
+                sourceManager,
+            ),
+            moveToLocal = MoveToLocal(
+                files = files,
+                folders = folders,
+                sizes = sizes,
+                fs = fs,
+                chapterFiles = fake.chapterFiles,
+                storageManager = mockk { every { getLocalSourceDirectory() } returns localRoot },
+                sourceManager = sourceManager,
+                mangaRepository = mangas,
+                chapterRepository = chapterRepository,
+                coverCache = mockk(relaxed = true),
+                messages = messages,
+            ),
             messages = messages,
-            coverCache = mockk(relaxed = true),
             scope = CoroutineScope(Dispatchers.Unconfined),
         )
     }

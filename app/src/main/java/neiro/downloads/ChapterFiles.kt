@@ -494,21 +494,11 @@ class ChapterFiles(
         return index.taken(key, names, wanted, owners)
     }
 
-    /** Whether [manga]'s folder, whose entries are [files], has or may have files of another series. */
-    suspend fun isShared(manga: Manga, files: FolderFiles): Boolean {
-        val own = SeriesKey.of(manga)
-        return (files.series + folder(manga).chapters.keys).any { it != own }
-    }
+    /** Of [names], the files now in [manga]'s folder, those that come along as it gets another. As [taken]. */
+    internal suspend fun leaving(manga: Manga, names: Collection<String>): Taken =
+        taken(keyOf(manga), names, Wanted.Leaving(SeriesKey.of(manga), sharing(manga)))
 
-    /** Whether a file of [manga]'s folder, whose entries are [files], comes along to another ([FolderFiles.isComing]). */
-    suspend fun coming(manga: Manga, files: FolderFiles): (String) -> Boolean {
-        val own = SeriesKey.of(manga)
-        val key = keyOf(manga)
-        val others = files.series + seriesOf(setOf(key)).getValue(key) - own
-        return { name -> files.isComing(name, own, others) }
-    }
-
-    /** The series whose titles name each of [folders], by its key; also those only looked at, for [FolderFiles.isSurely]. */
+    /** The series whose titles name each of [folders], by its key; also those only looked at. */
     suspend fun seriesOf(folders: Set<String>): Map<String, Set<SeriesKey>> =
         ownersOf(folders, isBrowsed = true).mapValues { (_, owners) -> owners.mapTo(HashSet()) { it.key } }
 

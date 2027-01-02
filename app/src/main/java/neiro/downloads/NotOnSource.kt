@@ -634,6 +634,24 @@ object NotOnSource {
         }
     }
 
+    /**
+     * After a move of [manga]'s downloads: each kept row ([keptGoing]) whose download is where it should be goes, its
+     * history to the chapter it [became], and so does one whose file is gone for good ([Outcome.GONE]). Every other one
+     * stays, with its read state and history, whatever its file is called now: a download left in flight goes back to
+     * it at a later recovery, and one whose new chapter isn't there yet has nothing to hand them to.
+     */
+    internal suspend fun onDownloadsMoved(
+        manga: Manga,
+        keptGoing: KeptDeletes,
+        outcomes: Map<Long, Outcome?>,
+        became: Map<Long, Chapter>,
+    ) {
+        val left = outcomes.filter { (id, outcome) ->
+            outcome == Outcome.GONE || (outcome == Outcome.PLACED && id in became)
+        }.keys
+        onDownloadsDeleted(manga, keptGoing.only(left), became)
+    }
+
     /** How many of [manga]'s chapters are marked; a record without a row (restored from a backup) isn't one. */
     suspend fun markedCount(manga: Manga): Int = guarded(0) {
         val kept = keptNow(manga)

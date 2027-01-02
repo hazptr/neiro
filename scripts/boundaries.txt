@@ -160,7 +160,6 @@ fetches neiro/updates/UpdateStatus.kt appGraph.sourceManager
 fetches neiro/updates/UpdateStatus.kt updatesGraph()
 fetches neiro/updates/UpdatesFeed.kt updatesGraph()
 fetches neiro/uploads/GroupListScreen.kt ChapterUploadsGraph
-files neiro/explorer/DownloadsExplorer.kt com.hippo.unifile.UniFile
 files neiro/match/MatchDownloads.kt com.hippo.unifile.UniFile
 files neiro/migration/MoveDownloadsToTarget.kt com.hippo.unifile.UniFile
 tables neiro/migrators/MigratorStore.kt neiro_source_asked
@@ -169,3 +168,5 @@ tables neiro/story/ChapterOrderPreferences.kt neiro_series_setting
 tables neiro/track/MatchedLinks.kt neiro_series_setting
 tables neiro/track/ScanSources.kt neiro_source_asked
 tables neiro/track/ScanStore.kt neiro_title_match
+fetches neiro/downloads/ToLocal.kt NotOnSource  # moved, from DownloadsExplorer
+fetches neiro/migration/MovePicked.kt NotOnSource  # moved, from DownloadsExplorer

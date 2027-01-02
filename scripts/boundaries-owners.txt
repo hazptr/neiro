@@ -42,6 +42,7 @@ files neiro/downloads/OwnDownloads.kt com.hippo.unifile.UniFile  # moves the dow
 files neiro/downloads/SeriesFiles.kt com.hippo.unifile.UniFile  # the one to ask for a series' files
 files neiro/downloads/StoredFolders.kt com.hippo.unifile.UniFile  # finds and lists the folders
 files neiro/downloads/StorageWrites.kt com.hippo.unifile.UniFile  # makes the downloader's files and folders
+files neiro/downloads/ToLocal.kt com.hippo.unifile.UniFile  # makes the folder in Local source's and its cover
 files neiro/oldmusic/OldMusicFiles.kt com.hippo.unifile.UniFile  # converts music of older versions
 files neiro/setup/OtherApps.kt com.hippo.unifile.UniFile  # the folder picker
 files neiro/storage/OwnStorage.kt com.hippo.unifile.UniFile  # the app's own storage

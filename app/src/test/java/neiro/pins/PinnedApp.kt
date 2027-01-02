@@ -74,6 +74,7 @@ import neiro.downloads.Crash
 import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadQueue
+import neiro.downloads.DownloadSizes
 import neiro.downloads.DownloadedOnly
 import neiro.downloads.FakeStorage
 import neiro.downloads.FolderListing
@@ -91,6 +92,7 @@ import neiro.migration.DownloadFiles
 import neiro.migration.MigrateDownloadsPreferences
 import neiro.migration.MigrationEnds
 import neiro.migration.MoveDownloadsToTarget
+import neiro.migration.MovePicked
 import neiro.migration.NeiroMigrationGraph
 import neiro.migration.TakesAlong
 import neiro.migration.migrationGraph
@@ -550,6 +552,7 @@ internal class PinnedApp(
             getExcludedScanlators = mockk { coEvery { await(any()) } returns emptySet() },
             libraryPreferences = library,
         )
+        private val sizes = DownloadSizes(context, folders, location, fs)
         val explorer = DownloadsExplorer(
             context = context,
             provider = provider,
@@ -561,13 +564,11 @@ internal class PinnedApp(
             db = data.db,
             files = files,
             folders = folders,
-            fs = fs,
             seriesFiles = seriesFiles,
-            migrate = moveDownloads,
-            storageManager = storageManager,
-            location = location,
+            sizes = sizes,
+            movePicked = MovePicked(files, folders, sizes, chapterFiles, moveDownloads, chapters, sourceManager),
+            moveToLocal = mockk(),
             messages = messages,
-            coverCache = covers,
             scope = scope,
         )
 
