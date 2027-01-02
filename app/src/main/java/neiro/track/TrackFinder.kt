@@ -333,8 +333,9 @@ class TrackFinder(
     private suspend fun catalogIds(manga: Manga, known: Map<MangaTracker, String>): Map<MangaTracker, String> {
         answerOf(manga, known)?.let { return it }
         val asked = known.filterKeys { it in MangaBakaCatalog.ASKED_BY }
-        val ids = asked.entries.sortedBy { it.key }.firstNotNullOfOrNull { (site, id) ->
-            // The entry one was merged into has another id than the one asked for
+        // By its own id first: the entry that one was merged into has another, and would contradict it found by any other
+        val order = compareBy<MangaTracker>({ it != MangaTracker.MangaBaka }, { it })
+        val ids = asked.toSortedMap(order).entries.firstNotNullOfOrNull { (site, id) ->
             val others = if (site == MangaTracker.MangaBaka) known - site else known
             catalog.byId(site, id).ifEmpty { null }?.let { SameSeries.byId(others, it)?.ids.orEmpty() }
         }.orEmpty()

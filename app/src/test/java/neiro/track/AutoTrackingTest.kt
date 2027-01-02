@@ -117,6 +117,7 @@ class AutoTrackingTest {
         said = said,
         matched = mockk(relaxed = true),
         listEntry = mockk {
+            coEvery { keepPrivacy(any(), any()) } just runs
             coEvery { link(any(), any(), any(), any(), any()) } answers {
                 linked += firstArg<Tracker>().id to secondArg<TrackSearch>().title
                 if (secondArg<TrackSearch>().private) hidden += firstArg<Tracker>().id

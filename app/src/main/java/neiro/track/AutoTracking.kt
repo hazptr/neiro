@@ -593,9 +593,9 @@ class AutoTracking(
 
     /**
      * How a series stands now with each tracker it was to be on, by their ids, and what those said that [refused] it. It
-     * [isDone] unless one has to be asked again.
+     * [isDone] unless one has to be asked again: the one it [waitsFor] is on none of these, as the series is linked there.
      */
-    class Followed(val on: Map<Long, OnTracker>, val refused: Map<Long, String?>) {
+    class Followed(val on: Map<Long, OnTracker>, val refused: Map<Long, String?>, val waitsFor: Long? = null) {
         val isDone: Boolean get() = OnTracker.UNREACHED !in on.values
     }
 
@@ -636,9 +636,9 @@ class AutoTracking(
     private fun leaveLine(mangaId: Long) = synchronized(waiting) { waiting.hold(waiting.get() - mangaId) }
 
     /**
-     * An entry that is on one of his lists is linked as it is. Whether
-     * the new ones are private is decided once for all, when each list that may have a private one was read. Nothing waits
-     * for a tracker that he is logged out of.
+     * An entry that is on one of his lists is linked as it is. Whether the new ones are private is decided once for all,
+     * when each list that may have a private one was read, also those it is linked on: an entry may be private there since.
+     * Nothing waits for a tracker that he is logged out of.
      */
     private suspend fun track(
         manga: Manga,
@@ -652,6 +652,22 @@ class AutoTracking(
         val refused = HashMap<Long, String?>()
         val unread = missing.filterValues { it.supportsPrivateTracking }.keys.toMutableSet()
         val new = ArrayList<New>()
+        // Read only if something is to be added, as that is a request for each
+        val linked = finder.links(manga).filter { finder.tracker(it.trackerId)?.supportsPrivateTracking == true }
+        var unreadLinks: List<Track>? = null
+
+        // Where he said so himself it goes in any case
+        fun isPicked(pick: Pick) = line.isByHand && !line.isPrivate && !pick.isMatched
+
+        suspend fun isLinkRead(link: Track): Boolean {
+            val tracker = finder.loggedIn(link.trackerId)?.takeIf { it.id !in loggedOut.keys } ?: return true
+            asks(tracker)
+            val answer = answerOf(tracker) {
+                listEntry.keepPrivacy(tracker, link)
+                Link.None
+            }
+            return answer == Link.None || answer == Link.Refused(Refusal.LoggedOut)
+        }
 
         suspend fun ask(tracker: Tracker, pick: Pick, block: suspend () -> Link): Link {
             asks(tracker)
@@ -702,11 +718,13 @@ class AutoTracking(
         }
 
         suspend fun add() {
+            val waits = new.any { !isPicked(it.pick) } && !line.isPrivate && !finder.isPrivate(manga)
+            if (waits && unreadLinks == null) unreadLinks = linked.filterNot { isLinkRead(it) }
             val isPrivate = line.isPrivate || finder.isPrivate(manga)
+            val isUnread = unread.isNotEmpty() || !unreadLinks.isNullOrEmpty()
             for (it in new.toList()) {
-                // Where he said so himself it goes in any case
-                val isPicked = line.isByHand && !line.isPrivate && !it.pick.isMatched
-                if (!isPicked && !isPrivate && unread.isNotEmpty()) continue
+                val isPicked = isPicked(it.pick)
+                if (!isPicked && !isPrivate && isUnread) continue
                 new -= it
                 if (!isPicked && isPrivate && !it.tracker.supportsPrivateTracking) {
                     states -= it.tracker.id
@@ -730,7 +748,11 @@ class AutoTracking(
         val unnamed = others.keys + unread - named.keys
 
         // What isn't added waits for a list that couldn't be read
-        fun followed() = Followed(states + new.associate { it.tracker.id to OnTracker.UNREACHED }, refused)
+        fun followed() = Followed(
+            on = states + new.associate { it.tracker.id to OnTracker.UNREACHED },
+            refused = refused,
+            waitsFor = unreadLinks?.firstOrNull()?.trackerId?.takeIf { new.isNotEmpty() },
+        )
         if (unnamed.isEmpty()) return followed()
         fills.update { it + (manga.id to Fill(isAsking = true)) }
         var end: Fill? = null

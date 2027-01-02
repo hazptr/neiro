@@ -1,6 +1,7 @@
 package neiro.track
 
 import dev.zacsweers.metro.Inject
+import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -15,6 +16,7 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.track.repository.TrackRepository
 import kotlin.time.Clock
+import tachiyomi.domain.track.model.Track as Link
 
 /**
  * Links a series to a tracker's entry without anyone looking: unlike Mihon's own linking, which sets an entry that is
@@ -49,6 +51,15 @@ class ListEntry(
             tracks.upsert(entry.toDomainTrack(idRequired = false)!!)
             isNew
         }
+
+    /**
+     * Has [link] be private here too if its entry is on the list of [tracker] by now: the user may have set that on the
+     * site. Throws when the list can't be read.
+     */
+    suspend fun keepPrivacy(tracker: Tracker, link: Link) {
+        val entry = link.toDbTrack()
+        if (readList(tracker, entry) && entry.private && !link.private) tracks.upsert(link.copy(private = true))
+    }
 
     private suspend fun add(tracker: Tracker, entry: Track, mangaId: Long) {
         val chapters = getChapters.await(mangaId)

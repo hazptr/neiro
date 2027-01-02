@@ -19,6 +19,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.network.CheckNeeded
@@ -226,8 +227,80 @@ class LibraryScanTest {
         world.linked(2) shouldBe mapOf(11L to 92L)
         world.linked(3) shouldBe mapOf(11L to 93L, 2L to 83L)
         // And that is known from then on
-        world.asked.sorted() shouldContainExactly listOf("AniList 83", "MangaBaka 91")
+        world.asked.sorted() shouldContainExactly listOf("MangaBaka 91", "MangaBaka 93")
         world.tries shouldContainExactlyInAnyOrder listOf(2L, 1L)
+    }
+
+    @Test
+    fun `an entry he made private on the site since keeps the others private, or off`() = runBlocking<Unit> {
+        linkedByHand(0)
+        world.loggedIn.value = listOf(world.aniList, world.mal, world.shikimori)
+        world.byId = { _, id -> listOf(world.entry(aniList = id.toInt(), mal = id.toInt(), shikimori = id.toInt())) }
+        // His source names one of the others of the first
+        world.has(world.manga(1, MyAnimeList to "91"), world.manga(2), world.manga(3))
+        world.links.value = (1L..3).map { world.link(it, 2, 90 + it) }
+        world.onList(2, 91) { private = true }
+        world.onList(2, 92) { private = true }
+        world.onList(2, 93)
+        yes(2, 1, 4)
+        world.scanAll()
+        world.linked(1) shouldBe mapOf(2L to 91L)
+        world.linked(2) shouldBe mapOf(2L to 92L)
+        world.linked(3) shouldBe mapOf(2L to 93L, 1L to 93L, 4L to 93L)
+        world.links.value.filter { it.private }.map { it.mangaId } shouldContainExactlyInAnyOrder listOf(1L, 2L)
+        // Once for each, however many are added
+        world.reads.count { it == 2L } shouldBe 3
+        world.read(1, 2, 3)
+        world.work()
+        world.reads.count { it == 2L } shouldBe 3
+    }
+
+    @Test
+    fun `while the list it is linked on can't be read nothing is added, and that tracker is named`() =
+        runBlocking<Unit> {
+            linkedByHand(0)
+            world.has(world.manga(1, MyAnimeList to "91"))
+            world.links.value = listOf(world.link(1, 2, 91))
+            world.onList(2, 91)
+            world.broken += 2
+            yes(2, 1)
+            world.scanAll() shouldBe AutoTracking.Outcome.LATER
+            state() shouldBe ScanState.Running(0, 1, ScanState.Wait.Site("AniList"))
+            repeat(5) { world.scanned() }
+            world.read(1)
+            world.work()
+            world.tries.shouldBeEmpty()
+            world.linked(1) shouldBe mapOf(2L to 91L)
+
+            world.broken.clear()
+            world.read(1)
+            world.work()
+            world.linked(1) shouldBe mapOf(2L to 91L, 1L to 91L)
+        }
+
+    @Test
+    fun `linked to an entry of MangaBaka's since merged into another it leads on by that one`() = runBlocking<Unit> {
+        linkedByHand(1)
+        world.links.value += world.link(1, 2, 12)
+        world.byId = { _, _ -> listOf(world.entry(aniList = 12, mal = 22, id = 95)) }
+        yes(2, 1)
+        world.scanAll()
+        world.linked(1) shouldBe mapOf(11L to 91L, 2L to 12L, 1L to 22L)
+    }
+
+    @Test
+    fun `a link on MangaUpdates leads on by its number, which MangaBaka has in letters`() = runBlocking<Unit> {
+        linkedByHand(0)
+        world.has(world.manga(1))
+        val stored = "pb8uwds".toLong(CatalogSite.BASE_36)
+        world.links.value = listOf(world.link(1, 7, stored))
+        val entry = world.entry(aniList = 12, mal = 22)
+        val theirs = mapOf("manga_updates" to CatalogEntry.SourceId(JsonPrimitive("pb8uwds")))
+        world.byId = { _, _ -> listOf(entry.copy(source = entry.source + theirs)) }
+        yes(2, 1)
+        world.scanAll()
+        world.asked shouldContainExactly listOf("MangaUpdates $stored")
+        world.linked(1) shouldBe mapOf(7L to stored, 2L to 12L, 1L to 22L)
     }
 
     @Test
