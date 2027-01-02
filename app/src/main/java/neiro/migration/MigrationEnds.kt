@@ -8,6 +8,8 @@ import neiro.data.db.NeiroDb
 import neiro.downloads.MigrationEnd
 import neiro.downloads.MigrationSink
 import neiro.look.counted
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.i18n.MR
@@ -19,7 +21,7 @@ import tachiyomi.i18n.MR
 @Inject
 class MigrationEnds(
     private val context: Context,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val takesAlong: TakesAlong,
     private val getManga: GetManga,
     private val db: NeiroDb,
@@ -45,7 +47,7 @@ class MigrationEnds(
         }
         // Without the new one nobody would find them there
         if (recovered && getManga.await(end.target) != null) {
-            message(end, placed, failed)?.let { messages.messages.trySend(MigrationMessage(it)) }
+            message(end, placed, failed)?.let { messages.messages.trySend(PillMessage(it)) }
         }
         return true
     }

@@ -32,8 +32,8 @@ import neiro.downloads.FolderRequest
 import neiro.explorer.DownloadsExplorer
 import neiro.library.HiddenSeries
 import neiro.migration.DownloadFiles
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -63,7 +63,7 @@ class OldMusic(
     private val location: DownloadLocation,
     private val folderRequest: FolderRequest,
     private val explorer: DownloadsExplorer,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val readerPreferences: ReaderPreferences,
     private val mangaRepository: MangaRepository,
     chapterAudio: ChapterAudioSupport,
@@ -267,8 +267,8 @@ class OldMusic(
     }
 
     private fun say(text: String, label: StringResource? = null, action: () -> Unit = {}) {
-        val button = label?.let { MigrationMessage.Action(context.stringResource(it)) { action() } }
-        messages.messages.trySend(MigrationMessage(text, button))
+        val button = label?.let { PillMessage.Action(context.stringResource(it)) { action() } }
+        messages.messages.trySend(PillMessage(text, button))
     }
 
     private fun isInFront() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)

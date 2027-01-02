@@ -21,9 +21,9 @@ import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.counted
 import neiro.migration.DownloadFiles
 import neiro.migration.DownloadFolders
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
 import neiro.migration.TakesAlong
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
@@ -65,7 +65,7 @@ class LibraryMerger(
     private val downloadManager: DownloadManager,
     private val libraryPreferences: LibraryPreferences,
     private val downloadFiles: DownloadFiles,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val takesAlong: TakesAlong,
     private val db: NeiroDb,
     private val context: Context,
@@ -126,9 +126,9 @@ class LibraryMerger(
         val text = context.counted(MR.plurals.neiro_migration_downloads_not_moved, count) ?: return
         logcat(LogPriority.WARN) { "Source migrator left $count downloads in the old source's folders" }
         messages.messages.trySend(
-            MigrationMessage(
+            PillMessage(
                 text,
-                MigrationMessage.Action(context.stringResource(MR.strings.neiro_explorer_manage)) { navigator ->
+                PillMessage.Action(context.stringResource(MR.strings.neiro_explorer_manage)) { navigator ->
                     navigator.push(DownloadsExplorerRoute())
                 },
             ),

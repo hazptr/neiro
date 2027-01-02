@@ -37,10 +37,10 @@ import neiro.downloads.withCbz
 import neiro.look.counted
 import neiro.look.dotted
 import neiro.migration.DownloadFiles
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
-import neiro.migration.MoveKind
-import neiro.migration.MoveProgress
+import neiro.pill.MoveKind
+import neiro.pill.MoveProgress
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
@@ -163,7 +163,7 @@ class MatchDownloads(
     private val getManga: GetManga,
     private val sourceManager: SourceManager,
     private val uploadsPreferences: ChapterUploadsPreferences,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
 
@@ -362,7 +362,7 @@ class MatchDownloads(
             context.counted(MR.plurals.neiro_match_matched, matched),
             context.counted(MR.plurals.neiro_match_not_matched, failed),
         ).dotted()
-        if (text.isNotEmpty()) messages.messages.trySend(MigrationMessage(text))
+        if (text.isNotEmpty()) messages.messages.trySend(PillMessage(text))
     }
 
     /** [file]'s first page; null when it can't be read. */

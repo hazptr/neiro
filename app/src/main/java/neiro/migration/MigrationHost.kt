@@ -1,62 +1,13 @@
 package neiro.migration
 
-import android.os.SystemClock
-import android.text.format.Formatter
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalAccessibilityManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.withTimeoutOrNull
-import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.Navigator
 import neiro.downloads.DownloadFolderHost
 import neiro.look.LookChangeHost
-import neiro.look.appLook
-import neiro.look.lookColors
 import neiro.match.MatchSheetHost
 import neiro.oldmusic.OldMusicHost
-import neiro.setup.needLineHeight
-import neiro.ui.ComesAndGoes
-import neiro.ui.TOAST_WIDTH
-import neiro.ui.Toast
-import neiro.ui.messagesOverThis
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
-import java.text.NumberFormat
+import neiro.pill.ResultPill
 
 /**
  * The pill over whatever screen is open with the progress of a migration's, a match's or a delete's file work and the
@@ -66,159 +17,11 @@ import java.text.NumberFormat
  */
 @Composable
 fun MigrationHost() {
-    val messages = remember { migrationGraph().migrationMessages }
+    val messages = remember { migrationGraph().pillMessages }
     ResultPill(messages)
     MatchSheetHost()
     DownloadFolderHost()
     LookChangeHost()
     OldMusicHost()
     LaunchedEffect(Unit) { migrationGraph().downloadFiles.sweepOnce() }
-}
-
-/** Room under the pill for the bottom bar or a screen's floating button (the series page's Start). */
-private val PillLift = 80.dp
-
-/**
- * The lines migrations end with ("148 downloads moved"), one after another, in a pill above the bottom bar and
- * floating buttons; while file work runs, its progress instead ("Moving downloads · 120/400", "Deleting downloads ·
- * 120/400 · 3.1 GB"). A line without an action shows for [PillTiming.SHOWN_MILLIS] (or the user's accessibility
- * timeout), its time running only while the screen is in front; one with an action stays until it's tapped, closed or
- * its screen is left. A line cut short by the activity going away shows again on the next.
- */
-@Composable
-private fun ResultPill(requests: MigrationMessages) {
-    var shown by remember { mutableStateOf<MigrationMessage?>(null) }
-    var visible by remember { mutableStateOf(false) }
-    val progress by requests.progress.collectAsState()
-    val moving = progress?.let { progressText(it) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val accessibility = LocalAccessibilityManager.current
-    val navigator = LocalNavigator.current
-    val dismissed = remember { Channel<Unit>(Channel.CONFLATED) }
-    LaunchedEffect(requests, lifecycle) {
-        val resumed = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.RESUMED) }
-        suspend fun show(message: MigrationMessage) {
-            resumed.first { it }
-            requests.interrupted = message
-            dismissed.tryReceive()
-            shown = message
-            visible = true
-            PillTiming.await(
-                timeout = PillTiming.timeout(message.action != null) {
-                    accessibility?.calculateRecommendedTimeoutMillis(it, containsText = true) ?: it
-                },
-                resumed = resumed,
-                route = snapshotFlow { navigator.current },
-                dismissed = dismissed.receiveAsFlow(),
-                now = SystemClock::uptimeMillis,
-            )
-            requests.interrupted = null
-            visible = false
-            delay(300)
-        }
-        requests.interrupted?.let { show(it) }
-        for (message in requests.messages) show(message)
-    }
-    val margin = appLook.margin
-    Box(modifier = Modifier.fillMaxSize()) {
-        val isThere = visible || moving != null
-        ComesAndGoes(
-            message = Unit.takeIf { isThere },
-            modifier = Modifier
-                .then(messagesOverThis(isThere))
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(
-                    start = margin,
-                    end = margin,
-                    bottom = PillLift + with(LocalDensity.current) { needLineHeight.intValue.toDp() },
-                ),
-        ) {
-            val message = moving ?: shown ?: return@ComesAndGoes
-            Pill(message, navigator, onDismiss = { dismissed.trySend(Unit) })
-        }
-    }
-}
-
-/** How a shown line ends. */
-internal enum class PillEnd { TIMEOUT, DISMISSED, NAVIGATED }
-
-/** When the pill's result lines go. */
-internal object PillTiming {
-
-    /** How long a line without an action shows, as a short snackbar, unless accessibility settings ask for longer. */
-    const val SHOWN_MILLIS = 4_000L
-
-    /**
-     * A line's time: [SHOWN_MILLIS] as [recommended] stretches it, or null for one with an action, which has none: it
-     * stays until it's tapped, closed or its screen is left.
-     */
-    fun timeout(hasAction: Boolean, recommended: (Long) -> Long): Long? =
-        if (hasAction) null else recommended(SHOWN_MILLIS)
-
-    /**
-     * Waits until a shown line ends: [dismissed] emits (its action or close was tapped), or its [timeout] ran out,
-     * counted only while [resumed]; with no timeout, also when the [route] in front changes from the one it showed on.
-     */
-    suspend fun await(
-        timeout: Long?,
-        resumed: Flow<Boolean>,
-        route: Flow<Any>,
-        dismissed: Flow<Unit>,
-        now: () -> Long,
-    ): PillEnd = merge(
-        dismissed.map { PillEnd.DISMISSED },
-        if (timeout == null) {
-            route.distinctUntilChanged().drop(1).map { PillEnd.NAVIGATED }
-        } else {
-            flow {
-                var left = timeout
-                while (left > 0) {
-                    resumed.first { it }
-                    val began = now()
-                    withTimeoutOrNull(left) { resumed.first { !it } }
-                    left -= now() - began
-                }
-                emit(PillEnd.TIMEOUT)
-            }
-        },
-    ).first()
-}
-
-@Composable
-private fun progressText(progress: MoveProgress): MigrationMessage {
-    val label = stringResource(
-        when (progress.kind) {
-            MoveKind.MOVE -> MR.strings.neiro_migration_moving
-            MoveKind.COPY -> MR.strings.neiro_migration_copying
-            MoveKind.MATCH -> MR.strings.neiro_match_matching
-            MoveKind.DELETE -> MR.strings.neiro_explorer_deleting
-        },
-    )
-    val numbers = remember { NumberFormat.getIntegerInstance() }
-    val context = LocalContext.current
-    val freed = progress.bytes.takeIf { it > 0 }?.let { " · ${Formatter.formatShortFileSize(context, it)}" }
-    return MigrationMessage(
-        "$label · ${numbers.format(progress.done)}/${numbers.format(progress.total)}${freed.orEmpty()}",
-    )
-}
-
-@Composable
-private fun Pill(message: MigrationMessage, navigator: Navigator, onDismiss: () -> Unit) {
-    val quiet = lookColors.mid
-    val parts = message.text.split(" · ")
-    val action = message.action
-    Toast(
-        message = buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(parts.first()) }
-            withStyle(SpanStyle(color = quiet)) { parts.drop(1).forEach { append(" · $it") } }
-        },
-        modifier = Modifier.widthIn(max = TOAST_WIDTH).semantics { liveRegion = LiveRegionMode.Polite },
-        action = action?.label,
-        onAction = {
-            action?.onClick(navigator)
-            onDismiss()
-        },
-        onClose = onDismiss.takeIf { action != null },
-    )
 }

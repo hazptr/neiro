@@ -94,7 +94,6 @@ import neiro.migration.DownloadFiles
 import neiro.migration.LegacyLeftovers
 import neiro.migration.MigrateDownloadsPreferences
 import neiro.migration.MigrationEnds
-import neiro.migration.MigrationMessages
 import neiro.migration.MoveDownloadsToTarget
 import neiro.migration.NeiroMigrationGraph
 import neiro.migration.TakesAlong
@@ -103,6 +102,7 @@ import neiro.migrators.LibraryMerger
 import neiro.migrators.MigratorStore
 import neiro.migrators.Resolved
 import neiro.migrators.planMigration
+import neiro.pill.PillMessages
 import neiro.place.PlaceReader
 import neiro.preview.ChapterLanguagePreferences
 import neiro.readinglog.ReadingLog
@@ -219,7 +219,7 @@ internal class PinnedApp(
     inner class Run {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val store = AndroidPreferenceStore(preferences)
-        val messages = MigrationMessages()
+        val messages = PillMessages()
 
         val readingLog = ReadingLog(data.db)
         val chapters = ChapterRepositoryImpl(data.database)

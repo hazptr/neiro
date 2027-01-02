@@ -13,8 +13,8 @@ import neiro.downloads.NotOnSourcePlan
 import neiro.downloads.collisionKey
 import neiro.downloads.isCbz
 import neiro.downloads.withoutCbz
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -112,7 +112,7 @@ class LocalEnds(
     private val updateMangaFromRemote: Lazy<UpdateMangaFromRemote>,
     private val updateManga: UpdateManga,
     private val chapterRepository: ChapterRepository,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
 ) : LocalSink {
 
     override suspend fun end(end: LocalEnd, placed: List<String>, recovered: Boolean): Boolean {
@@ -133,7 +133,7 @@ class LocalEnds(
         if (recovered && placed.isNotEmpty()) {
             val count = NumberFormat.getIntegerInstance().format(placed.size)
             messages.messages.trySend(
-                MigrationMessage(
+                PillMessage(
                     context.pluralStringResource(MR.plurals.neiro_explorer_to_local_done, placed.size, count),
                 ),
             )

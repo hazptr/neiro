@@ -2,8 +2,8 @@ package neiro.explorer
 
 import neiro.downloads.FolderRef
 import neiro.downloads.collisionKey
-import neiro.migration.MoveKind
-import neiro.migration.MoveProgress
+import neiro.pill.MoveKind
+import neiro.pill.MoveProgress
 
 /** A downloaded chapter of the series folder [ref], by its entry's [collisionKey]. */
 data class ExplorerEntry(val ref: FolderRef, val key: String) {

@@ -38,6 +38,10 @@ import neiro.downloads.ownFileName
 import neiro.downloads.validNames
 import neiro.downloads.withCbz
 import neiro.library.SeriesKey
+import neiro.pill.MoveKind
+import neiro.pill.MoveProgress
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import neiro.uploads.ChapterUploads
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.core.common.i18n.pluralStringResource
@@ -180,7 +184,7 @@ internal fun downloadsMessage(context: Context, counts: DownloadCounts): String?
  * run's) coroutine has ended, however it ended, so a later step failing or a cancel can't swallow it. One more for what
  * went wrong.
  */
-internal class DownloadsAnnouncer(private val context: Context, private val messages: MigrationMessages) {
+internal class DownloadsAnnouncer(private val context: Context, private val messages: PillMessages) {
 
     /** Adds [planned]'s counts to what the current migration, or its bulk run, says when it ends. */
     suspend fun register(planned: PlannedDownloads) = register { add(planned) }
@@ -233,18 +237,18 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
             failed.size,
             failed.size,
         )
-        messages.messages.trySend(MigrationMessage(message))
+        messages.messages.trySend(PillMessage(message))
     }
 
     private fun sayDownloads(total: DownloadCounts) {
         val message = downloadsMessage(context, total) ?: return
         // Review: the series with the most unmatched rows; the others show their chip
         val review = total.review?.let { mangaId ->
-            MigrationMessage.Action(context.stringResource(MR.strings.neiro_match_review)) {
+            PillMessage.Action(context.stringResource(MR.strings.neiro_match_review)) {
                 neiro.match.matchGraph().matchRequests.open(neiro.match.MatchRequest.Sheet(mangaId))
             }
         }
-        messages.messages.trySend(MigrationMessage(message, review))
+        messages.messages.trySend(PillMessage(message, review))
     }
 
     /** The outermost coroutine of the bulk run [run] that [job] belongs to: it ends with the run. */
@@ -320,7 +324,7 @@ class MoveDownloadsToTarget(
     private val downloadManager: DownloadManager,
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val getManga: GetManga,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val files: DownloadFiles,
     private val ends: MigrationEnds,
     private val chapterRepository: ChapterRepository,
@@ -348,7 +352,7 @@ class MoveDownloadsToTarget(
         if (current.id == target.id) {
             val message = context.stringResource(MR.strings.neiro_migration_same_series)
             logcat(LogPriority.WARN) { "Not migrating ${current.title}: $message" }
-            messages.messages.trySend(MigrationMessage(message))
+            messages.messages.trySend(PillMessage(message))
             throw SameSeries()
         }
         val stored = getManga.await(target.id) ?: target

@@ -2,8 +2,8 @@ package neiro.explorer
 
 import io.kotest.matchers.shouldBe
 import neiro.downloads.FolderRef
-import neiro.migration.MoveKind
-import neiro.migration.MoveProgress
+import neiro.pill.MoveKind
+import neiro.pill.MoveProgress
 import org.junit.jupiter.api.Test
 
 class DeleteTallyTest {

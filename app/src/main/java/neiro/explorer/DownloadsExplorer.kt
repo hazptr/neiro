@@ -54,12 +54,12 @@ import neiro.look.counted
 import neiro.look.dotted
 import neiro.migration.DownloadCounts
 import neiro.migration.DownloadFiles
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
 import neiro.migration.MoveDownloadsToTarget
-import neiro.migration.MoveKind
-import neiro.migration.MoveProgress
 import neiro.migration.downloadsMessage
+import neiro.pill.MoveKind
+import neiro.pill.MoveProgress
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -129,7 +129,7 @@ class DownloadsExplorer(
     private val migrate: MoveDownloadsToTarget,
     private val storageManager: StorageManager,
     private val location: DownloadLocation,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val coverCache: CoverCache,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
@@ -878,6 +878,6 @@ class DownloadsExplorer(
     }
 
     private fun say(text: String?) {
-        text?.let { messages.messages.trySend(MigrationMessage(it)) }
+        text?.let { messages.messages.trySend(PillMessage(it)) }
     }
 }

@@ -1,4 +1,4 @@
-package neiro.migration
+package neiro.pill
 
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.async

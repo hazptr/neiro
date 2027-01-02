@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import neiro.downloads.FolderRef
 import neiro.migration.DownloadFiles
-import neiro.migration.MigrationMessages
+import neiro.pill.PillMessages
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaRemoteUpdate
@@ -42,7 +42,7 @@ class LibraryMergerTest {
     private var indexed = false
     private val updated = slot<MangaRemoteUpdate>()
     private val store = mockk<MigratorStore>(relaxed = true)
-    private val messages = MigrationMessages()
+    private val messages = PillMessages()
 
     private val repository = mockk<MangaRepository>(relaxed = true) {
         coEvery { getMangaById(1) } answers { manga }

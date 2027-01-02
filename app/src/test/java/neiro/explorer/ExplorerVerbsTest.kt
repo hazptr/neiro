@@ -38,8 +38,8 @@ import neiro.downloads.NotOnSource
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
 import neiro.migration.DownloadFiles
-import neiro.migration.MigrationMessages
 import neiro.migration.MoveDownloadsToTarget
+import neiro.pill.PillMessages
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -171,7 +171,7 @@ class ExplorerVerbsTest {
             downloadManager = downloadManager,
             getChaptersByMangaId = mockk(relaxed = true),
             getManga = mockk(relaxed = true),
-            messages = MigrationMessages(),
+            messages = PillMessages(),
             files = files,
             ends = mockk(relaxed = true),
             chapterRepository = chapterRepository,
@@ -202,7 +202,7 @@ class ExplorerVerbsTest {
         every { uri } returns mockk { every { this@mockk.toString() } returns "/.local/$name" }
     }
 
-    private val messages = MigrationMessages()
+    private val messages = PillMessages()
 
     private val explorer by lazy {
         DownloadsExplorer(
