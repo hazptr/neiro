@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
@@ -16,12 +17,16 @@ import neiro.setup.awaitInstall
 import neiro.setup.inTurn
 import kotlin.time.Duration.Companion.seconds
 
-/** The extension updates the user asks for, one or all. [steps] has how far each package is, [refused] what may not be installed. */
+/**
+ * The extension updates the user asks for, one or all. [steps] has how far each package is, [refused] what may not be installed,
+ * [updatingThemselves] what is being updated without the user.
+ */
 internal class ExtensionUpdates(
     private val manager: ExtensionManager,
     private val permission: InstallPermission,
     private val steps: MutableStateFlow<Map<String, InstallStep>>,
     private val refused: MutableStateFlow<Set<String>>,
+    private val updatingThemselves: StateFlow<Set<String>>,
     private val install: suspend (Boolean, () -> Flow<InstallStep>, () -> Unit, (InstallStep) -> Unit) -> InstallStep =
         { asks, start, cancel, onStep -> awaitInstall(asks, start, cancel, onStep) },
 ) {
@@ -53,7 +58,7 @@ internal class ExtensionUpdates(
     private suspend fun update(extension: Extension.Installed): InstallStep {
         // Its turn may come long after the tap
         val current = installed(extension.pkgName).first()
-        if (current?.hasUpdate != true || current.pkgName in ExtensionAutoUpdates.runningPackages.value) {
+        if (current?.hasUpdate != true || current.pkgName in updatingThemselves.value) {
             return InstallStep.Idle
         }
         return install(

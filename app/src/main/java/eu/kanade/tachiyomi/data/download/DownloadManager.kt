@@ -54,6 +54,8 @@ class DownloadManager(
     private val pendingDeleter: DownloadPendingDeleter,
     private val neiroQueue: neiro.downloads.DownloadQueue,
     private val seriesFiles: neiro.downloads.SeriesFiles,
+    private val neiroLocation: neiro.downloads.DownloadLocation,
+    private val folderRequest: neiro.downloads.FolderRequest,
 ) {
 
     val queueState
@@ -68,7 +70,7 @@ class DownloadManager(
     fun startDownloads() {
         if (downloader.isRunning) return
         if (neiroQueue.paused.get()) return
-        if (neiro.downloads.DownloadLocation.holdsBack()) return
+        if (folderRequest.holdsBack()) return
         neiroQueue.starting(queueState.value)
 
         DownloadWorker.start(context, neiroQueue)
@@ -115,7 +117,7 @@ class DownloadManager(
     /** Starts what is in the queue, if anything, without asking for a folder that is gone. */
     suspend fun goOn() = withContext(Dispatchers.IO) {
         neiroQueue.awaitRestored()
-        if (queueState.value.any(neiroQueue::isPending) && !neiro.downloads.DownloadLocation.isGone()) startDownloads()
+        if (queueState.value.any(neiroQueue::isPending) && !neiroLocation.isGone()) startDownloads()
     }
 
     /** Whether [download] stays in the queue while it is read: nothing downloads it, and put back it would start. */

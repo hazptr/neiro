@@ -6,7 +6,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import dev.icerock.moko.resources.StringResource
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesTo
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
@@ -18,6 +21,7 @@ import eu.kanade.tachiyomi.util.system.notify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import mihon.core.metro.metroGraph
 import neiro.library.HiddenSeries
 import neiro.look.dotted
 import tachiyomi.core.common.Constants
@@ -56,7 +60,7 @@ internal class QueueNotifications(private val context: Context, private val pref
             setSilent(isQuiet)
             setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
             when (wait) {
-                QueueWait.FOLDER -> action(MR.strings.neiro_setup_choose, open(DownloadLocation.EXTRA_PICK))
+                QueueWait.FOLDER -> action(MR.strings.neiro_setup_choose, open(EXTRA_PICK))
 
                 QueueWait.SPACE -> action(MR.strings.neiro_explorer_manage, open(EXTRA_FREE_UP, isQueue = false))
 
@@ -141,6 +145,9 @@ internal class QueueNotifications(private val context: Context, private val pref
     }
 
     companion object {
+        /** Extra of an intent: opens the folder picker. */
+        const val EXTRA_PICK = "neiro.pick_download_folder"
+
         /** Extra of an intent: opens Manage downloads. */
         const val EXTRA_FREE_UP = "neiro.free_up"
 
@@ -155,10 +162,16 @@ internal class QueueNotifications(private val context: Context, private val pref
     }
 }
 
+@ContributesTo(AppScope::class)
+interface QueueReceiverGraph {
+    val downloadManager: DownloadManager
+    val downloadQueue: DownloadQueue
+}
+
 /** What the notifications of the queue do without opening the app. */
 class QueueReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val graph = DownloadLocation.graph()
+        val graph = context.metroGraph<QueueReceiverGraph>()
         val result = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {

@@ -62,7 +62,6 @@ import mihon.core.navigation.LocalNavigator
 import mihon.presentation.core.util.isTabletUi
 import neiro.browse.AddStoreDialog
 import neiro.browse.MigrateSourcesRoute
-import neiro.downloads.DownloadLocation
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.AlertDialog
 import neiro.look.LinearProgressIndicator
@@ -146,11 +145,11 @@ private fun settling(need: Need?): () -> Unit {
                 graph.restore.failed.set(0)
             }
 
-            Need.FolderGone -> DownloadLocation.choose(graph.restore.startFolder())
+            Need.FolderGone -> graph.needs.pickFolder()
 
             Need.NoSpace -> navigator.push(DownloadsExplorerRoute())
 
-            is Need.Moving -> DownloadLocation.graph().ownDownloads.cancel()
+            is Need.Moving -> graph.needs.cancelMove()
 
             is Need.NotMoved -> notMoved = need
 
@@ -346,7 +345,7 @@ fun DownloadsMoveLine() {
 @Composable
 private fun NotMovedDialog(need: Need.NotMoved, onDismissRequest: () -> Unit) {
     val context = LocalContext.current
-    val ownDownloads = remember { DownloadLocation.graph().ownDownloads }
+    val needs = remember { context.metroGraph<SetupGraph>().needs }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(needText(need)) },
@@ -360,7 +359,7 @@ private fun NotMovedDialog(need: Need.NotMoved, onDismissRequest: () -> Unit) {
             TextButton(
                 onClick = {
                     onDismissRequest()
-                    ownDownloads.start()
+                    needs.moveAgain()
                 },
             ) { Text(stringResource(MR.strings.action_retry)) }
         },
@@ -368,7 +367,7 @@ private fun NotMovedDialog(need: Need.NotMoved, onDismissRequest: () -> Unit) {
             TextButton(
                 onClick = {
                     onDismissRequest()
-                    ownDownloads.cancel()
+                    needs.cancelMove()
                 },
             ) { Text(stringResource(MR.strings.neiro_storage_keep)) }
         },

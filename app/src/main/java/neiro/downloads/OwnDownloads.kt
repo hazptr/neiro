@@ -23,7 +23,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import neiro.migration.DownloadFiles
 import neiro.migration.SafStorage
-import neiro.oldmusic.SafMusicFiles
 import neiro.storage.DownloadsMove
 import neiro.storage.hasFolder
 import neiro.storage.isMoving
@@ -56,9 +55,13 @@ class OwnDownloads(
     private val files: DownloadFiles,
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
+    private val place: DownloadLocation,
     preferenceStore: PreferenceStore,
 ) {
     private val working = Mutex()
+
+    /** How many readers are open. */
+    private val readers = AtomicInteger()
 
     private val _state = MutableStateFlow<MoveState?>(null)
     val state: StateFlow<MoveState?> = _state.asStateFlow()
@@ -86,7 +89,7 @@ class OwnDownloads(
             },
             folders = { keys, block -> files.locks.withFolders(keys, block) },
             // Mihon puts that file there when a folder is picked
-            freeSpace = { SafMusicFiles(context).freeSpace(it, ".nomedia") },
+            freeSpace = { SafStorage(context, root = { null }).freeSpace(it, ".nomedia") },
             onShare = { _state.value = MoveState.Running(it) },
         )
     }
@@ -148,7 +151,7 @@ class OwnDownloads(
             logcat(LogPriority.ERROR, e) { "Moving the downloads to the folder picked stopped" }
             if (!preferences.isMoving) downloadManager.goOn()
             // A folder that is gone is said by itself, and what is only left to delete is by nobody
-            val isStuck = move.get() == DownloadsMove.COPYING && !DownloadLocation.isGone()
+            val isStuck = move.get() == DownloadsMove.COPYING && !place.isGone()
             _state.value = if (isStuck) MoveState.Stuck((e as? NotMovedException)?.space) else null
         }
     }
@@ -174,7 +177,7 @@ class OwnDownloads(
             }
             downloadCache.invalidateCache()
         }
-        if (move.get() == DownloadsMove.CLEARING) DownloadLocation.settled()
+        if (move.get() == DownloadsMove.CLEARING) settled()
     }
 
     private suspend fun takeBack() {
@@ -182,12 +185,18 @@ class OwnDownloads(
         val followed = synchronized(this) {
             // A folder was picked meanwhile
             if (move.get() != DownloadsMove.BACK) return
-            if (preferences.hasFolder) DownloadLocation.forgetFolder() else null
+            if (preferences.hasFolder) place.forgetFolder() else null
         }
         withTimeoutOrNull(10.seconds) { followed?.join() }
         if (!ended(DownloadsMove.BACK)) return
         downloadCache.invalidateCache()
-        DownloadLocation.settled()
+        settled()
+    }
+
+    /** The downloads are where they are to be, after a move or with one called off. */
+    private fun settled() {
+        place.picked()
+        downloadManager.startDownloads()
     }
 
     private suspend fun clear() {
@@ -214,20 +223,16 @@ class OwnDownloads(
         if (downloadManager.isDownloaderRunning.first()) downloadManager.holdForMove()
     }
 
-    companion object {
-        private val readers = AtomicInteger()
-
-        /** From `HomeReader.attach`, for every reader. */
-        fun readerOpened(activity: ComponentActivity) {
-            readers.incrementAndGet()
-            activity.lifecycle.addObserver(
-                object : DefaultLifecycleObserver {
-                    override fun onDestroy(owner: LifecycleOwner) {
-                        val isLast = readers.decrementAndGet() == 0
-                        if (isLast && !activity.isChangingConfigurations) DownloadLocation.graph().ownDownloads.goOn()
-                    }
-                },
-            )
-        }
+    /** From `HomeReader.attach`, for every reader. */
+    fun readerOpened(activity: ComponentActivity) {
+        readers.incrementAndGet()
+        activity.lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    val isLast = readers.decrementAndGet() == 0
+                    if (isLast && !activity.isChangingConfigurations) goOn()
+                }
+            },
+        )
     }
 }

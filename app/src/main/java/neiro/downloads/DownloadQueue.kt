@@ -12,7 +12,6 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.system.NetworkState
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.connectivityManager
@@ -43,7 +42,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import neiro.library.LibraryUpdateProgress
 import neiro.network.networkChanges
-import neiro.oldmusic.SafMusicFiles
 import okhttp3.internal.http2.ConnectionShutdownException
 import okhttp3.internal.http2.StreamResetException
 import tachiyomi.core.common.preference.Preference
@@ -123,6 +121,9 @@ class QueueWaitException(val wait: QueueWait) : Exception()
 class DownloadQueue(
     private val context: Context,
     private val downloadPreferences: DownloadPreferences,
+    private val location: DownloadLocation,
+    private val folderRequest: FolderRequest,
+    private val ownDownloads: Lazy<OwnDownloads>,
     preferenceStore: PreferenceStore,
 ) {
     /** Whether the user paused it. */
@@ -184,17 +185,9 @@ class DownloadQueue(
     /** How long it can take until the system and the app agree on a lost connection. */
     internal var settleTime = 3.seconds
 
-    /** The free bytes where downloads go; null when that can't be told. Mihon's look can't for a folder picked. */
-    internal var freeSpace: () -> Long? = {
-        DownloadLocation.graph().storageManager.getDownloadsDirectory()?.let { folder ->
-            DiskUtil.getAvailableStorageSpace(folder).takeIf { it >= 0 }
-                ?: SafMusicFiles(context).freeSpace(folder.uri.toString(), ".nomedia")
-        }
-    }
+    private fun isMoveStuck() = ownDownloads.value.state.value is MoveState.Stuck
 
-    internal var isMoveStuck: () -> Boolean = { DownloadLocation.graph().ownDownloads.state.value is MoveState.Stuck }
-
-    private fun isFull() = freeSpace()?.let { it < MIN_DISK_SPACE } == true
+    private fun isFull() = location.freeSpace()?.let { it < MIN_DISK_SPACE } == true
 
     /** Whether the work is to wait for Wi-Fi. */
     internal val needsWifi get() = downloadPreferences.downloadOnlyOverWifi.get() && mobileData.value.isEmpty()
@@ -251,8 +244,8 @@ class DownloadQueue(
 
     /** What keeps any chapter from being downloaded now, as far as it can be told beforehand. */
     fun obstacle(): QueueWait? = when {
-        DownloadLocation.isGone() -> QueueWait.FOLDER
-        DownloadLocation.isMoving() -> if (isMoveStuck()) QueueWait.MOVE_STUCK else QueueWait.MOVE
+        location.isGone() -> QueueWait.FOLDER
+        location.isMoving() -> if (isMoveStuck()) QueueWait.MOVE_STUCK else QueueWait.MOVE
         else -> network()
     }
 
@@ -280,7 +273,7 @@ class DownloadQueue(
             queued?.value?.forEach { it.pages = null }
         }
         // For that one the app asks
-        val isAsked = wait == QueueWait.FOLDER && DownloadLocation.holdsBack()
+        val isAsked = wait == QueueWait.FOLDER && folderRequest.holdsBack()
         if (!isAsked) say(wait)
     }
 
@@ -429,7 +422,7 @@ class DownloadQueue(
      * the user or the move paused it since the worker looked: both do so before they stop what runs.
      */
     internal fun toRun(queue: List<Download>): List<Download> {
-        if (paused.get() || DownloadLocation.isMoving()) return emptyList()
+        if (paused.get() || location.isMoving()) return emptyList()
         limit = if (lacksWifi()) mobileData.value else null
         return queue.filter { isPending(it) && mayRun(it) }
     }
@@ -477,9 +470,8 @@ class DownloadQueue(
             isOutOfSpace.changes(),
             mobileData,
             LibraryUpdateProgress.progress.map { it.isNotEmpty() }.distinctUntilChanged(),
-            DownloadLocation.picks,
-            DownloadLocation.graph().storagePreferences.downloadsMove.changes(),
-            DownloadLocation.graph().ownDownloads.state.map { it is MoveState.Stuck }.distinctUntilChanged(),
+            location.changes(),
+            ownDownloads.value.state.map { it is MoveState.Stuck }.distinctUntilChanged(),
         ).onStart { emit(Unit) },
     ) { downloads, isRunning, isPaused, _, _ -> status(downloads, isRunning, isPaused) }
         .distinctUntilChanged()

@@ -1,26 +1,18 @@
 package neiro.library
 
-import android.app.Application
-import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.ContributesTo
+import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import mihon.core.metro.metroGraph
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /** The download queue as the queue screens show and change it while views are locked: without the hidden series. */
-object LockedDownloads {
+@Inject
+class LockedDownloads(private val downloadManager: DownloadManager) {
 
-    private val downloadManager: DownloadManager by lazy {
-        Injekt.get<Application>().metroGraph<LockedDownloadsGraph>().downloadManager
-    }
-
-    /** [queue] without the downloads of the series hidden now. */
-    fun queue(queue: Flow<List<Download>>): Flow<List<Download>> = HiddenSeries.filter(queue) { it.manga.id }
+    /** The queue without the downloads of the series hidden now. */
+    val queue: Flow<List<Download>> get() = HiddenSeries.filter(downloadManager.queueState) { it.manga.id }
 
     /**
      * Cancels the downloads shown, in [scope], when the queue also holds hidden ones, which stay queued; false, doing
@@ -41,21 +33,18 @@ object LockedDownloads {
         it.chapter.id
     }) { it.chapter.id in downloadManager.downloadFailures.value || HiddenSeries.isHidden(it.manga.id) }
 
-    /**
-     * [queue] reordered to [shown]: each [hidden] item keeps its slot, and the others' slots take [shown]'s items in
-     * order, then any item of [queue] that [shown] lacks, in its order. Items of [shown] no longer in [queue] go.
-     */
-    fun <T, K> keepHiddenSlots(queue: List<T>, shown: List<T>, key: (T) -> K, hidden: (T) -> Boolean): List<T> {
-        val visible = queue.filterNot(hidden)
-        val visibleKeys = visible.mapTo(HashSet(), key)
-        val ordered = shown.filter { key(it) in visibleKeys }.distinctBy(key)
-        val orderedKeys = ordered.mapTo(HashSet(), key)
-        val fill = (ordered + visible.filterNot { key(it) in orderedKeys }).iterator()
-        return queue.map { if (hidden(it)) it else fill.next() }
+    companion object {
+        /**
+         * [queue] reordered to [shown]: each [hidden] item keeps its slot, and the others' slots take [shown]'s items in
+         * order, then any item of [queue] that [shown] lacks, in its order. Items of [shown] no longer in [queue] go.
+         */
+        fun <T, K> keepHiddenSlots(queue: List<T>, shown: List<T>, key: (T) -> K, hidden: (T) -> Boolean): List<T> {
+            val visible = queue.filterNot(hidden)
+            val visibleKeys = visible.mapTo(HashSet(), key)
+            val ordered = shown.filter { key(it) in visibleKeys }.distinctBy(key)
+            val orderedKeys = ordered.mapTo(HashSet(), key)
+            val fill = (ordered + visible.filterNot { key(it) in orderedKeys }).iterator()
+            return queue.map { if (hidden(it)) it else fill.next() }
+        }
     }
-}
-
-@ContributesTo(AppScope::class)
-interface LockedDownloadsGraph {
-    val downloadManager: DownloadManager
 }

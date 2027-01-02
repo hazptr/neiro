@@ -57,6 +57,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.TimeZoneContext
 import neiro.library.LibraryUpdateProgress
+import neiro.library.LockedDownloads
 import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -123,7 +124,15 @@ class DownloadQueueTest {
     private val messages = CopyOnWriteArrayList<StringResource>()
     private var restarts = 0
 
-    private var isMoveStuck = false
+    private var isGone = false
+    private var isMoving = false
+    private val move = MutableStateFlow<MoveState?>(null)
+    private val location = mockk<DownloadLocation> {
+        every { isGone() } answers { isGone }
+        every { isMoving() } answers { isMoving }
+        every { freeSpace() } answers { free }
+        every { changes() } returns flowOf(Unit)
+    }
 
     /** Which connection it is, and what the system finds when it looks at it again. */
     @Volatile
@@ -139,7 +148,24 @@ class DownloadQueueTest {
         restoring: suspend () -> Unit = {},
     ) {
         val scope = CoroutineScope(SupervisorJob() + dispatcher).also { scopes += it }
-        val queue = DownloadQueue(mockk(relaxed = true), DownloadPreferences(store), store).also {
+        private val folderRequest: FolderRequest = FolderRequest(
+            context = mockk(relaxed = true),
+            location = location,
+            preferences = mockk(),
+            downloadCache = mockk(),
+            startFolder = { null },
+            downloadManager = lazy { manager },
+            downloadQueue = lazy { queue },
+            ownDownloads = lazy { error("No folder is picked") },
+        )
+        val queue: DownloadQueue = DownloadQueue(
+            mockk(relaxed = true),
+            DownloadPreferences(store),
+            location,
+            folderRequest,
+            lazy { mockk { every { state } returns move } },
+            store,
+        ).also {
             it.connection = { connection }
             it.connections = { others + connection }
             it.connectionChanges = { connectionChanges }
@@ -148,8 +174,6 @@ class DownloadQueueTest {
             it.lookTime = 10.milliseconds
             it.checkTime = 30.milliseconds
             it.settleTime = 30.milliseconds
-            it.freeSpace = { free }
-            it.isMoveStuck = { isMoveStuck }
             it.notes = mockk(relaxed = true)
             it.say = { wait -> said += wait }
             it.message = { text -> messages += text }
@@ -177,7 +201,7 @@ class DownloadQueueTest {
             chapterFiles = chapterFiles,
             timeZoneContext = TimeZoneContext.System,
         )
-        val manager = DownloadManager(
+        val manager: DownloadManager = DownloadManager(
             context = mockk(relaxed = true),
             provider = provider,
             cache = mockk(relaxed = true),
@@ -190,6 +214,8 @@ class DownloadQueueTest {
             pendingDeleter = mockk(relaxed = true),
             neiroQueue = queue,
             seriesFiles = mockk(),
+            neiroLocation = location,
+            folderRequest = folderRequest,
         )
 
         var isStopped = false
@@ -219,8 +245,6 @@ class DownloadQueueTest {
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        DownloadLocation.isGone = { false }
-        DownloadLocation.isMoving = { false }
         mockkObject(DiskUtil)
         every { DiskUtil.getAvailableStorageSpace(any<UniFile>()) } returns -1L
         mockkObject(DownloadWorker.Companion)
@@ -234,8 +258,6 @@ class DownloadQueueTest {
     fun tearDown() {
         // What still runs would go on with the main thread gone, or with the next test's
         runBlocking { withTimeout(5.seconds) { scopes.forEach { it.coroutineContext.job.cancelAndJoin() } } }
-        DownloadLocation.isGone = { false }
-        DownloadLocation.isMoving = { false }
         Dispatchers.resetMain()
     }
 
@@ -479,7 +501,7 @@ class DownloadQueueTest {
         app.queue.paused.set(false)
 
         app.queue.connection = {
-            DownloadLocation.isMoving = { true }
+            isMoving = true
             connection
         }
         app.run() shouldBe Result.success()
@@ -810,7 +832,7 @@ class DownloadQueueTest {
             val manager = mockk<DownloadManager>(relaxed = true) {
                 every { queueState } returns app.downloader.queueState
             }
-            val sights = QueueSights(manager, app.queue, app.scope)
+            val sights = QueueSights(manager, app.queue, LockedDownloads(manager), app.scope)
             sights.failedAsked.value = true
             val dropped = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { sights.dropFailedAsked() }
             sights.failedAsked.value shouldBe true
@@ -924,13 +946,13 @@ class DownloadQueueTest {
     fun `during the move of the downloads nothing is downloaded`() = runBlocking<Unit> {
         val app = App()
         app.add(1)
-        DownloadLocation.isMoving = { true }
+        isMoving = true
         app.run() shouldBe Result.success()
         app.states shouldBe mapOf(1L to Download.State.QUEUE)
         app.status() shouldBe QueueStatus.Waiting(QueueWait.MOVE)
-        isMoveStuck = true
+        move.value = MoveState.Stuck(null)
         app.status() shouldBe QueueStatus.Waiting(QueueWait.MOVE_STUCK)
-        DownloadLocation.isMoving = { false }
+        isMoving = false
         app.run()
         app.states shouldBe emptyMap()
     }
@@ -1016,9 +1038,9 @@ class DownloadQueueTest {
         app.status(isRunning = true) shouldBe QueueStatus.Waiting(QueueWait.WIFI)
         connection = NONE
         app.status() shouldBe QueueStatus.Waiting(QueueWait.NETWORK)
-        DownloadLocation.isMoving = { true }
+        isMoving = true
         app.status() shouldBe QueueStatus.Waiting(QueueWait.MOVE)
-        DownloadLocation.isGone = { true }
+        isGone = true
         app.status() shouldBe QueueStatus.Waiting(QueueWait.FOLDER)
         app.manager.pauseDownloads()
         app.status() shouldBe QueueStatus.Paused

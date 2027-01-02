@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 import mihon.domain.extension.interactor.GetExtensionStores
 import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadLocation
+import neiro.downloads.FolderRequest
 import neiro.downloads.MoveState
 import neiro.downloads.OwnDownloads
 import neiro.downloads.QueueSights
@@ -174,7 +175,9 @@ class Needs(
     sources: MissingSources,
     stores: GetExtensionStores,
     storagePreferences: StoragePreferences,
-    ownDownloads: OwnDownloads,
+    private val ownDownloads: OwnDownloads,
+    location: DownloadLocation,
+    private val folderRequest: FolderRequest,
     trackers: TrackerManager,
     db: NeiroDb,
     oldMusic: OldMusic,
@@ -210,10 +213,10 @@ class Needs(
     /** Looked at again each time the app is opened. */
     private val storage = combine(
         storagePreferences.baseStorageDirectory.changes(),
-        DownloadLocation.picks,
+        location.picks,
         ownDownloads.state,
         queue.lacksSpace,
-    ) { _, _, move, noSpace -> NeedFacts(folderGone = DownloadLocation.isGone(), noSpace = noSpace, move = move) }
+    ) { _, _, move, noSpace -> NeedFacts(folderGone = location.isGone(), noSpace = noSpace, move = move) }
 
     private val loggedOut = combine(
         db.followed("manga_track").map {
@@ -280,6 +283,15 @@ class Needs(
             SharingStarted.WhileSubscribed(5_000),
             emptyList(),
         )
+
+    /** The folder picked is gone: another, or the same again. */
+    fun pickFolder() = folderRequest.choose()
+
+    /** Tries the move of the downloads again. */
+    fun moveAgain() = ownDownloads.start()
+
+    /** The downloads stay in the app. */
+    fun cancelMove() = ownDownloads.cancel()
 
     /** The user saw that no store has [sources]. */
     fun elsewhereSeen(sources: List<Long>) {

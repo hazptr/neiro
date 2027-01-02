@@ -1,6 +1,6 @@
 package neiro.extension
 
-import android.app.Application
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -25,11 +25,8 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
-import mihon.core.metro.metroGraph
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 import java.util.concurrent.ConcurrentHashMap
 
 @Inject
@@ -42,7 +39,6 @@ class AutoUpdatePreferences(preferenceStore: PreferenceStore) {
 @ContributesTo(AppScope::class)
 interface AutoUpdateGraph {
     val autoUpdatePreferences: AutoUpdatePreferences
-    val basePreferences: BasePreferences
 }
 
 /**
@@ -50,7 +46,13 @@ interface AutoUpdateGraph {
  * or Shizuku installer, or Android's package installer (Android 12+) for a package this app installed while it may
  * install apps. Every other update keeps its Update button and Mihon's notification. Each version is tried once per run.
  */
-object ExtensionAutoUpdates {
+@Inject
+@SingleIn(AppScope::class)
+class ExtensionAutoUpdates(
+    private val context: Context,
+    private val autoUpdatePreferences: AutoUpdatePreferences,
+    private val basePreferences: BasePreferences,
+) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -72,14 +74,12 @@ object ExtensionAutoUpdates {
 
     fun clearUpdated() = updatedNames.update { emptyList() }
 
-    private val graph by lazy { Injekt.get<Application>().metroGraph<AutoUpdateGraph>() }
-
     /** The packages of [loaded] with an update that needs nothing from the user, anew when what decides it changes. */
     fun updatingThemselves(loaded: Flow<List<Extension.Loaded>>): Flow<Set<String>> = combine(
         loaded,
         failed,
-        graph.autoUpdatePreferences.enabled.changes(),
-        graph.basePreferences.extensionInstaller.changes(),
+        autoUpdatePreferences.enabled.changes(),
+        basePreferences.extensionInstaller.changes(),
     ) { extensions, failed, _, _ ->
         extensions.filter { it.pkgName !in failed && updatesItself(it) }.mapTo(HashSet()) { it.pkgName }
     }
@@ -87,30 +87,16 @@ object ExtensionAutoUpdates {
     /** Whether [extension]'s update installs on its own, so it needs no update notification. */
     fun updatesItself(extension: Extension.Installed): Boolean {
         if (extension !is Extension.Loaded || !extension.hasUpdate) return false
-        if (!graph.autoUpdatePreferences.enabled.get()) return false
+        if (!autoUpdatePreferences.enabled.get()) return false
         if (!extension.isShared) return true
         return installsUnasked(
-            installer = graph.basePreferences.extensionInstaller.get(),
+            installer = basePreferences.extensionInstaller.get(),
             // Android's question comes up over whatever the user is doing when the permission was taken away
-            isAllowed = { Injekt.get<Application>().packageManager.canRequestPackageInstalls() },
+            isAllowed = { context.packageManager.canRequestPackageInstalls() },
             isOwn = {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && installedByThisApp(extension.pkgName)
             },
         )
-    }
-
-    /**
-     * Whether [installer] updates a shared extension without a question: Android's own only while the app may install
-     * apps ([isAllowed]), and only one the app may replace silently ([isOwn]).
-     */
-    internal fun installsUnasked(
-        installer: BasePreferences.ExtensionInstaller,
-        isAllowed: () -> Boolean,
-        isOwn: () -> Boolean,
-    ): Boolean = when (installer) {
-        BasePreferences.ExtensionInstaller.PRIVATE, BasePreferences.ExtensionInstaller.SHIZUKU -> true
-        BasePreferences.ExtensionInstaller.PACKAGEINSTALLER -> isAllowed() && isOwn()
-        BasePreferences.ExtensionInstaller.LEGACY -> false
     }
 
     /** Starts the updates of [loaded] that [updatesItself], skipping any the installer already has. */
@@ -138,12 +124,25 @@ object ExtensionAutoUpdates {
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun installedByThisApp(pkgName: String): Boolean {
-        val context = Injekt.get<Application>()
-        return try {
-            context.packageManager.getInstallSourceInfo(pkgName).installingPackageName == context.packageName
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
+    private fun installedByThisApp(pkgName: String): Boolean = try {
+        context.packageManager.getInstallSourceInfo(pkgName).installingPackageName == context.packageName
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    companion object {
+        /**
+         * Whether [installer] updates a shared extension without a question: Android's own only while the app may install
+         * apps ([isAllowed]), and only one the app may replace silently ([isOwn]).
+         */
+        internal fun installsUnasked(
+            installer: BasePreferences.ExtensionInstaller,
+            isAllowed: () -> Boolean,
+            isOwn: () -> Boolean,
+        ): Boolean = when (installer) {
+            BasePreferences.ExtensionInstaller.PRIVATE, BasePreferences.ExtensionInstaller.SHIZUKU -> true
+            BasePreferences.ExtensionInstaller.PACKAGEINSTALLER -> isAllowed() && isOwn()
+            BasePreferences.ExtensionInstaller.LEGACY -> false
         }
     }
 }

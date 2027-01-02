@@ -13,8 +13,7 @@ import neiro.place.numberOrId
 import neiro.uploads.ChapterCounts
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
-import neiro.uploads.UploadPicks
-import neiro.uploads.set
+import neiro.uploads.PickUpload
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.core.common.preference.TriState
@@ -88,7 +87,7 @@ class SameListTest {
         }
         if (oneIn(3)) {
             val uploads = all.groupBy { it.chapterNumber }.values.filter { it.size > 1 }.randomOrNull(random) ?: return
-            UploadPicks.set(manga, uploads, uploads.random(random))
+            PickUpload(now.uploads, now.chapters, now.scope)(manga, uploads, uploads.random(random))
         }
     }
 

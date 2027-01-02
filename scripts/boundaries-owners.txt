@@ -3,16 +3,15 @@ fetches neiro/app/NeiroStartup.kt AutoTrackingGraph, BrowseGraph, HomeReaderGrap
 fetches neiro/backup/DocumentsBackups.kt appGraph.timeZoneContext for BackupCreateWorker.kt  # the time in the file's name
 fetches neiro/covers/LibraryCovers.kt Injekt.get<Application>() for AndroidSourceManager.kt  # sources were loaded, told without a context
 fetches neiro/covers/LibraryCoversWorker.kt LibraryCoversGraph, LinkedCoversGraph, appGraph.coverCache, appGraph.getFavorites for Android  # a worker
-fetches neiro/downloads/DownloadLocation.kt DownloadLocationGraph, Injekt.get<Application>() for DownloadManager.kt  # asks for a folder before downloads start
 fetches neiro/downloads/NotOnSource.kt NotOnSourceGraph for SyncChaptersWithSource.kt  # keeps downloaded chapters the source no longer lists
 fetches neiro/downloads/OpenedChapters.kt OpenedChaptersGraph for LibraryUpdateWorker.kt  # finds chapters that were locked at the last update
-fetches neiro/extension/ExtensionAutoUpdates.kt AutoUpdateGraph, Injekt.get<Application>() for ExtensionManager.kt  # started by it, and asked what updates itself
+fetches neiro/downloads/OwnDownloadsWorker.kt OwnDownloadsGraph for Android  # a worker
+fetches neiro/downloads/QueueNotifications.kt QueueReceiverGraph for Android  # the receiver of the notification's buttons
 fetches neiro/filters/DefaultFilters.kt SavedFiltersStore.instance for SearchViewModel.kt  # a search starts with the default filters
 fetches neiro/home/HomeReader.kt HomeReaderGraph for ReaderActivity.kt  # keeps the page the reader is left on
 fetches neiro/library/HiddenStats.kt HiddenStatsGraph for StatsViewModel.kt  # totals without the hidden series
 fetches neiro/library/LibraryViewUpdate.kt LibraryViews.instance for LibraryUpdateWorker.kt  # the categories a view's update covers
 fetches neiro/library/LibraryViews.kt LibraryViewsGraph for LibrarySettingsViewModel.kt  # sets how All is sorted
-fetches neiro/library/LockedDownloads.kt LockedDownloadsGraph for DownloadQueueViewModel.kt  # the queue without the hidden series
 fetches neiro/library/ViewLocks.kt ViewLocksGraph for CategoryViewModel.kt  # categories without the locked ones
 fetches neiro/look/WindowMotion.kt LookPreferences.instance for ReaderActivity.kt  # how the look opens and closes a window
 fetches neiro/migrators/SourceMigratorRunner.kt SourceMigratorGraph for ExtensionLoader.kt  # an extension with a migrator was loaded
