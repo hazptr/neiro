@@ -1,11 +1,13 @@
 package tachiyomi.domain.chapter.service
 
+import neiro.chapters.NumberOrder
 import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 
 fun getChapterSort(
     manga: Manga,
+    all: List<Chapter>,
     sortDescending: Boolean = manga.sortDescending(),
 ): (
     Chapter,
@@ -17,8 +19,8 @@ fun getChapterSort(
             false -> { c1, c2 -> compareSourceOrder(c2, c1) }
         }
         Manga.CHAPTER_SORTING_NUMBER -> when (sortDescending) {
-            true -> { c1, c2 -> Chapter.naturalSort.compare(c2, c1) }
-            false -> { c1, c2 -> Chapter.naturalSort.compare(c1, c2) }
+            true -> NumberOrder.of(all).let { order -> { c1, c2 -> order.compare(c2, c1) } }
+            false -> NumberOrder.of(all).let { order -> { c1, c2 -> order.compare(c1, c2) } }
         }
         Manga.CHAPTER_SORTING_UPLOAD_DATE -> when (sortDescending) {
             true -> { c1, c2 -> compareValues(c2.dateUpload, c1.dateUpload) }

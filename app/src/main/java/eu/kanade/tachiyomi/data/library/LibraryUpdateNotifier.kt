@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
+import neiro.chapters.NumberOrder
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -316,7 +317,7 @@ class LibraryUpdateNotifier(
 
     private fun getNewChaptersDescription(chapters: Array<Chapter>): String {
         val displayableChapterNumbers = chapters
-            .sortedWith(Chapter.naturalSort)
+            .sortedWith(NumberOrder.plain)
             .mapNotNull { it.number }
             .toSet()
 

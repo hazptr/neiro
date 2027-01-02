@@ -43,9 +43,9 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.FormatListNumbered
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import neiro.chapters.NumberOrder
 import neiro.look.SmallExtendedFloatingActionButton
 import neiro.look.lookTitle
-import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -155,7 +155,7 @@ fun DownloadQueueScreen(viewModel: DownloadQueueViewModel = metroViewModel()) {
                                         icon = MaterialSymbols.Rounded.ArrowUpward,
                                         onClick = {
                                             viewModel.reorderQueue(
-                                                compareBy(Chapter.naturalSort) { it.chapter },
+                                                compareBy(NumberOrder.plain) { it.chapter },
                                                 false,
                                             )
                                             closeMenu()
@@ -166,7 +166,7 @@ fun DownloadQueueScreen(viewModel: DownloadQueueViewModel = metroViewModel()) {
                                         icon = MaterialSymbols.Rounded.ArrowDownward,
                                         onClick = {
                                             viewModel.reorderQueue(
-                                                compareBy(Chapter.naturalSort) { it.chapter },
+                                                compareBy(NumberOrder.plain) { it.chapter },
                                                 true,
                                             )
                                             closeMenu()

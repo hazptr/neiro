@@ -247,7 +247,7 @@ class ReaderViewModel(
 
     private suspend fun loadChapterList(): List<ReaderChapter> {
         val manga = manga!!
-        val chapters = getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true)
+        val all = getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true)
             .let { filtered ->
                 if (filtered.any { it.id == chapterId }) {
                     filtered
@@ -255,9 +255,8 @@ class ReaderViewModel(
                     filtered + getUnfilteredChapterList().filter { it.id == chapterId }
                 }
             }
-            .let {
-                neiro.uploads.SeriesLists.filter.forReader(it, manga, chapterId, readerPreferences.skipFiltered.get())
-            }
+        val chapters = neiro.uploads.SeriesLists.filter
+            .forReader(all, manga, chapterId, readerPreferences.skipFiltered.get())
 
         val selectedChapter = chapters.find { it.id == chapterId }
             ?: error("Requested chapter of id $chapterId not found in chapter list")
@@ -307,7 +306,7 @@ class ReaderViewModel(
         }
 
         return chaptersForReader
-            .sortedWith(getChapterSort(manga, sortDescending = false))
+            .sortedWith(getChapterSort(manga, all, sortDescending = false))
             .run {
                 if (readerPreferences.skipDupe.get()) {
                     removeDuplicates(selectedChapter)

@@ -691,7 +691,8 @@ class MangaViewModel(
 
     private fun getUnreadChaptersSorted(): List<Chapter> {
         val manga = successState?.manga ?: return emptyList()
-        val chaptersSorted = getUnreadChapters().sortedWith(getChapterSort(manga))
+        val all = allChapters.orEmpty().map { it.chapter }
+        val chaptersSorted = getUnreadChapters().sortedWith(getChapterSort(manga, all))
         return if (manga.sortDescending()) chaptersSorted.reversed() else chaptersSorted
     }
 
@@ -1257,7 +1258,7 @@ class MangaViewModel(
                 val unreadFilter = manga.unreadFilter
                 val downloadedFilter = manga.downloadedFilter(downloadedOnly)
                 val bookmarkedFilter = manga.bookmarkedFilter
-                val chapterSort = getChapterSort(manga)
+                val chapterSort = getChapterSort(manga, map { it.chapter })
                 return asSequence()
                     .let { listed.of(it, { item -> item.id }) { item, others -> item.copy(others = others) } }
                     .let { neiro.chapters.LockedFilter.apply(it, listFilter.locked) { item -> item.chapter } }

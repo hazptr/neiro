@@ -39,7 +39,7 @@ fun List<Chapter>.applyFilters(
                 downloaded || isLocalManga
             }
         }
-        .sortedWith(getChapterSort(manga))
+        .sortedWith(getChapterSort(manga, this))
 }
 
 /**
@@ -51,7 +51,7 @@ fun List<ChapterList.Item>.applyFilters(manga: Manga, downloadedOnly: Boolean): 
     val unreadFilter = manga.unreadFilter
     val downloadedFilter = manga.downloadedFilter(downloadedOnly)
     val bookmarkedFilter = manga.bookmarkedFilter
-    val chapterSort = getChapterSort(manga)
+    val chapterSort = getChapterSort(manga, map { it.chapter })
     return asSequence()
         .let { neiro.uploads.SeriesLists.filter.listed(it, manga) { item -> item.chapter } }
         .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
