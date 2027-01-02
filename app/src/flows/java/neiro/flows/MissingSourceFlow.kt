@@ -28,7 +28,7 @@ class MissingSourceFlow : Flow() {
         see(GET)
         seeNo("Continue")
         tap("Chapter 5")
-        goToReader()
+        val _ = goToReader()
         see(GET)
         seeNo("Retry")
     })

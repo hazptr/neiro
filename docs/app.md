@@ -21,7 +21,8 @@ for something changes it in the same change. It also says when the app asks a so
 - Whether there is any source to read from is asked of `MissingSources.hasSources`: a disabled extension is installed and has none.
 - A source the user leaves out by its content warning isn't missing, and nothing offers to get it.
 - The reader keeps the source it was opened with, so it opens again, once, when that is there and the user is at the chapter
-  that failed (`ReaderReopens`). The high quality reader says nothing of one that failed between two chapters.
+  that failed (`ReaderReopens`). Between two chapters the high quality reader says that one
+  failed only while its source is missing (`GetsSourceBetweenChapters`).
 - A series is only offered to migrate once every store answered (`Listed.isAll`).
 - Over the tabs of Home and the Library the sources come after what is under way and before a login that is lost. "Not now"
   holds until another source is missing; Browse says it all the same.

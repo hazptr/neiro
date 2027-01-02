@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -203,19 +204,20 @@ class TransitionPage(
             } else {
                 Modifier.padding(horizontal = TRANSITION_SIDE_PADDING.dp)
             }
-            Box(
+            Column(
                 modifier = padding
                     .fillMaxWidth()
                     .onGloballyPositioned {
                         if (viewer is WebGpuViewerContinuous) contentBounds = it.boundsInRoot().roundToIntRect()
                     },
-                contentAlignment = Alignment.TopCenter,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ChapterTransition(
                     transition = transition,
                     currChapterDownloaded = transition.from.pageLoader?.isLocal == true,
                     goingToChapterDownloaded = goingToChapterDownloaded,
                 )
+                neiro.uploads.GetsSourceBetweenChapters(this@TransitionPage, transition.to)
             }
         }
     }

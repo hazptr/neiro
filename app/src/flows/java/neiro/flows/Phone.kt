@@ -204,12 +204,13 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
     fun opened(): String? = shadowOf(app).nextStartedActivity?.component?.className
 
     /** The reader a tap has just opened, over the app's own window. */
-    fun goToReader() {
+    fun goToReader(): ReaderActivity {
         val intent = shadowOf(app).nextStartedActivity!!
         val _ = window.pause()
-        val _ = Robolectric.buildActivity(ReaderActivity::class.java, intent).setup()
+        val reader = Robolectric.buildActivity(ReaderActivity::class.java, intent).setup().get()
         clock.settle()
         finger.screen()
+        return reader
     }
 
     /** The phone loses its connection, or has it again; not [isUsable] is one that leads nowhere yet. */

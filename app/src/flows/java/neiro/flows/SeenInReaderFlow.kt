@@ -27,7 +27,8 @@ class SeenInReaderFlow {
     fun `seen while it is on the screen`() {
         val said = mutableListOf<Boolean>()
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        val page = ComposeView(activity).apply { setContent { Seen { said += it } } }
+        var isShown = true
+        val page = ComposeView(activity).apply { setContent { Seen({ isShown }) { said += it } } }
         val strip = FrameLayout(activity).apply {
             addView(View(activity), FrameLayout.LayoutParams(1, FAR * 2))
             addView(page, FrameLayout.LayoutParams(100, 100).apply { topMargin = FAR })
@@ -40,6 +41,14 @@ class SeenInReaderFlow {
         scroller.scrollTo(0, FAR - 100)
         wait()
         assertEquals("At it", listOf(true), said)
+        // The high quality reader leaves the view there while it draws the page elsewhere
+        isShown = false
+        wait()
+        assertEquals("Drawn elsewhere", listOf(true, false), said)
+        isShown = true
+        wait()
+        said.removeAt(0)
+        said.removeAt(0)
         scroller.scrollTo(0, 0)
         wait()
         assertEquals("Back up", listOf(true, false), said)
