@@ -354,6 +354,7 @@ class TrackingWorld(
         listEntry = listEntry,
         store = scans,
         choices = choices,
+        db = base.db,
         preferenceStore = store,
     )
     private val sourceAsked = mockk<SourceAsked> {

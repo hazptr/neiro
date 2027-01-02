@@ -139,6 +139,7 @@ class AutoTrackingTest {
         },
         store = mockk(relaxed = true),
         choices = parts.choices,
+        db = base.db,
         preferenceStore = store,
     )
 
@@ -150,7 +151,7 @@ class AutoTrackingTest {
         mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
         every { context.isOnline() } returns true
         coEvery { catalog.byId(any(), any()) } returns emptyList()
-        runBlocking { base.manga(1) }
+        runBlocking { base.manga(1, manga.url, manga.source) }
     }
 
     @AfterEach
@@ -375,6 +376,16 @@ class AutoTrackingTest {
     private fun picks() = runBlocking { auto.picks(1).first() }
 
     @Test
+    fun `a pick stays while its series can't be read, and isn't put on meanwhile`() = runBlocking<Unit> {
+        auto.track(1, listOf(Pick(2, "5")))
+        base.exec("ALTER TABLE manga RENAME TO unreadable")
+        auto.dropStrays()
+        auto.run() shouldBe AutoTracking.Outcome.LATER
+        picks().size shouldBe 1
+        linked.shouldBeEmpty()
+    }
+
+    @Test
     fun `what was picked is linked, also while series aren't tracked by themselves`() = runBlocking<Unit> {
         said.setLibrary(listOf(2, 1), false)
         auto.track(1, listOf(Pick(2, "5"), Pick(1, "6")))
@@ -412,6 +423,7 @@ class AutoTrackingTest {
         picks().single().hasFailed shouldBe true
 
         manga = manga.copy(id = 2)
+        base.exec("DELETE FROM manga WHERE id = 1")
         auto.track(1, listOf(Pick(1, "6")))
         auto.run() shouldBe AutoTracking.Outcome.DONE
         picks().shouldBeEmpty()

@@ -24,9 +24,9 @@ import neiro.look.counted
 import neiro.migration.DownloadFiles
 import neiro.migration.DownloadFolders
 import neiro.migration.TakesAlong
-import neiro.track.AutoTracking
 import neiro.pill.PillMessage
 import neiro.pill.PillMessages
+import neiro.track.AutoTracking
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories

@@ -38,6 +38,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.chapters.ReadPlace
+import neiro.data.db.NeiroDb
 import neiro.library.SeriesKey
 import neiro.track.Wishes.LeftOut
 import neiro.trackers.siteOf
@@ -81,6 +82,7 @@ class AutoTracking(
     private val listEntry: ListEntry,
     private val store: ScanStore,
     private val choices: ReadyChoices,
+    private val db: NeiroDb,
     preferenceStore: PreferenceStore,
 ) {
     /** The series still to be put on trackers by their ids. */
@@ -254,14 +256,28 @@ class AutoTracking(
         }
     }
 
-    private suspend fun keyOf(mangaId: Long): SeriesKey? = getManga.await(mangaId)?.let { SeriesKey.of(it) }
+    /** Null only if there is none: what can't be read throws. */
+    private suspend fun keyOf(mangaId: Long): SeriesKey? =
+        db.queryOne("SELECT source_id, remote_url FROM manga WHERE id = ?", mangaId) {
+            SeriesKey(getLong(0)!!, getString(1)!!)
+        }
 
     /** Drops what was picked for series whose library ids are another's by now. */
     suspend fun dropStrays() = picked.get().keys.forEach { val _ = ownOf(it) }
 
-    /** What was picked for the series that is [mangaId] now. What was picked for another is gone. */
+    /**
+     * What was picked for the series that is [mangaId] now. What was picked for another is gone. Where that can't be read
+     * it stays, and none is to be linked yet.
+     */
     private suspend fun ownOf(mangaId: Long): List<Pick> = linking.withLock {
-        val now = keyOf(mangaId)
+        val now = try {
+            keyOf(mangaId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "What was picked for a series waits" }
+            return@withLock emptyList()
+        }
         change(mangaId) { all -> all.mapNotNull { it.of(now) } }
         picked.get()[mangaId].orEmpty()
     }

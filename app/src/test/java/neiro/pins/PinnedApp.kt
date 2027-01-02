@@ -406,6 +406,7 @@ internal class PinnedApp(
             listEntry = ListEntry(tracks, getChapters, mockk { coEvery { await(any()) } returns emptyList() }),
             store = parts.scans,
             choices = parts.choices,
+            db = data.db,
             preferenceStore = store,
         )
 
