@@ -22,12 +22,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadedOnly
-import neiro.home.HomeChoice
 import neiro.home.HomeReader
 import neiro.home.SavedPage
 import neiro.home.SavedPages
 import neiro.place.PlaceReader
 import neiro.place.SeriesStand
+import neiro.place.waitUntil
 import neiro.story.SeriesAhead
 import neiro.uploads.SeriesListFilter
 import tachiyomi.domain.manga.model.Manga
@@ -109,14 +109,23 @@ class SeriesPlace internal constructor(
             scope.launch { from.lists.changes().drop(1).collect { changed.trySend(Unit) } }
             scope.launch { from.loaders.pageByPage.changes.drop(1).collect { changed.trySend(Unit) } }
             read()
+            var change = scope.launch { changes(changed) }
             for (event in changed) {
                 // The reader was just left: its page is a moment away
                 val _ = withTimeoutOrNull(KEEPING_WAIT) { HomeReader.keeping.first { !it } }
                 read()
+                change.cancel()
+                change = scope.launch { changes(changed) }
             }
         } finally {
             handle.close()
         }
+    }
+
+    /** Tells [changed] when the stand says something else by then, though nothing was written. */
+    private suspend fun changes(changed: Channel<Unit>) {
+        waitUntil(stand?.changesAt ?: return)
+        changed.trySend(Unit)
     }
 
     private suspend fun read() {
@@ -125,7 +134,7 @@ class SeriesPlace internal constructor(
         val (found, saved) = withContext(Dispatchers.IO) {
             // Only the first time: later something has changed
             val known = if (stand == null) from.ahead.justRead(mangaId)?.stand else null
-            val stand = known ?: SeriesStand.of(from.reader.of(manga), manga.status in HomeChoice.FINISHED)
+            val stand = known ?: from.reader.of(manga)
             stand to from.saved.of(listOf(mangaId))[mangaId]?.takeIf { page -> stand.chapter?.let(page::isOf) == true }
         }
         val same = stand?.let { it.kind == found.kind && it.chapter?.id == found.chapter?.id && it.page == found.page }

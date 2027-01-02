@@ -49,13 +49,11 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.util.relativeTimeSpanString
-import neiro.home.HomeChoice
+import kotlinx.datetime.LocalDate
 import neiro.home.KeptPicture
 import neiro.home.LoadedPicture
-import neiro.home.nextToRead
 import neiro.live.PlacePage
 import neiro.live.SeriesPlace
-import neiro.live.isSold
 import neiro.look.Quiet
 import neiro.look.TRAY_BUTTON
 import neiro.look.TraySpots
@@ -70,6 +68,7 @@ import neiro.look.lookMotion
 import neiro.look.rememberStill
 import neiro.network.OnReturn
 import neiro.place.SeriesStand
+import neiro.place.nextChapter
 import neiro.preview.firstOf
 import neiro.preview.nextDay
 import neiro.preview.scoreText
@@ -83,8 +82,6 @@ import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 /** What is known of a series before its [SeriesPlace] is: [read] of its [total] chapters, its source's [language]. */
 @Immutable
@@ -100,13 +97,7 @@ class TraySeries(
 
     /** Where it likely stands, for the few frames until that is known. */
     internal val guess: SeriesStand.Kind
-        get() = when {
-            total == 0 -> SeriesStand.Kind.EMPTY
-            read == 0 && lastRead == null -> SeriesStand.Kind.NOT_STARTED
-            read < total -> SeriesStand.Kind.MIDDLE
-            manga.status in HomeChoice.FINISHED -> SeriesStand.Kind.FINISHED
-            else -> SeriesStand.Kind.UP_TO_DATE
-        }
+        get() = SeriesStand.guess(read, total, wasOpen = lastRead != null, manga.status)
 
     internal val isStarted: Boolean
         get() = guess != SeriesStand.Kind.NOT_STARTED && guess != SeriesStand.Kind.EMPTY
@@ -150,6 +141,7 @@ internal fun TrayPanel(
     val context = LocalContext.current
     val stand = place.stand
     val kind = stand?.kind ?: series.guess
+    val expected = if (stand == null) series.manga.nextChapter else stand.expected
     val onRead = { place.read(context) }
     val button = stand?.let { readButton(it, series.manga.asMangaCover(), onClick = onRead) }
     val hasButton = button != null
@@ -186,10 +178,10 @@ internal fun TrayPanel(
             Name(name, actions.onOpenSeries)
             Column(Modifier.weight(1f)) {
                 if (series.hasPage) {
-                    Standing(series, kind, stand?.opens, actions, reason)
+                    Standing(series, kind, expected, actions, reason)
                 } else {
                     reason?.let { Quiet(it) }
-                    InShort(series, kind, stand?.opens, details, actions.onOpenSeries)
+                    InShort(series, kind, expected, details, actions.onOpenSeries)
                 }
             }
             val onDownload = actions.onDownload.takeIf { !series.hasPage && kind == SeriesStand.Kind.MIDDLE }
@@ -246,7 +238,7 @@ private fun Name(name: String, onClick: () -> Unit) {
 private fun ColumnScope.Standing(
     series: TraySeries,
     kind: SeriesStand.Kind,
-    opens: Instant?,
+    expected: LocalDate?,
     actions: TrayActions,
     reason: String?,
 ) {
@@ -271,7 +263,7 @@ private fun ColumnScope.Standing(
     val isFinished = kind == SeriesStand.Kind.FINISHED
     val state = stringResource(if (isFinished) MR.strings.neiro_tray_finished else MR.strings.neiro_story_up_to_date)
     Text(state, Modifier.padding(top = 10.dp), style = appLook.fitted(MaterialTheme.typography.titleMedium, state))
-    series.manga.nextToRead(opens)?.let { nextDay(it, appLocale()) }?.let {
+    expected?.let { nextDay(it, appLocale()) }?.let {
         Quiet(stringResource(MR.strings.neiro_story_next_around, it))
     }
     Box(Modifier.offset(x = (-12).dp)) { ChaptersWord(actions.onOpenSeries) }
@@ -282,11 +274,11 @@ private fun ColumnScope.Standing(
 private fun ColumnScope.InShort(
     series: TraySeries,
     kind: SeriesStand.Kind,
-    opens: Instant?,
+    expected: LocalDate?,
     details: TrayDetails?,
     onOpenSeries: () -> Unit,
 ) {
-    val facts = if (series.isStarted) startedFacts(series, kind, opens) else newFacts(series, kind, details)
+    val facts = if (series.isStarted) startedFacts(series, kind, expected) else newFacts(series, kind, details)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Quiet(facts.dotted(), Modifier.weight(1f))
         // The line keeps its height; the word is as large to the touch as elsewhere
@@ -309,17 +301,18 @@ private fun ColumnScope.InShort(
 }
 
 @Composable
-private fun startedFacts(series: TraySeries, kind: SeriesStand.Kind, opens: Instant?): List<String> = listOfNotNull(
-    stringResource(MR.strings.neiro_read_of, series.read, series.total),
-    when (kind) {
-        SeriesStand.Kind.FINISHED -> stringResource(MR.strings.neiro_tray_finished)
-        SeriesStand.Kind.UP_TO_DATE -> stringResource(MR.strings.neiro_story_up_to_date)
-        else -> series.lastRead?.let { relativeTimeSpanString(it) }
-    },
-    series.manga.nextToRead(opens)?.takeIf { kind == SeriesStand.Kind.UP_TO_DATE }
-        ?.let { nextDay(it, appLocale()) }
-        ?.let { stringResource(MR.strings.neiro_story_next_around, it) },
-)
+private fun startedFacts(series: TraySeries, kind: SeriesStand.Kind, expected: LocalDate?): List<String> =
+    listOfNotNull(
+        stringResource(MR.strings.neiro_read_of, series.read, series.total),
+        when (kind) {
+            SeriesStand.Kind.FINISHED -> stringResource(MR.strings.neiro_tray_finished)
+            SeriesStand.Kind.UP_TO_DATE -> stringResource(MR.strings.neiro_story_up_to_date)
+            else -> series.lastRead?.let { relativeTimeSpanString(it) }
+        },
+        expected?.takeIf { kind == SeriesStand.Kind.UP_TO_DATE }
+            ?.let { nextDay(it, appLocale()) }
+            ?.let { stringResource(MR.strings.neiro_story_next_around, it) },
+    )
 
 @Composable
 private fun newFacts(series: TraySeries, kind: SeriesStand.Kind, details: TrayDetails?): List<String> {
@@ -410,10 +403,9 @@ private fun NoPage(place: SeriesPlace, page: PlacePage.None) =
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // Nobody asked, so not with mobile data he saves
         if (page.offline) OnReturn { place.load(asked = false) }
-        val isLocked = place.stand?.chapter?.isSold(Clock.System.now()) == true
         val message = when {
             page.offline -> MR.strings.neiro_story_offline
-            isLocked -> MR.strings.neiro_view_locked
+            place.stand?.isSold == true -> MR.strings.neiro_view_locked
             page.error != null -> MR.strings.neiro_live_failed
             else -> return@Column
         }

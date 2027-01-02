@@ -25,11 +25,11 @@ dependencies {
 
     implementation(libs.bundles.serialization)
     implementation(libs.bundles.sqldelight)
+    implementation(libs.kotlinx.datetime)
 
     compileOnly(platform(libs.androidx.compose.bom))
     compileOnly(libs.androidx.compose.runtimeAnnotation)
 
     testImplementation(projects.neiro.testing)
-    testImplementation(libs.kotlinx.datetime)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

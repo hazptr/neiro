@@ -26,11 +26,11 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.manga.components.MangaNotesDisplay
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Warning
-import neiro.home.nextChapter
 import neiro.look.Quiet
 import neiro.look.appLocale
 import neiro.look.appLook
 import neiro.look.lookColors
+import neiro.place.nextChapter
 import neiro.preview.SeriesAboutSheet
 import neiro.preview.nextDay
 import neiro.preview.statusText

@@ -1,52 +1,81 @@
 package neiro.place
 
 import dev.zacsweers.metro.Inject
-import eu.kanade.domain.base.BasePreferences
-import eu.kanade.domain.chapter.model.applyFilters
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
-import eu.kanade.tachiyomi.data.download.DownloadManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadedOnly
 import neiro.home.SavedPages
-import neiro.live.isLocked
-import neiro.live.isSold
 import neiro.uploads.ChapterCounts
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.SeriesListFilter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.chapter.service.getChapterSort
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-/** Finds where the user is in a series, from the chapters its page lists. */
+/** Says where the user is in a series: gathers what decides it, which [StandFacts] and [SeriesStand] go by. */
 @Inject
 class PlaceReader(
     private val db: NeiroDb,
     private val downloadedOnly: DownloadedOnly,
     private val savedPages: SavedPages,
+    private val getManga: GetManga,
     private val getChapters: GetChaptersByMangaId,
     private val getExcludedScanlators: GetExcludedScanlators,
-    private val basePreferences: BasePreferences,
-    private val downloadManager: DownloadManager,
     private val lists: SeriesListFilter,
 ) {
-    /** How many of the chapters [ahead] in [manga] its page lists. */
-    fun left(manga: Manga, ahead: List<Chapter>): Int =
-        ahead.applyFilters(manga, basePreferences.downloadedOnly.get(), downloadManager).size
-
     /**
-     * The place in [manga]. [open] is the chapter the reader has open, as it is now, with its mark: History and the
-     * chapter's progress are written while the reader closes. [read] are its chapters without the groups the reader hid,
-     * and all, if they are read already. A chapter that opens later than [now] is locked.
+     * Where the user is in [manga]. [open] is the chapter the reader has open, as it is now, with its mark: History and
+     * the chapter's progress are written while the reader closes. [read] are its chapters without the groups the reader
+     * hid, and all, if they are read already. A chapter that opens later than [now] is locked.
      */
     suspend fun of(
         manga: Manga,
         open: Pair<Chapter, ReadMark>? = null,
         read: Pair<List<Chapter>, List<Chapter>>? = null,
         now: Instant = Clock.System.now(),
-    ): Place {
+    ): SeriesStand = withContext(Dispatchers.IO) {
+        val zone: TimeZone = TimeZoneContext.System.currentTimeZone()
+        SeriesStand.of(facts(manga, marks(manga, open?.second), now, open?.first, read), now, zone)
+    }
+
+    /** The chapters of [manga] to read next, in reading order, as far as they can be read. */
+    suspend fun ahead(manga: Manga): List<Chapter> = withContext(Dispatchers.IO) {
+        val now = Clock.System.now()
+        facts(manga, marks(manga), now).ahead(now)
+    }
+
+    /** What [manga] goes on with after its chapter [chapterId], see [StandFacts.after]. */
+    suspend fun after(mangaId: Long, chapterId: Long): Chapter? = withContext(Dispatchers.IO) {
+        val now = Clock.System.now()
+        getManga.await(mangaId)?.let { facts(it, emptyList(), now).after(chapterId, now) }
+    }
+
+    /** The same after the chapter read last of all. */
+    suspend fun afterLast(): Chapter? = db.queryOne(
+        "SELECT manga_id, chapter_id FROM history WHERE read_at > 0 ORDER BY read_at DESC LIMIT 1",
+    ) { getLong(0)!! to getLong(1)!! }?.let { (mangaId, chapterId) -> after(mangaId, chapterId) }
+
+    /** The chapters round the user's place in the series [mangaId]; null when it's gone. */
+    suspend fun near(mangaId: Long): NearChapters? = withContext(Dispatchers.IO) {
+        val now = Clock.System.now()
+        getManga.await(mangaId)?.let { facts(it, marks(it), now).near(now) }
+    }
+
+    /** How many chapters [manga] has, as the library counts them. */
+    suspend fun counts(manga: Manga): ChapterCounts =
+        ChapterListFilter.counts(getChapters.await(manga.id, applyScanlatorFilter = true), lists.counting(manga))
+
+    /** The History of [manga], newest first, with the mark of the chapter that is [open]. */
+    private suspend fun marks(manga: Manga, open: ReadMark? = null): List<ReadMark> {
         // A page is kept only of a chapter that was read in
         val kept = savedPages.of(listOf(manga.id))[manga.id]?.chapterId
         val marks = db.query(
@@ -59,8 +88,25 @@ class PlaceReader(
             val chapterId = getLong(0)!!
             ReadMark(chapterId, getLong(1)!!, getLong(2) ?: 0L, moved = chapterId == kept)
         }
+        if (open == null) return marks
+        val (same, others) = marks.partition { it.chapterId == open.chapterId }
+        return listOf(
+            open.copy(
+                duration = open.duration + same.sumOf { it.duration },
+                moved = open.moved || same.any { it.moved },
+            ),
+        ) + others
+    }
+
+    private suspend fun facts(
+        manga: Manga,
+        marks: List<ReadMark>,
+        now: Instant,
+        open: Chapter? = null,
+        read: Pair<List<Chapter>, List<Chapter>>? = null,
+    ): StandFacts {
         fun current(chapters: List<Chapter>) =
-            if (open == null) chapters else chapters.map { if (it.id == open.first.id) open.first else it }
+            if (open == null) chapters else chapters.map { if (it.id == open.id) open else it }
 
         val all = current(read?.second ?: getChapters.await(manga.id))
         val listed = if (read != null) {
@@ -70,48 +116,31 @@ class PlaceReader(
         } else {
             current(getChapters.await(manga.id, applyScanlatorFilter = true))
         }
-        val opened = if (open == null) {
-            marks
-        } else {
-            val (same, others) = marks.partition { it.chapterId == open.first.id }
-            val mark = open.second
-            listOf(
-                mark.copy(
-                    duration = mark.duration + same.sumOf { it.duration },
-                    moved = mark.moved || same.any { it.moved },
-                ),
-            ) + others
-        }
-        val settings = lists.counting(manga)
-        val counted = ChapterListFilter.counted(listed, settings)
-        // Of the locked ones, those the user has all the same: downloaded, or a page of them turned
-        val sold = counted.filter { !it.read && it.isSold(now) }
-        val held = if (sold.isEmpty()) {
-            emptySet()
-        } else {
-            opened.filter { it.moved }.mapTo(HashSet()) { it.chapterId } + downloadedOnly.stored(manga, sold)
-        }
-        fun isLocked(chapter: Chapter) = !chapter.read && chapter.isLocked(now, held)
-        // The upload last read in, or the one picked for its chapter since
-        val last = opened.firstOrNull()
-        val picked = last?.let { ChapterListFilter.picked(counted, settings, it.chapterId) }
-        val shown = ChapterListFilter
-            .readThrough(counted, settings, keepId = picked?.id ?: last?.chapterId, ::isLocked)
-            .sortedWith(getChapterSort(manga, listed, sortDescending = false))
-        val downloaded = downloadedOnly.of(manga, shown)
-        if (last == null || picked == null || picked.id == last.chapterId) {
-            return Place.of(shown, all, opened, now, held).within(shown, downloaded)
-        }
-        val isBegun = last.moved || all.any { it.id == last.chapterId && it.lastPageRead > 0 }
-        val marked = listOf(last.copy(chapterId = picked.id, moved = isBegun)) + opened.drop(1)
-        return Place.of(shown, all, marked, now, held).within(shown, downloaded)
+        val downloadedAlone = downloadedOnly.of(manga, listed)
+        return StandFacts(
+            manga = manga,
+            listed = listed,
+            all = all,
+            marks = marks,
+            settings = lists.counting(manga),
+            downloaded = downloadedAlone ?: storedOf(manga, StandFacts.sold(listed, now)),
+            onlyDownloaded = downloadedAlone != null,
+        )
     }
 
-    /** How many chapters [manga] has, as the library counts them. */
-    suspend fun counts(manga: Manga): ChapterCounts =
-        ChapterListFilter.counts(getChapters.await(manga.id, applyScanlatorFilter = true), lists.counting(manga))
+    private suspend fun storedOf(manga: Manga, chapters: List<Chapter>): Set<Long> =
+        if (chapters.isEmpty()) emptySet() else downloadedOnly.stored(manga, chapters)
 
     private companion object {
         const val MARKS = 40
+    }
+}
+
+/** Returns once it is [at], by the device's clock: a delay alone stands still while the device sleeps. */
+suspend fun waitUntil(at: Instant) {
+    while (true) {
+        val left = at - Clock.System.now()
+        if (!left.isPositive()) return
+        delay(left.coerceAtMost(1.minutes))
     }
 }

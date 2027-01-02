@@ -53,6 +53,8 @@ exports series asks `HiddenSeries`:** lists, search, duplicates, statistics, the
 - A list whose first rows can change has `StaysAtStart`, or it opens below what is new.
 - A list that isn't read yet is null, not empty, or the page says there is nothing.
 - A new list on a tab needs our scroller, or `rememberBarList()` as its state, or the bars don't know where it ends.
+- Home knows nothing of chapters. `StandQueries` names the series that may have something to read, one too many rather than one
+  too few, and only those are asked where the user is in them ([series.md](series.md#where-the-user-is)).
 - A suggestion on Home goes by the same checks as in `Discovery`: one added there goes into `KeptRow` too.
 
 ## Browse

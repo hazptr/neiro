@@ -1,20 +1,15 @@
 package neiro.home
 
-import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
-import neiro.place.Place
-import tachiyomi.domain.chapter.model.Chapter
+import neiro.place.SeriesStand
 import tachiyomi.domain.manga.model.ContentRating
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.MangaStatus
-import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** A series Home may show, with where the user is in it. */
@@ -22,21 +17,16 @@ data class HomeCandidate(
     val manga: Manga,
     /** When it was last read, in epoch milliseconds; null without History. */
     val lastRead: Long?,
-    val place: Place,
-)
+    val stand: SeriesStand,
+) {
+    /** Whether there is a chapter to go on with. */
+    val goesOn: Boolean get() = stand.kind == SeriesStand.Kind.MIDDLE
+}
 
 /** How long ago a series was last read: [count] of [unit]. */
 data class Away(val count: Int, val unit: Unit) {
     enum class Unit { WEEKS, MONTHS, YEARS }
 }
-
-/** The day its next chapter is expected, of a series that goes on. */
-val Manga.nextChapter: LocalDate?
-    get() = nextUpdate?.takeIf { status in HomeChoice.GOING_ON }
-
-/** The day there is more to read of a series that is up to date: when the next chapter [opens], else [nextChapter]. */
-fun Manga.nextToRead(opens: Instant?): LocalDate? =
-    opens?.toLocalDateTime(TimeZoneContext.System.currentTimeZone())?.date ?: nextChapter
 
 /** Which series Home shows, and where. Times are in epoch milliseconds. */
 object HomeChoice {
@@ -62,39 +52,33 @@ object HomeChoice {
     /** Days from today on that a chapter is expected soon in. */
     private const val SOON = 7
 
-    /** The states a next chapter is waited for in. Many sources don't name one. */
-    val GOING_ON = setOf(MangaStatus.Ongoing, MangaStatus.Unknown)
-
-    /** Read chapters that make a series one the user started, not one they tried. */
-    const val STARTED = 3
-
     /**
      * When [candidate] was last read or got a new chapter since, whichever is later, if it is one the user is in; null
      * when it isn't.
      */
-    fun inSince(candidate: HomeCandidate, now: Long): Long? =
-        newChapters(candidate, now).maxOfOrNull { it.dateFetch.toEpochMilliseconds() }
-            ?: candidate.lastRead?.takeIf { isLeft(candidate, it, now) }
+    fun inSince(candidate: HomeCandidate, now: Long): Long? = news(candidate, now)?.last?.toEpochMilliseconds()
+        ?: candidate.lastRead?.takeIf { isLeft(candidate, it, now) }
 
     /**
      * Whether something was left to read when the user stopped, at [lastRead]: chapters that came later are new ones.
-     * Series outside the library count once a few chapters are read.
+     * Series outside the library count once the user has begun them.
      */
     private fun isLeft(candidate: HomeCandidate, lastRead: Long, now: Long): Boolean {
-        val next = candidate.place.next ?: return false
         if (lastRead < now - STOPPED.inWholeMilliseconds) return false
-        if (!candidate.manga.favorite && candidate.place.readCount < STARTED) return false
-        return candidate.place.halfway || next.dateFetch.toEpochMilliseconds() <= lastRead
+        if (!candidate.manga.favorite && !candidate.stand.hasBegun) return false
+        return candidate.stand.wasLeft(Instant.fromEpochMilliseconds(lastRead))
     }
 
-    /** The chapters that came since [candidate] was last read, to a library series that was nearly caught up. */
-    fun newChapters(candidate: HomeCandidate, now: Long): List<Chapter> {
-        val added = candidate.manga.favoriteAt?.toEpochMilliseconds() ?: return emptyList()
-        val lastRead = candidate.lastRead ?: return emptyList()
-        if (candidate.place.next == null || lastRead < following(now)) return emptyList()
+    /** What came since [candidate] was last read, to a library series that was nearly caught up; null for nothing. */
+    fun news(candidate: HomeCandidate, now: Long): SeriesStand.News? {
+        val added = candidate.manga.favoriteAt?.toEpochMilliseconds() ?: return null
+        val lastRead = candidate.lastRead ?: return null
+        if (lastRead < following(now)) return null
         val since = maxOf(added, lastRead, now - STOPPED.inWholeMilliseconds)
-        val (fresh, older) = candidate.place.ahead.partition { it.dateFetch.toEpochMilliseconds() > since }
-        return if (older.size > BEHIND) emptyList() else fresh
+        return candidate.stand.newSince(Instant.fromEpochMilliseconds(since)).takeIf {
+            it.count > 0 &&
+                it.older <= BEHIND
+        }
     }
 
     /** When a chapter is expected soon: today and the days after it, in epoch days. */
@@ -105,19 +89,9 @@ object HomeChoice {
 
     /** Whether [candidate] is read to its end, not long ago, and its next chapter is expected [soon]. */
     fun isWaiting(candidate: HomeCandidate, now: Long, soon: LongRange): Boolean = candidate.manga.favorite &&
-        candidate.place.isReadToEnd &&
+        candidate.stand.isReadToEnd &&
         (candidate.lastRead ?: 0) >= now - STOPPED.inWholeMilliseconds &&
-        candidate.manga.nextChapter?.toEpochDays()?.let { it in soon } == true
-
-    /**
-     * The minutes the chapter to go on with still takes at the [Place.pace], [share] of it read. Null when that can't be
-     * told, also of a chapter left halfway without a known share.
-     */
-    fun minutes(place: Place, share: Double?): Int? {
-        val pace = place.pace ?: return null
-        if (place.next == null || (share == null && place.halfway)) return null
-        return (pace * (1 - (share ?: 0.0)) / 1.minutes.inWholeMilliseconds).roundToInt().coerceAtLeast(1)
-    }
+        candidate.stand.expected?.toEpochDays()?.let { it in soon } == true
 
     /** How long ago [lastRead] was, once that is a break. */
     fun away(lastRead: Long?, now: Long): Away? {
@@ -144,8 +118,8 @@ object HomeChoice {
 
     /** Whether [candidate] is one to go on with: a started library series not read for a while, with more to read. */
     fun isStopped(candidate: HomeCandidate, now: Long): Boolean = candidate.manga.favorite &&
-        candidate.place.next != null &&
-        candidate.place.readCount >= STARTED &&
+        candidate.goesOn &&
+        candidate.stand.hasBegun &&
         (candidate.lastRead == null || candidate.lastRead < now - STOPPED.inWholeMilliseconds)
 
     /** The day it is here, counted from 1970. */
@@ -158,9 +132,6 @@ object HomeChoice {
     fun isAdult(manga: Manga, adultSources: Set<Long>): Boolean = manga.source in adultSources ||
         manga.contentRating == ContentRating.Adults ||
         manga.genre.orEmpty().any { it.trim().lowercase() in ADULT_GENRES }
-
-    /** The states that go first among the stopped ones: nothing more to wait for. */
-    val FINISHED = setOf(MangaStatus.Completed, MangaStatus.PublishingFinished)
 
     private val ADULT_GENRES = setOf(
         "18+", "+18", "r18", "r-18", "r18+", "r-18+", "nsfw", "adult", "adults", "adults only", "adult content",

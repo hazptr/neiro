@@ -19,7 +19,6 @@ import logcat.LogPriority
 import mihon.data.cache.ChapterCache
 import neiro.downloads.NotOnSource
 import neiro.downloads.SeriesFiles
-import neiro.live.isSold
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.model.Chapter
@@ -59,7 +58,6 @@ class LoadAhead(
             downloadedOnly = basePreferences.downloadedOnly.get(),
             incognito = getIncognitoState.await(manga.source),
             stored = chapter.url in NotOnSource.kept(manga) || files.isStored(manga, chapter, source),
-            sold = chapter.isSold(Clock.System.now()),
         )
         if (conditions.allow) start.load(chapter, source, series.page?.top?.page)
     }
@@ -78,10 +76,8 @@ class LoadAhead(
         val incognito: Boolean,
         /** On the device: there is nothing to load. */
         val stored: Boolean,
-        /** Its source won't give it for free. */
-        val sold: Boolean,
     ) {
-        val allow: Boolean get() = unmetered && !downloadedOnly && !incognito && !stored && !sold
+        val allow: Boolean get() = unmetered && !downloadedOnly && !incognito && !stored
     }
 }
 

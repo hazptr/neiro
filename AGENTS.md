@@ -35,9 +35,10 @@ Before you write: which part owns this? If its answer is wrong, change it there.
 | Question | Owner |
 |---|---|
 | Which chapters a series shows, and how many | `SeriesListFilter`. Its rule is `ChapterListFilter` in `:neiro:series`, `ShownUploads` and `ChapterListCounts` go by it |
-| Where the user is in a series | `PlaceReader` reads the `Place`, `SeriesStand` says what that means |
+| Where the user is in a series, what comes next, and when that changes | `SeriesStand` in `:neiro:series`. `PlaceReader` gathers the facts for it |
+| Which series of the library may have something to read | `StandQueries` in `:neiro:series` |
 | In which order chapters go by number | `NumberOrder`, in `domain` |
-| Which chapters to download next | `SeriesDownloads` |
+| Which chapters to download | `SeriesDownloads`. The next ones are `PlaceReader.ahead` |
 | Whose a downloaded file is, whether a chapter is downloaded, deleting files | `SeriesFiles`, over `DownloadIndex` in `:neiro:series` |
 | Which folder downloads are in | `DownloadLocation`. `FolderRequest` asks the user for one |
 | What the download queue waits for, and what failed | `DownloadQueue` |
@@ -78,7 +79,7 @@ Don't copy the way Mihon's code does these, nor older files of ours that still d
 | a class or composable that fetches what it needs (`metroGraph`, `.instance`) | the constructor gets it. A page makes its view model, a worker or receiver fetches once and hands on | `SeriesListFilter`, `Tracking` |
 | one view model for everything | one per page. It holds what is shown, selected and open, and turns a tap into one call to the owner | `EditDetailsViewModel` with `EditSession` |
 | a view model that hands out its stores | values and functions. A store is `private` in its owner | the same |
-| deciding while drawing | a plain function: facts in, answer out, without `suspend`, clock, network, database or `Context` | `ChapterListFilter`, `TrackLists` |
+| deciding while drawing | a plain function: facts in, answer out, without `suspend`, clock, network, database or `Context` | `SeriesStand`, `TrackLists` |
 | several writers of one fact | one owner with `change(id) { … }`, in one transaction | `SeriesEditStore` |
 | objects anybody can change | a `data class` of `val`s. The owner makes the next one | `EditSession` |
 | a base class with rules | an interface for what differs, a function for what is the same | `DetailsSite` |

@@ -71,20 +71,18 @@ class LoadAheadTest {
     }
 
     @Test
-    fun `only on an unmetered network, for what the source gives and the reader has not`() {
+    fun `only on an unmetered network, for what the reader has not`() {
         val fine = LoadAhead.Conditions(
             unmetered = true,
             downloadedOnly = false,
             incognito = false,
             stored = false,
-            sold = false,
         )
         fine.allow shouldBe true
         fine.copy(unmetered = false).allow shouldBe false
         fine.copy(downloadedOnly = true).allow shouldBe false
         fine.copy(incognito = true).allow shouldBe false
         fine.copy(stored = true).allow shouldBe false
-        fine.copy(sold = true).allow shouldBe false
     }
 
     @Test

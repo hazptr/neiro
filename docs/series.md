@@ -13,6 +13,20 @@
   goes by the old sort.
 - Blocked groups are added to a series the first time it lists them (`ChapterUploadsSeeder`).
 
+## Where the user is
+
+`SeriesStand` is the one answer: Home, the tray, the library's Continue, History and "Download next" ask `PlaceReader` and show
+it. `Place`, which works it out, is `internal`. **Don't look at a chapter's lock, group or language to find the next one.**
+
+- **A locked chapter is never passed over.** With the next one locked there is nothing to go on with, whatever is open behind
+  it. One that is downloaded or begun can be read, and another upload that is open stands for a locked one, but not for one the
+  user picked.
+- What a series' list is filtered to (read, downloaded, bookmarked, Locked) doesn't change where the user is. Hidden groups and
+  languages and the choice of upload do.
+- History asks for what comes after the chapter of its row (`PlaceReader.after`): that one until it's finished.
+- Nothing is written when a chapter opens. Who stays on screen waits for `changesAt` (`waitUntil`) and asks again.
+- A chapter that opened is new from then on, and so are those behind it: nobody could go on to them before.
+
 ## Numbers and order
 
 - Mihon's `Chapter.volume` and `number` are `MangaOrdinal`, where 1.10 comes after 1.9 and 19a isn't 19.1. Ours reckon with a

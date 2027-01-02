@@ -1,6 +1,8 @@
 package neiro.home
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -13,8 +15,11 @@ import mihon.core.common.MangaOrdinal
 import neiro.db.TestDatabase
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
-import neiro.place.Place
 import neiro.place.ReadMark
+import neiro.place.SeriesStand
+import neiro.place.StandFacts
+import neiro.uploads.ChapterListFilter
+import neiro.uploads.ChapterUploads
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -36,11 +41,14 @@ class HomeDataTest {
     lateinit var dir: File
 
     private val test = TestDatabase()
-    private val now = 1_000.days.inWholeMilliseconds
+    private var now = 1_000.days.inWholeMilliseconds
+
+    /** How far the time that is waited for has come. */
+    private val opening = MutableStateFlow(Instant.DISTANT_PAST)
     private fun ago(days: Int) = now - days.days.inWholeMilliseconds
 
     private val series = HashMap<Long, Manga>()
-    private val places = HashMap<Long, Place>()
+    private val facts = HashMap<Long, StandFacts>()
     private val hidden = MutableStateFlow(emptySet<SeriesKey>())
     private val adultSources = MutableSharedFlow<Set<Long>>(replay = 1)
     private val downloads = MutableSharedFlow<Unit>()
@@ -57,11 +65,11 @@ class HomeDataTest {
             db = test.db,
             savedPages = pages,
             getManga = series::get,
-            place = {
-                looked += it.id
-                places[it.id] ?: Place()
+            stand = { manga, now ->
+                looked += manga.id
+                facts[manga.id]?.let { SeriesStand.of(it, now, TimeZoneContext.System.currentTimeZone()) }
+                    ?: SeriesStand(SeriesStand.Kind.EMPTY)
             },
-            left = { _, ahead -> ahead.size },
             isPaged = { it.id !in strips },
             isHidden = {
                 check(it.id != unreadable)
@@ -78,6 +86,7 @@ class HomeDataTest {
             editedStatuses = test.edits::statuses,
             pageShape = { page -> 0.7f.takeIf { page.file != null } },
             now = { now },
+            until = { at -> opening.first { it >= at } },
         )
     }
 
@@ -126,8 +135,7 @@ class HomeDataTest {
         val marks = listOf(ReadMark(id * 100 + 5, ago(lastRead ?: 0), 60_000))
         // Nearly caught up when its chapters are new
         val listed = if (fetched < 14) chapters.take(7) else chapters
-        places[id] = Place.of(listed, listed, marks, Instant.fromEpochMilliseconds(now), held = emptySet())
-        series[id] = change(
+        val manga = change(
             Manga.create().copy(
                 id = id,
                 source = 1,
@@ -137,6 +145,24 @@ class HomeDataTest {
                 status = status,
             ),
         )
+        series[id] = manga
+        facts[id] = facts(manga, listed, marks)
+    }
+
+    private fun facts(manga: Manga, chapters: List<Chapter>, marks: List<ReadMark>, downloaded: Set<Long>? = null) =
+        StandFacts(
+            manga = manga,
+            listed = chapters,
+            marks = marks,
+            settings = ChapterListFilter.Settings(emptySet(), ChapterUploads.Mode.ALL_UPLOADS, emptyList(), emptySet()),
+            downloaded = downloaded.orEmpty(),
+            onlyDownloaded = downloaded != null,
+        )
+
+    /** Changes the chapters of the series [id], and its History to [marks]. */
+    private fun chapters(id: Long, marks: List<ReadMark>? = null, change: (Chapter) -> Chapter) {
+        val old = facts.getValue(id)
+        facts[id] = facts(old.manga, old.listed.map(change), marks ?: old.marks)
     }
 
     private fun dayIn(days: Int) =
@@ -147,8 +173,7 @@ class HomeDataTest {
         val next = dayIn(due)
         series(id, lastRead) { change(it.copy(nextUpdate = next)) }
         test.exec("UPDATE manga SET state_chapter_next_update = ? WHERE id = ?", next.toEpochDays(), id)
-        val end = Chapter.create().copy(id = id * 100 + 10, number = MangaOrdinal.parse("10"), read = true)
-        places[id] = Place(anchor = end, readCount = 10)
+        chapters(id, listOf(ReadMark(id * 100 + 10, ago(lastRead), 60_000))) { it.copy(read = true) }
     }
 
     private suspend fun content(until: (HomeContent) -> Boolean = { it.complete }): HomeContent =
@@ -177,7 +202,7 @@ class HomeDataTest {
         ready()
         data.next() shouldBe null
         series(1, lastRead = 1)
-        places[1] = Place(anchor = places.getValue(1).anchor)
+        chapters(1) { it.copy(read = true) }
         data.next() shouldBe null
     }
 
@@ -258,7 +283,9 @@ class HomeDataTest {
     fun `with everything read the last one stays, until a new chapter comes`() = runBlocking<Unit> {
         listOf(1L, 2L).forEach {
             series(it, lastRead = it.toInt())
-            places[it] = Place(anchor = Chapter.create().copy(id = it * 100 + 10, number = MangaOrdinal.parse("10")))
+            chapters(it, listOf(ReadMark(it * 100 + 10, ago(it.toInt()), 60_000))) { chapter ->
+                chapter.copy(read = true)
+            }
         }
         ready()
         content().reading.single().let {
@@ -292,33 +319,61 @@ class HomeDataTest {
     }
 
     @Test
-    fun `with the next chapter locked a series is off Home until it opens`() = runBlocking<Unit> {
+    fun `with the next chapter locked a series is off Home until the moment it opens`() = runBlocking<Unit> {
         // Read last, and with a chapter expected soon
         caughtUp(2, lastRead = 1, due = 1)
         val opens = Instant.fromEpochMilliseconds(now) + 3.days
-        val chapters = (1L..7L).map {
-            val chapter = Chapter.create().copy(
-                id = 200 + it,
-                mangaId = 2,
-                number = MangaOrdinal("$it"),
-                read = it <= 5,
-            )
-            // The newest is free
-            if (it == 6L) chapter.copy(contentAccess = ContentAccess.Scheduled(opens)) else chapter
+        chapters(2, listOf(ReadMark(205, ago(1), 60_000))) {
+            when (it.id) {
+                in 201L..205L -> it
+
+                206L -> it.copy(read = false, contentAccess = ContentAccess.Scheduled(opens))
+
+                // Those behind it are free
+                else -> it.copy(read = false)
+            }
         }
-        fun place(at: Instant) =
-            Place.of(chapters, chapters, listOf(ReadMark(205, ago(1), 60_000)), at, held = emptySet())
-        places[2] = place(Instant.fromEpochMilliseconds(now))
         ready()
         content().reading.ids() shouldBe emptyList()
         series(1, lastRead = 2)
         test.db.mihonChanged("chapter")
         content { it.complete && it.reading.isNotEmpty() }.reading.ids() shouldBe listOf(1L)
-        places[2] = place(opens)
-        test.db.mihonChanged("chapter")
-        val first = content { it.complete && it.reading.firstOrNull()?.mangaId == 2L }.reading.first()
-        first.chapterId shouldBe 206
-        first.left shouldBe 2
+        // Nothing is written then
+        val shown = async(start = CoroutineStart.UNDISPATCHED) {
+            content { it.complete && it.reading.firstOrNull()?.mangaId == 2L }.reading.first()
+        }
+        now = opens.toEpochMilliseconds()
+        opening.value = opens
+        shown.await().let {
+            it.chapterId shouldBe 206
+            it.left shouldBe 5
+            // Nobody could go on to those behind it before
+            it.newCount shouldBe 5
+        }
+    }
+
+    @Test
+    fun `a chapter that opens in a series Home doesn't look into brings it back`() = runBlocking<Unit> {
+        series(1, lastRead = 1)
+        // Read before those that count, with something new since
+        series(2, lastRead = 50)
+        val opens = Instant.fromEpochMilliseconds(now) + 1.days
+        chapters(2) {
+            when {
+                it.id == 206L -> it.copy(contentAccess = ContentAccess.Scheduled(opens))
+                else -> it
+            }
+        }
+        test.exec(
+            "UPDATE chapter SET remote_content_access = 3, remote_unlock_at = ? WHERE id = 206",
+            opens.toEpochMilliseconds(),
+        )
+        ready()
+        content().reading.ids() shouldBe listOf(1L)
+        val shown = async(start = CoroutineStart.UNDISPATCHED) { content { it.complete && it.reading.size == 2 } }
+        now = opens.toEpochMilliseconds()
+        opening.value = opens
+        shown.await().reading.ids() shouldBe listOf(1L, 2L)
     }
 
     @Test
@@ -358,7 +413,7 @@ class HomeDataTest {
     fun `a large library is looked into no further than a small one`() = runBlocking<Unit> {
         (1L..200L).forEach { caughtUp(it, lastRead = 30, due = 1) }
         // Unread chapters its own lists hide or not: only looking tells
-        (1L..200L).forEach { places[it] = Place() }
+        facts.clear()
         ready()
         content().reading shouldBe emptyList()
         looked.distinct().size shouldBe looked.size
@@ -367,9 +422,10 @@ class HomeDataTest {
 
     @Test
     fun `the line says what is left, and after a break when it was read`() = runBlocking<Unit> {
-        listOf(1 to 13, 2 to 20).forEach { (id, lastRead) ->
-            series(id.toLong(), lastRead)
-            places[id.toLong()] = places.getValue(id.toLong()).copy(pace = 300_000)
+        listOf(1L to 13, 2L to 20).forEach { (id, lastRead) ->
+            series(id, lastRead)
+            // Five minutes each
+            chapters(id, (5 downTo 1).map { ReadMark(id * 100 + it, ago(lastRead), 300_000) }) { it }
         }
         ready()
         val (first, second) = content().reading
@@ -466,13 +522,12 @@ class HomeDataTest {
     fun `a picture of another page of its chapter doesn't show`() = runBlocking<Unit> {
         series(1, lastRead = 1)
         pages.save(SavedPage(1, 106, 0.4, 3, null, PageCrop.FULL, pages.newFile(1), now)) { it.write(1) }
-        val place = places.getValue(1)
-        places[1] = place.copy(next = place.next!!.copy(lastPageRead = 6))
+        chapters(1) { if (it.id == 106L) it.copy(lastPageRead = 6) else it }
         ready()
         content().reading.single().page shouldBe null
         content().reading.single().share shouldBe null
-        SavedPage(1, 106, 0.4, 6, null, PageCrop.FULL, pages.newFile(1), now).isOf(places.getValue(1).next!!) shouldBe
-            true
+        SavedPage(1, 106, 0.4, 6, null, PageCrop.FULL, pages.newFile(1), now)
+            .isOf(facts.getValue(1).listed.single { it.id == 106L }) shouldBe true
     }
 
     @Test
@@ -487,15 +542,15 @@ class HomeDataTest {
     @Test
     fun `with Downloaded only on it goes on with a downloaded chapter, as downloads come and go`() = runBlocking<Unit> {
         series(1, lastRead = 1)
-        val place = places.getValue(1)
-        places[1] = place.copy(downloaded = emptyList())
+        val (manga, chapters, marks) = facts.getValue(1).let { Triple(it.manga, it.listed, it.marks) }
+        facts[1] = facts(manga, chapters, marks, downloaded = emptySet())
         ready()
         content().reading.single().let {
             it.isMissing shouldBe true
             it.isUpToDate shouldBe false
             it.chapterId shouldBe 106
         }
-        places[1] = place.copy(downloaded = place.ahead.drop(2))
+        facts[1] = facts(manga, chapters, marks, downloaded = setOf(101, 108, 109))
         downloads.emit(Unit)
         content { it.complete && it.reading.single().chapterId == 108L }.reading.single().isMissing shouldBe false
     }

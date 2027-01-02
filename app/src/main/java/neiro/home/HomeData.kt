@@ -7,6 +7,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.base.BasePreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -25,25 +26,25 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
-import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import neiro.chapters.chapterNumber
-import neiro.chapters.isRecognizedNumber
-import neiro.chapters.toChapterNumber
 import neiro.data.db.NeiroDb
 import neiro.details.SeriesEditStore
 import neiro.downloads.DownloadedOnly
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.live.PageByPage
-import neiro.place.Place
 import neiro.place.PlaceReader
+import neiro.place.SeriesStand
+import neiro.place.StandQueries
+import neiro.place.goesOn
+import neiro.place.isOver
+import neiro.place.waitUntil
 import neiro.preview.bannerSource
 import neiro.preview.shownBanner
 import neiro.series.SeriesSettings
 import neiro.updates.NewChapters
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
 import tachiyomi.domain.manga.model.Manga
@@ -54,6 +55,7 @@ import tachiyomi.domain.updates.model.UpdatesWithRelations
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 /** A series on Home and the chapter it goes on with, or the last one when it [isUpToDate]. */
@@ -121,8 +123,7 @@ class HomeData internal constructor(
     private val db: NeiroDb,
     private val savedPages: SavedPages,
     private val getManga: suspend (Long) -> Manga?,
-    private val place: suspend (Manga) -> Place,
-    private val left: (Manga, List<Chapter>) -> Int,
+    private val stand: suspend (Manga, now: Instant) -> SeriesStand,
     private val isPaged: (Manga) -> Boolean,
     private val isHidden: (Manga) -> Boolean,
     private val hide: (SeriesKey, Boolean) -> Unit,
@@ -139,6 +140,7 @@ class HomeData internal constructor(
     private val editedStatuses: suspend () -> Map<Long, MangaStatus>,
     private val pageShape: (SavedPage) -> Float? = PageImages::shapeOf,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val until: suspend (Instant) -> Unit = ::waitUntil,
 ) {
 
     @Inject
@@ -160,8 +162,7 @@ class HomeData internal constructor(
         db = db,
         savedPages = savedPages,
         getManga = getManga::await,
-        place = { placeReader.of(it) },
-        left = placeReader::left,
+        stand = { manga, now -> placeReader.of(manga, now = now) },
         isPaged = pageByPage::isPaged,
         isHidden = { seriesSettings.get(SeriesKey.of(it), SeriesSettings.HOME_HIDDEN) != null },
         hide = { key, hidden -> seriesSettings.set(key, SeriesSettings.HOME_HIDDEN, if (hidden) "1" else null) },
@@ -178,6 +179,7 @@ class HomeData internal constructor(
         editedStatuses = edits::statuses,
     )
 
+    private val queries = StandQueries(db)
     private val scope = CoroutineScope(SupervisorJob())
     private val hiddenChanges = MutableStateFlow(0)
     private val rules = combine(HiddenSeries.hidden, adultSources, showAdult, hiddenChanges) { locked, adult, show, _ ->
@@ -238,10 +240,7 @@ class HomeData internal constructor(
             if (mangaId !in above && visible(mangaId, rules) != null) found += ofSeries
         }
         if (found.isEmpty()) return emptyList()
-        val numbers = db.query(
-            "SELECT id, remote_number FROM chapter WHERE id IN (SELECT value FROM json_each(?))",
-            Json.encodeToString(found.flatten().map { it.chapterId }),
-        ) { getLong(0)!! to getString(1).toChapterNumber() }.toMap()
+        val numbers = queries.numbers(found.flatten().map { it.chapterId })
         return found.map { NewSeries.of(it, numbers) }
     }
 
@@ -261,6 +260,7 @@ class HomeData internal constructor(
         try {
             var last = content.value
             var restarts = 0
+            var change: Job? = null
             for (event in changed) {
                 val current = rules ?: continue
                 // The reader was just left: its page is a moment away, and Home changes once
@@ -289,6 +289,13 @@ class HomeData internal constructor(
                     val full = read.waiting(reading)
                     send(full)
                     last = full
+                    change?.cancel()
+                    change = read.changesAt()?.let { at ->
+                        launch {
+                            until(at)
+                            changed.trySend(Unit)
+                        }
+                    }
                     logcat { "Home: ${reading.size} series in $first, everything in ${started.elapsedNow()}" }
                 } catch (e: CancellationException) {
                     throw e
@@ -311,6 +318,7 @@ class HomeData internal constructor(
         private val series = HashMap<Long, Manga?>()
         private val candidates = HashMap<Long, HomeCandidate?>()
         private lateinit var lastReads: Map<Long, Long>
+        private lateinit var arrivals: Map<Long, StandQueries.Arrivals>
         private lateinit var statuses: Map<Long, MangaStatus>
 
         /** [visible], read once. */
@@ -319,12 +327,20 @@ class HomeData internal constructor(
             return series[mangaId]
         }
 
-        /** [shown] with the user's place in it. */
+        /** [shown] with where the user is in it. */
         private suspend fun candidate(mangaId: Long): HomeCandidate? {
             if (mangaId in candidates) return candidates[mangaId]
-            return shown(mangaId)?.let { HomeCandidate(it, lastReads[mangaId], place(it)) }
+            return shown(mangaId)?.let {
+                HomeCandidate(it, lastReads[mangaId], stand(it, Instant.fromEpochMilliseconds(time)))
+            }
                 .also { candidates[mangaId] = it }
         }
+
+        /** When something else is to be read, though nothing was written. */
+        fun changesAt(): Instant? = (
+            arrivals.values.mapNotNull { it.opens?.let(Instant::fromEpochMilliseconds) } +
+                candidates.values.mapNotNull { it?.stand?.changesAt }
+            ).minOrNull()
 
         /** What the user is in. [onInSight] gets the start of it, as much as a phone shows, while the rest is read. */
         suspend fun reading(onInSight: suspend (List<HomeSeries>) -> Unit): List<HomeSeries> {
@@ -333,25 +349,19 @@ class HomeData internal constructor(
                 "SELECT manga_id, MAX(read_at) FROM history WHERE read_at > 0 GROUP BY manga_id ORDER BY 2 DESC",
             ) { getLong(0)!! to getLong(1)!! }.toMap(LinkedHashMap())
             val stopped = time - HomeChoice.STOPPED.inWholeMilliseconds
-            val fetched = db.query(
-                """
-                SELECT c.manga_id, MAX(c.state_date_fetch) FROM chapter c JOIN manga m ON m.id = c.manga_id
-                WHERE c.manga_id IN (SELECT manga_id FROM history WHERE read_at > ?)
-                AND c.user_read = 0 AND c.state_date_fetch > ? AND c.state_date_fetch > m.user_favorite_at
-                GROUP BY c.manga_id
-                """,
-                HomeChoice.following(time),
-                stopped,
-            ) { getLong(0)!! to getLong(1)!! }.toMap()
+            arrivals = queries.arrivals(readSince = HomeChoice.following(time), since = stopped, now = time)
             // The one read last is first whenever it goes on
             val last = lastReads.keys.take(LOOK).firstNotNullOfOrNull { candidate(it) }
             val found = mutableListOf<Pair<Long, HomeCandidate>>()
             val places = HomeChoice.ROW_MAX - 1
             // When each would count from, at the latest
-            val latest = lastReads.mapValues { (id, at) -> maxOf(at, fetched[id] ?: 0) }.filterValues { it > stopped }
+            val latest = lastReads.mapValues { (id, at) -> maxOf(at, arrivals[id]?.last ?: 0) }.filterValues {
+                it >
+                    stopped
+            }
             var isInSight = false
             for ((id, at) in latest.entries.sortedByDescending { it.value }.take(LOOK)) {
-                if (!isInSight && last?.place?.next != null) {
+                if (!isInSight && last?.goesOn == true) {
                     // Nothing that is still to come goes before these
                     val sure = found.filter { it.first >= at }.sortedByDescending { it.first }.map { it.second }
                     if (sure.size >= IN_SIGHT) {
@@ -366,9 +376,9 @@ class HomeData internal constructor(
             }
             val others = found.sortedByDescending { it.first }.map { it.second }.take(places)
             val shown = when {
-                last?.place?.next != null -> listOf(last) + others
+                last?.goesOn == true -> listOf(last) + others
                 others.isNotEmpty() -> others
-                else -> listOfNotNull(last?.takeIf { it.place.isReadToEnd })
+                else -> listOfNotNull(last?.takeIf { it.stand.isReadToEnd })
             }
             return series(shown + caughtUp(minOf(HomeChoice.WAITING_MAX, HomeChoice.ROW_MAX - shown.size), shown))
         }
@@ -392,7 +402,7 @@ class HomeData internal constructor(
                 soon.last,
                 time - HomeChoice.STOPPED.inWholeMilliseconds,
             ) { Triple(getLong(0)!!, getLong(1)!!, getLong(2)!!) }
-                .filter { (id, _, status) -> statusOf(id, status) in HomeChoice.GOING_ON }
+                .filter { (id, _, status) -> statusOf(id, status).goesOn }
                 .associate { (id, next, _) -> id to next } - shown.map { it.manga.id }.toSet()
             val found = mutableListOf<HomeCandidate>()
             for (id in ids.keys.sortedWith(compareBy({ ids[it] }, { -(lastReads[it] ?: 0) })).take(LOOK)) {
@@ -412,20 +422,12 @@ class HomeData internal constructor(
             val stopped = time - HomeChoice.STOPPED.inWholeMilliseconds
             val ids = lastReads.filter { (id, at) -> at < stopped && id in library }.keys.toMutableList()
             if (ids.size < HomeChoice.ROW_MAX) {
-                // Read before they came here: migrated, or tracked in another app
-                ids += db.query(
-                    """
-                    SELECT id FROM manga WHERE user_favorite_at IS NOT NULL
-                    AND NOT EXISTS (SELECT 1 FROM history WHERE history.manga_id = manga.id)
-                    AND EXISTS (SELECT 1 FROM chapter WHERE chapter.manga_id = manga.id AND chapter.user_read = 1)
-                    LIMIT $LOOK
-                    """,
-                ) { getLong(0)!! }
+                ids += queries.readElsewhere(LOOK)
             }
             val found = mutableListOf<HomeCandidate>()
             var looked = 0
             // Stable: by last read within each
-            for (id in ids.sortedBy { library[it] !in HomeChoice.FINISHED }) {
+            for (id in ids.sortedBy { library[it]?.isOver != true }) {
                 if (found.size == HomeChoice.ROW_MAX || looked == LOOK) break
                 if (id in used) continue
                 val candidate = candidate(id) ?: continue
@@ -443,13 +445,7 @@ class HomeData internal constructor(
             val found = mutableListOf<NotStarted>()
             // Counting the chapters of a large library takes long: only of as many series as it takes
             for (ids in (library - lastReads.keys).sortedBy { HomeChoice.turn(it, today) }.chunked(LOOK)) {
-                val chapters = db.query(
-                    """
-                    SELECT manga_id, COUNT(DISTINCT COALESCE(remote_number, 'id ' || id)) FROM chapter
-                    WHERE manga_id IN (SELECT value FROM json_each(?)) GROUP BY manga_id HAVING MAX(user_read) = 0
-                    """,
-                    Json.encodeToString(ids),
-                ) { getLong(0)!! to getLong(1)!!.toInt() }.toMap()
+                val chapters = queries.unread(ids)
                 for (id in ids) {
                     val count = chapters[id] ?: continue
                     shown(id)?.let { found += NotStarted(it, count) }
@@ -463,9 +459,9 @@ class HomeData internal constructor(
             val pages = savedPages.of(found.map { it.manga.id })
             return found.map { candidate ->
                 val manga = candidate.manga
-                // With nothing to go on with, the last one read
-                val chapter = candidate.place.target ?: candidate.place.anchor!!
-                val isUpToDate = candidate.place.next == null
+                val stand = candidate.stand
+                val chapter = stand.chapter!!
+                val isUpToDate = !candidate.goesOn
                 val page = pages[manga.id]?.takeIf { it.isOf(chapter) }
                     ?.let { if (isPaged(manga)) it else it.copy(file = null) }
                 val home = HomeSeries(
@@ -476,21 +472,21 @@ class HomeData internal constructor(
                     chapterId = chapter.id,
                     chapterNumber = chapter.chapterNumber,
                     chapterName = chapter.name,
-                    isMissing = candidate.place.next != null && candidate.place.isMissing,
+                    isMissing = !isUpToDate && stand.isMissing,
                     banner = manga.shownBanner,
                     bannerSource = manga.bannerSource,
                     page = page,
                     pageShape = page?.let(pageShape),
-                    lastNumber = candidate.place.anchor?.takeIf { it.isRecognizedNumber }?.chapterNumber,
-                    newCount = HomeChoice.newChapters(candidate, time).size,
+                    lastNumber = stand.lastNumber,
+                    newCount = HomeChoice.news(candidate, time)?.count ?: 0,
                     isUpToDate = isUpToDate,
-                    expected = manga.nextChapter?.takeIf { isUpToDate },
+                    expected = stand.expected,
                 )
                 if (isUpToDate) return@map home
                 val away = HomeChoice.away(candidate.lastRead, time)
                 home.copy(
-                    left = left(manga, candidate.place.ahead),
-                    minutes = if (away == null) HomeChoice.minutes(candidate.place, home.share) else null,
+                    left = stand.left,
+                    minutes = if (away == null) stand.minutes(home.share) else null,
                     away = away,
                 )
             }
