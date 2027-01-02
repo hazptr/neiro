@@ -79,7 +79,10 @@ class DownloadIndexWalkTest {
         /** The app was killed or the storage gone since the last quiet step. */
         private var isRough = false
 
-        /** The series each file whose chapter isn't known ever had a name of. */
+        /**
+         * The series each file whose chapter isn't known had a name of when it was first looked at, or again as none of them
+         * had that folder any more: one that gets such a chapter later has no claim on a file that was there.
+         */
         private val fitted = HashMap<String, MutableSet<Long>>()
 
         /** The files this step must leave in their folders. */
@@ -415,7 +418,9 @@ class DownloadIndexWalkTest {
             }
 
             // What a series left behind when it went from the folder can't be told from the others' any more
+            // One only looked at doesn't count where a library series fits
             suspend fun mayBe(content: String) = fitted[content].orEmpty().filter { folder(it) == file.folder }
+                .let { ids -> ids.filter(library::contains).ifEmpty { ids } }
             withClue("Hidden $hidden") {
                 rows.flatMap { of(it.chapters) }.filter { one ->
                     val of = truths[one.content]
@@ -527,6 +532,7 @@ class DownloadIndexWalkTest {
                     log("  ${file.folder} ${file.name} now $name")
                     children[name] = children.remove(file.name)!!
                     truths.remove(file.content)
+                    fitted.remove(file.content)
                 }
 
                 3 -> {
@@ -675,13 +681,11 @@ class DownloadIndexWalkTest {
                     }
                 }
                 if (row != null) shownOnce += file.content
-                if (truths[file.content] == null) {
-                    val fits = all.filter { id ->
+                if (truths[file.content] == null && fitted[file.content].orEmpty().none { folder(it) == file.folder }) {
+                    fitted.getOrPut(file.content, ::HashSet) += all.filter { id ->
                         folder(id) == file.folder &&
                             rows.getValue(id).any { file.name.withoutCbz in names(it) }
                     }
-                    // One only looked at doesn't count where a library series fits
-                    fitted.getOrPut(file.content, ::HashSet) += fits.filter(library::contains).ifEmpty { fits }
                 }
                 if (row != null && file.folder == folder(told.series)) found.getValue(told.series) += row.id
             }
