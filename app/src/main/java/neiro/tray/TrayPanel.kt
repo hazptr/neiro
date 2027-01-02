@@ -152,7 +152,7 @@ internal fun TrayPanel(
     val getSource = rememberGetSource(
         series.manga.source,
         series.manga.id,
-        stand?.chapter?.id,
+        stand?.opens?.id,
         onMigrate = { navigator.push(MigrationConfigRoute(series.manga.id)) }.takeIf { series.manga.favorite },
     )
     val seriesCover = series.manga.asMangaCover()

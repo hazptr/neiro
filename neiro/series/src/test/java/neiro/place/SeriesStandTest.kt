@@ -82,6 +82,18 @@ class SeriesStandTest {
     private infix fun Triple<Kind, Long?, Why?>.but(why: Why) = copy(third = why)
 
     @Test
+    fun `the button reads a finished series from its beginning, any other where it stands`() {
+        val chapters = arrayOf(read(1), read(2))
+        series(
+            *chapters,
+            manga = Manga.create().copy(status = MangaStatus.PublishingFinished),
+        ).stand().opens?.id shouldBe
+            1
+        series(*chapters, chapter(3)).stand().opens?.id shouldBe 3
+        series(chapter(1), chapter(2)).stand().opens?.id shouldBe 1
+    }
+
+    @Test
     fun `where the user is, by what decides it`() {
         val completed = Manga.create().copy(status = MangaStatus.Completed)
         val onePick = listOf(UploadPick(url = "/2", number = "2"))

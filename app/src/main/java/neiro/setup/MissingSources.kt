@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,7 +20,6 @@ import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -32,11 +30,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,7 +40,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mihon.core.metro.metroGraph
 import mihon.domain.extension.interactor.GetExtensionStores
 import neiro.browse.AddStoreDialog
+import neiro.browse.BrowsePreferences
 import neiro.data.db.NeiroDb
+import neiro.downloads.DownloadedOnly
 import neiro.downloads.SeriesFiles
 import neiro.library.HiddenSeries
 import tachiyomi.domain.chapter.interactor.GetChapter
@@ -75,11 +73,26 @@ internal fun listingsFor(
 /** How a source that isn't here can be had: from a store, once there is one, or its series move to another. */
 internal enum class SourceWay { GET, STORE, MIGRATE }
 
-/** [listed] are the sources the stores have, empty until they were asked. */
-internal fun sourceWay(source: Long, hasStores: Boolean, listed: Set<Long>): SourceWay = when {
+internal fun sourceWay(source: Long, hasStores: Boolean, listed: Listed): SourceWay = when {
     !hasStores -> SourceWay.STORE
-    listed.isEmpty() || source in listed -> SourceWay.GET
+    !listed.isAll || source in listed.sources -> SourceWay.GET
     else -> SourceWay.MIGRATE
+}
+
+/** The [sources] the stores have; not [isAll] until each was asked and answered. */
+data class Listed(val sources: Set<Long> = emptySet(), val isAll: Boolean = false)
+
+/**
+ * The sources of those [installed] that the content warnings the user chose leave out. They aren't loaded, so their
+ * sources are those [known] of their package, or what the stores have of it.
+ */
+internal fun leftOut(
+    installed: List<Extension.NotLoaded>,
+    known: Map<String, Set<Long>>,
+    available: List<Extension.Available>,
+): Set<Long> = installed.filter { it.reason == Extension.NotLoaded.Reason.Filtered }.flatMapTo(HashSet()) { extension ->
+    known[extension.pkgName]
+        ?: available.filter { it.pkgName == extension.pkgName }.flatMap { it.sources }.map { it.id }
 }
 
 /** Getting sources, by their ids. */
@@ -90,25 +103,26 @@ data class Getting(
     val failed: Set<Long> = emptySet(),
     /** The user said no to Android's question; they are still missing. */
     val declined: Set<Long> = emptySet(),
-    /** No store answered. */
+    /** No store answered, or one that may have them didn't. */
     val unreachable: Boolean = false,
     /** The app may not install anything. */
     val refused: Boolean = false,
 )
 
 /** The sources library series come from that aren't here, and getting them. */
-@OptIn(ExperimentalCoroutinesApi::class)
 @Inject
 @SingleIn(AppScope::class)
 class MissingSources(
     private val extensions: ExtensionManager,
     private val files: SeriesFiles,
+    private val downloads: DownloadedOnly,
     private val getChapter: GetChapter,
     private val getManga: GetManga,
     private val db: NeiroDb,
     private val permission: InstallPermission,
     sourceManager: SourceManager,
     stores: GetExtensionStores,
+    browsePreferences: BrowsePreferences,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -120,6 +134,14 @@ class MissingSources(
     val hasSources: Flow<Boolean> = here.map { all -> all.any { it != LocalSource.ID } }
 
     val hasStores: Flow<Boolean> = stores.subscribe().map { it.isNotEmpty() }.distinctUntilChanged()
+
+    /** As [here], with those the user left out himself: neither are missing. */
+    private val settled: Flow<Set<Long>> = combine(
+        here,
+        extensions.notLoadedExtensionsFlow,
+        browsePreferences.extensionSources(),
+        extensions.availableExtensionsFlow,
+    ) { here, notLoaded, known, available -> here + leftOut(notLoaded, known, available) }.distinctUntilChanged()
 
     /** The one read last first, without those only locked series come from. Null until it's known. */
     val missing: StateFlow<List<Long>?> = combine(
@@ -134,15 +156,17 @@ class MissingSources(
             ) { getLong(0)!! to getLong(1)!! }
         },
         HiddenSeries.hidden,
-        here,
-    ) { series, hidden, here ->
-        series.filter { it.first !in hidden }.map { it.second }.distinct().filter { it !in here }
+        settled,
+    ) { series, hidden, settled ->
+        series.filter { it.first !in hidden }.map { it.second }.distinct().filter { it !in settled }
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** The sources the stores have, empty until they were asked. */
-    val listed: StateFlow<Set<Long>> = extensions.availableExtensionsFlow
-        .map { list -> list.flatMapTo(HashSet()) { extension -> extension.sources.map { it.id } } }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val listed: StateFlow<Listed> = extensions.availableExtensionsFlow
+        .map { list ->
+            val sources = list.flatMapTo(HashSet()) { extension -> extension.sources.map { it.id } }
+            Listed(sources, isAll = list.isNotEmpty() && !extensions.hasSilentStore)
+        }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), Listed())
 
     private val _getting = MutableStateFlow(Getting())
     val getting: StateFlow<Getting> = _getting.asStateFlow()
@@ -167,7 +191,9 @@ class MissingSources(
                     return@launch
                 }
                 val listings = listingsFor(sources, available)
-                _getting.update { it.copy(wanted = listings.values.flatten().toSet()) }
+                val wanted = listings.values.flatten().toSet()
+                val isUnreachable = extensions.hasSilentStore && !wanted.containsAll(sources)
+                _getting.update { it.copy(wanted = wanted, unreachable = isUnreachable) }
                 if (listings.isNotEmpty() && !permission.await(sources)) {
                     _getting.update { it.copy(refused = true) }
                     return@launch
@@ -202,20 +228,24 @@ class MissingSources(
     }
 
     /** How [source] can be had, null while it is here. */
-    internal fun wayTo(source: Long): Flow<SourceWay?> = combine(here, hasStores, listed) { here, hasStores, listed ->
-        if (source in here) null else sourceWay(source, hasStores, listed)
-    }.distinctUntilChanged()
+    internal fun wayTo(source: Long): Flow<SourceWay?> =
+        combine(settled, hasStores, listed) { settled, hasStores, listed ->
+            if (source in settled) null else sourceWay(source, hasStores, listed)
+        }.distinctUntilChanged()
 
     /** As [wayTo] the [source] of the series [mangaId], null too while its chapter [chapterId] can be read without. */
     internal fun wayTo(source: Long, mangaId: Long, chapterId: Long?): Flow<SourceWay?> =
-        wayTo(source).mapLatest { way ->
+        combine(wayTo(source), files.changes) { way, _ ->
             way?.takeUnless { chapterId != null && isDownloaded(mangaId, chapterId) }
-        }.flowOn(Dispatchers.IO)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    /** Whether [source] is here. */
+    internal fun isHere(source: Long): Flow<Boolean> = here.map { source in it }.distinctUntilChanged()
 
     private suspend fun isDownloaded(mangaId: Long, chapterId: Long): Boolean {
         val chapter = getChapter.await(chapterId) ?: return false
         val manga = getManga.await(mangaId) ?: return false
-        return files.isDownloaded(manga, chapter)
+        return downloads.stored(manga, listOf(chapter)).isNotEmpty()
     }
 
     /** Goes on with what the app was ended over while it asked to install. */
@@ -258,7 +288,6 @@ internal class GetSource(val label: StringResource, val running: Boolean, val ge
 /**
  * Null where the chapter [chapterId] of the series [mangaId] can be read on: [source] is here, or the chapter is
  * downloaded. [onMigrate] is for one no store has. [says]: what came of it, where no line over the tabs does.
- * [onArrive] is called once the source is here.
  */
 @Composable
 internal fun rememberGetSource(
@@ -267,7 +296,6 @@ internal fun rememberGetSource(
     chapterId: Long?,
     onMigrate: (() -> Unit)?,
     says: Boolean = false,
-    onArrive: (() -> Unit)? = null,
 ): GetSource? {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -277,13 +305,6 @@ internal fun rememberGetSource(
     val getting by sources.getting.collectAsStateWithLifecycle()
     var addsStore by remember { mutableStateOf(false) }
     if (addsStore) AddStoreDialog(onDismissRequest = { addsStore = false })
-    val arrived by rememberUpdatedState(onArrive)
-    val waits = onArrive != null
-    LaunchedEffect(source, waits) {
-        if (!waits) return@LaunchedEffect
-        sources.wayTo(source).dropWhile { it == null }.first { it == null }
-        arrived?.invoke()
-    }
     val (label, act) = when (way) {
         null -> return null
 

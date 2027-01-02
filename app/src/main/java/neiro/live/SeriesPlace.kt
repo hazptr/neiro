@@ -170,7 +170,7 @@ class SeriesPlace internal constructor(
     /** Opens the reader there, on the page's picture when that is known; a finished one anew. */
     fun read(context: Context) {
         val stand = stand ?: return
-        val chapter = stand.chapter ?: return
+        val chapter = stand.opens ?: return
         if (stand.isMissing) {
             context.toast(MR.strings.neiro_not_downloaded)
             return
@@ -179,7 +179,7 @@ class SeriesPlace internal constructor(
         val shown = page
         when {
             stand.kind == SeriesStand.Kind.FINISHED ->
-                HomeReader.openAt(context, mangaId, (stand.first ?: chapter).id, 0, top = null)
+                HomeReader.openAt(context, mangaId, chapter.id, 0, top = null)
 
             kept != null && shown is PlacePage.Kept -> HomeReader.open(context, kept, shown.image)
 

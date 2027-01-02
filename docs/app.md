@@ -16,8 +16,12 @@ for something changes it in the same change. It also says when the app asks a so
 - While the restore's page is before the user, no notification says how it ended (`Restore.isSeen`).
 - Automatic backups without a folder go to Documents/Neiro (`DocumentsBackups`), where they stay when the app is uninstalled.
 - A missing source is got in place of reading wherever its series would open: Home, the library's card, the series' page and
-  both pages of the reader that say a chapter failed. The reader keeps the source it was opened with, so it opens again once
-  that is there (`ReaderGetSource`).
+  both pages of the reader that say a chapter failed. Never in front of a chapter that is on the phone: it goes by the one the
+  button opens (`SeriesStand.opens`) and follows the index of downloads.
+- A source the user leaves out by its content warning isn't missing, and nothing offers to get it.
+- The reader keeps the source it was opened with, so it opens again, once, when that is there and the user is at the chapter
+  that failed (`ReaderReopens`). The high quality reader says nothing of one that failed between two chapters.
+- A series is only offered to migrate once every store answered (`Listed.isAll`).
 - Over the tabs of Home and the Library the sources come after what is under way and before a login that is lost. "Not now"
   holds until another source is missing; Browse says it all the same.
 - Android 11 ends the app once it may install. What was wanted goes on at the next start (`MissingSources.goOn`), also under

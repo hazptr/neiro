@@ -100,8 +100,7 @@ internal data class NeedFacts(
     val problem: FileProblem? = null,
     val missing: List<Long> = emptyList(),
     val hasStores: Boolean = true,
-    /** The sources the stores have, empty until they were asked. */
-    val listed: Set<Long> = emptySet(),
+    val listed: Listed = Listed(),
     /** The missing ones the user was shown no store has. */
     val seen: Set<Long> = emptySet(),
     /** The ones he said not now to. */
@@ -150,7 +149,7 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
 /** What there is to do about the sources that aren't here, unless they are being got. */
 private fun sourceNeeds(facts: NeedFacts): List<Need> {
     val getting = facts.getting
-    val missing = facts.missing.filter { it in facts.listed || it !in facts.seen }
+    val missing = facts.missing.filter { it in facts.listed.sources || it !in facts.seen }
     val isPutOff = { sources: List<Long> -> facts.putOff.containsAll(sources) }
     return when {
         getting.running || missing.isEmpty() -> emptyList()
@@ -159,13 +158,16 @@ private fun sourceNeeds(facts: NeedFacts): List<Need> {
 
         getting.refused -> listOf(Need.NotAllowed(missing))
 
-        facts.listed.isEmpty() ->
-            listOf(if (getting.unreachable) Need.Unreachable else Need.Missing(missing, isPutOff(missing)))
-
         else -> {
-            val (listed, elsewhere) = missing.partition { it in facts.listed }
-            val (failed, waiting) = listed.partition { it in getting.failed }
+            val (listed, others) = missing.partition { it in facts.listed.sources }
+            val elsewhere = if (facts.listed.isAll) others else emptyList()
+            // A store that wasn't asked yet, or didn't answer, may have them
+            val unclear = others - elsewhere.toSet()
+            val isUnreachable = getting.unreachable && unclear.isNotEmpty()
+            val failed = listed.filter { it in getting.failed }
+            val waiting = (if (isUnreachable) listed else missing - elsewhere.toSet()) - failed.toSet()
             buildList {
+                if (isUnreachable) add(Need.Unreachable)
                 if (waiting.isNotEmpty()) add(Need.Missing(waiting, isPutOff(waiting)))
                 if (failed.isNotEmpty()) add(Need.NotDownloaded(failed))
                 if (elsewhere.isNotEmpty()) add(Need.Elsewhere(elsewhere, isPutOff(elsewhere)))

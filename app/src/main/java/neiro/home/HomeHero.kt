@@ -167,7 +167,9 @@ internal fun continueButton(
         series.key.source,
         series.mangaId,
         series.chapterId,
-        onMigrate = { navigator.push(MigrationConfigRoute(series.mangaId)) },
+        onMigrate = { navigator.push(MigrationConfigRoute(series.mangaId)) }.takeIf { series.cover.isMangaFavorite },
+        // The line over the tabs is of the library's
+        says = !series.cover.isMangaFavorite,
     )
     if (getSource != null) return getSourceButton(getSource, colors)
     if (series.isMissing) return notDownloadedButton()

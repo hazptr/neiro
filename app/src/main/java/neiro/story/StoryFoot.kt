@@ -172,7 +172,7 @@ private fun storyButton(story: Story): MainButton? {
     val getSource = rememberGetSource(
         story.manga.source,
         story.manga.id,
-        stand.chapter?.id,
+        stand.opens?.id,
         onMigrate = story.actions.onMigrate,
         says = true,
     )

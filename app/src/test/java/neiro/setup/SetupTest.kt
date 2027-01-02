@@ -149,7 +149,7 @@ class SetupTest {
         needs(facts.copy(hasStores = false)) shouldBe listOf(Need.NoStore(listOf(1, 2, 3)))
         needs(facts) shouldBe listOf(Need.Missing(listOf(1, 2, 3)))
         needs(facts.copy(getting = Getting(unreachable = true))) shouldBe listOf(Need.Unreachable)
-        needs(facts.copy(listed = setOf(1, 2, 9), getting = Getting(failed = setOf(2)))) shouldBe
+        needs(facts.copy(listed = Listed(setOf(1, 2, 9), isAll = true), getting = Getting(failed = setOf(2)))) shouldBe
             listOf(Need.Missing(listOf(1)), Need.NotDownloaded(listOf(2)), Need.Elsewhere(listOf(3)))
         needs(facts.copy(getting = Getting(running = true, wanted = setOf(1, 2), arrived = setOf(1)))) shouldBe
             listOf(Need.Getting(1, 2))
@@ -157,7 +157,7 @@ class SetupTest {
 
     @Test
     fun `a no to one keeps it missing, a no to installing says so`() {
-        val facts = NeedFacts(missing = listOf(1, 2), listed = setOf(1, 2))
+        val facts = NeedFacts(missing = listOf(1, 2), listed = Listed(setOf(1, 2), isAll = true))
         needs(facts.copy(getting = Getting(running = true, wanted = setOf(1, 2, 3), declined = setOf(1)))) shouldBe
             listOf(Need.Getting(1, 3))
         needs(facts.copy(getting = Getting(declined = setOf(1)))) shouldBe listOf(Need.Missing(listOf(1, 2)))
@@ -168,7 +168,7 @@ class SetupTest {
     fun `sources the user saw no store has come back only with a store that has them`() {
         val facts = NeedFacts(missing = listOf(1, 2), seen = setOf(1, 2))
         needs(facts) shouldBe emptyList()
-        needs(facts.copy(listed = setOf(2))) shouldBe listOf(Need.Missing(listOf(2)))
+        needs(facts.copy(listed = Listed(setOf(2), isAll = true))) shouldBe listOf(Need.Missing(listOf(2)))
     }
 
     @Test
@@ -182,10 +182,20 @@ class SetupTest {
 
     @Test
     fun `a source that isn't here comes from a store, a new store or not at all`() {
-        sourceWay(1, hasStores = false, listed = emptySet()) shouldBe SourceWay.STORE
-        sourceWay(1, hasStores = true, listed = emptySet()) shouldBe SourceWay.GET
-        sourceWay(1, hasStores = true, listed = setOf(1)) shouldBe SourceWay.GET
-        sourceWay(1, hasStores = true, listed = setOf(2)) shouldBe SourceWay.MIGRATE
+        sourceWay(1, hasStores = false, Listed()) shouldBe SourceWay.STORE
+        sourceWay(1, hasStores = true, Listed()) shouldBe SourceWay.GET
+        sourceWay(1, hasStores = true, Listed(setOf(1), isAll = true)) shouldBe SourceWay.GET
+        sourceWay(1, hasStores = true, Listed(setOf(2), isAll = true)) shouldBe SourceWay.MIGRATE
+    }
+
+    @Test
+    fun `a source isn't given up while a store that may have it didn't answer`() {
+        val listed = Listed(setOf(2), isAll = false)
+        sourceWay(1, hasStores = true, listed) shouldBe SourceWay.GET
+        val facts = NeedFacts(missing = listOf(1, 2), listed = listed)
+        needs(facts) shouldBe listOf(Need.Missing(listOf(1, 2)))
+        needs(facts.copy(getting = Getting(unreachable = true))) shouldBe
+            listOf(Need.Unreachable, Need.Missing(listOf(2)))
     }
 
     @Test

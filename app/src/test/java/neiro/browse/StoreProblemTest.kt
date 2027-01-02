@@ -14,7 +14,8 @@ class StoreProblemTest {
         val notOne =
             listOf(HttpException(404), SerializationException("Unexpected"), IllegalArgumentException("No host"))
         notOne.map { storeProblem(it, isOnline = true) }.distinct() shouldBe listOf(MR.strings.neiro_store_not_one)
-        val silent = listOf(HttpException(503), UnknownHostException("store.invalid"))
+        val silent =
+            listOf(HttpException(503), HttpException(403), HttpException(429), UnknownHostException("store.invalid"))
         silent.map { storeProblem(it, isOnline = true) }.distinct() shouldBe listOf(MR.strings.neiro_store_unreachable)
         storeProblem(UnknownHostException("store.invalid"), isOnline = false) shouldBe MR.strings.exception_offline
     }

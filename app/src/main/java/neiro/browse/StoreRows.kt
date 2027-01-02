@@ -63,7 +63,9 @@ interface AddStoreGraph {
 internal fun storeProblem(error: Throwable, isOnline: Boolean): StringResource = when {
     !isOnline -> MR.strings.exception_offline
 
-    NetworkErrors.isFromNetwork(error) || (error is HttpException && error.code >= 500) ->
+    // 403 and 429: it doesn't let this phone in, or not now
+    NetworkErrors.isFromNetwork(error) ||
+        (error is HttpException && (error.code >= 500 || error.code == 403 || error.code == 429)) ->
         MR.strings.neiro_store_unreachable
 
     else -> MR.strings.neiro_store_not_one

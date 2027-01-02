@@ -222,7 +222,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "series-plain" to { Series(Shelf.plain, Shelf.READING, Shelf.READ) },
     "series-long" to { Series(Shelf.long, Shelf.FOUND, read = 0) },
     "series-scrolled" to { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } },
-    "series-source" to { Series(Shelf.reading.copy(source = 2), Shelf.READING, Shelf.READ) },
+    "series-source" to { Series(Shelf.sourceless, Shelf.READING, Shelf.READ, isDownloaded = false) },
     "series-done" to { Series(Shelf.reading, count = 3, read = 3) },
     "series-right" to { AtEnd { Series(Shelf.reading, Shelf.READING, Shelf.READ) } },
     "series-right-scrolled" to { AtEnd { Scrolled { Series(Shelf.reading, count = 60, Shelf.READ) } } },
@@ -686,8 +686,10 @@ private fun RestoreFrom(state: RestoreFromState) =
 internal fun Reading() = Series(Shelf.reading, Shelf.READING, Shelf.READ)
 
 @Composable
-internal fun Series(manga: Manga, count: Int, read: Int) {
-    val chapters = remember { Shelf.chapters(manga, count, read) }
+internal fun Series(manga: Manga, count: Int, read: Int, isDownloaded: Boolean = true) {
+    val chapters = remember {
+        Shelf.chapters(manga, count, read, downloaded = if (isDownloaded) read..read + 3 else IntRange.EMPTY)
+    }
     val groups = chapters.flatMap { it.chapter.scanlators }.toSet()
     val state = remember {
         MangaViewModel.State.Success(

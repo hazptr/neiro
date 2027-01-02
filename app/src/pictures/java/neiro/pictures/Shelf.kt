@@ -126,6 +126,9 @@ internal object Shelf {
     /** Not in the library, and hardly anything known of it. */
     val found = series(3).copy(favoriteAt = null, description = null, thumbnailUrl = null)
 
+    /** [reading] from a source that isn't here. */
+    val sourceless = reading.copy(id = 99, url = "/99", source = 2)
+
     val categories = listOf("Reading", "Someday, when there is more time", "Finished")
         .mapIndexed { at, name -> Category(id = at + 1L, name = name, order = at.toLong(), flags = 0) }
 
@@ -165,30 +168,31 @@ internal object Shelf {
     )
 
     /** The chapters of [series], the newest first, [read] of them read; the one after them is begun. */
-    fun chapters(series: Manga, count: Int, read: Int): List<ChapterList.Item> = (count downTo 1).map { number ->
-        val name = names[number % names.size]
-        val shown = if (number == count - 2) "$number.5" else "$number"
-        ChapterList.Item(
-            chapter = Chapter.create().copy(
-                id = series.id * 1_000 + number,
-                mangaId = series.id,
-                url = "${series.url}/$number",
-                name = if (name.isEmpty()) "Chapter $shown" else "Chapter $shown: $name",
-                number = MangaOrdinal.parse(shown),
-                volume = MangaOrdinal(if (number < 9) "1" else "2"),
-                sourceOrder = (count - number).toLong(),
-                read = number <= read,
-                bookmark = number % 6 == 0,
-                lastPageRead = if (read > 0 && number == read + 1) 11 else 0,
-                dateUpload = now - ((count - number) * 7).days,
-                dateFetch = now - ((count - number) * 7).days,
-                scanlators = listOf(if (number % 5 == 0) "Night Harbour Scans" else "Tidewater"),
-                stats = ChapterStats(views = number * 1_204L, likes = number * 31L),
-                hasMusic = number == read + 2,
-            ),
-            downloadState = if (number in read..read + 3) Download.State.DOWNLOADED else Download.State.NOT_DOWNLOADED,
-        )
-    }
+    fun chapters(series: Manga, count: Int, read: Int, downloaded: IntRange = read..read + 3): List<ChapterList.Item> =
+        (count downTo 1).map { number ->
+            val name = names[number % names.size]
+            val shown = if (number == count - 2) "$number.5" else "$number"
+            ChapterList.Item(
+                chapter = Chapter.create().copy(
+                    id = series.id * 1_000 + number,
+                    mangaId = series.id,
+                    url = "${series.url}/$number",
+                    name = if (name.isEmpty()) "Chapter $shown" else "Chapter $shown: $name",
+                    number = MangaOrdinal.parse(shown),
+                    volume = MangaOrdinal(if (number < 9) "1" else "2"),
+                    sourceOrder = (count - number).toLong(),
+                    read = number <= read,
+                    bookmark = number % 6 == 0,
+                    lastPageRead = if (read > 0 && number == read + 1) 11 else 0,
+                    dateUpload = now - ((count - number) * 7).days,
+                    dateFetch = now - ((count - number) * 7).days,
+                    scanlators = listOf(if (number % 5 == 0) "Night Harbour Scans" else "Tidewater"),
+                    stats = ChapterStats(views = number * 1_204L, likes = number * 31L),
+                    hasMusic = number == read + 2,
+                ),
+                downloadState = if (number in downloaded) Download.State.DOWNLOADED else Download.State.NOT_DOWNLOADED,
+            )
+        }
 
     private val store = ExtensionStore(
         indexUrl = "https://neiro.invalid/store",
@@ -344,6 +348,9 @@ internal object Shelf {
     fun fill(app: Application) = runBlocking {
         TestDatabase(app.getDatabasePath("tachiyomi.db").apply { parentFile!!.mkdirs() }).use { db ->
             categories.forEach { db.category(it.id, it.name) }
+            // Not in the library, or every screen would say that its source is missing
+            db.manga(sourceless.id, sourceless.url, source = sourceless.source, favorite = false)
+            db.exec("UPDATE manga SET remote_memo = CAST('{}' AS BLOB) WHERE id = ?", sourceless.id)
             library.forEach { item ->
                 val series = item.libraryManga.manga
                 // The app's own local source: any other would be missing
@@ -362,6 +369,7 @@ internal object Shelf {
             }
             listOf(
                 chapters(reading, READING, READ),
+                chapters(sourceless, READING, READ),
                 chapters(found, FOUND, 0),
                 chapters(long, FOUND, 0),
             ).flatten().forEach { (chapter) ->
