@@ -2,6 +2,7 @@ package neiro.explorer
 
 import io.kotest.matchers.shouldBe
 import neiro.downloads.FolderRef
+import neiro.downloads.UnclearChoice
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga

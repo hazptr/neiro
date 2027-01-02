@@ -32,8 +32,8 @@ fetches neiro/downloads/NotOnSource.kt migrationGraph()
 fetches neiro/downloads/NotOnSourceUi.kt NotOnSource
 fetches neiro/downloads/QueueLine.kt QueueSightsGraph
 fetches neiro/downloads/SeriesFiles.kt NotOnSource
+fetches neiro/downloads/ToLocal.kt NotOnSource  # moved, from DownloadsExplorer
 fetches neiro/explorer/DownloadsExplorer.kt NeiroExplorerGraph
-fetches neiro/explorer/DownloadsExplorer.kt NotOnSource
 fetches neiro/explorer/ExplorerScreen.kt explorerGraph()
 fetches neiro/explorer/ExplorerScreen.kt matchGraph()
 fetches neiro/filters/BrowseFilters.kt SavedFiltersStore.instance
@@ -90,6 +90,7 @@ fetches neiro/migration/MigrateDownloadsOption.kt migrationGraph()
 fetches neiro/migration/MigrationHost.kt migrationGraph()
 fetches neiro/migration/MoveDownloadsToTarget.kt NotOnSource
 fetches neiro/migration/MoveDownloadsToTarget.kt matchGraph()
+fetches neiro/migration/MovePicked.kt NotOnSource  # moved, from DownloadsExplorer
 fetches neiro/oldmusic/OldMusicUi.kt OldMusicGraph
 fetches neiro/preview/ChapterLanguageSettings.kt ChapterLanguageGraph
 fetches neiro/reader/AutomaticModeUi.kt AutomaticModeGraph
@@ -168,5 +169,3 @@ tables neiro/story/ChapterOrderPreferences.kt neiro_series_setting
 tables neiro/track/MatchedLinks.kt neiro_series_setting
 tables neiro/track/ScanSources.kt neiro_source_asked
 tables neiro/track/ScanStore.kt neiro_title_match
-fetches neiro/downloads/ToLocal.kt NotOnSource  # moved, from DownloadsExplorer
-fetches neiro/migration/MovePicked.kt NotOnSource  # moved, from DownloadsExplorer

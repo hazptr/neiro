@@ -27,6 +27,7 @@ import neiro.details.sourceTitle
 import neiro.downloads.FilePages
 import neiro.downloads.PageThumb
 import neiro.downloads.StoredFolders
+import neiro.downloads.UnclearChoice
 import neiro.live.isSold
 import neiro.network.Connection
 import tachiyomi.core.common.util.system.logcat

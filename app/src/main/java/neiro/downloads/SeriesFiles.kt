@@ -153,7 +153,7 @@ class SeriesFiles(
         val source = manga?.let { sourceManager.getOrStub(it.source) }
         DownloadFolders.locks.withFolders(listOf(FolderKey(ref.source, ref.series))) {
             withContext(NonCancellable) {
-                val key = DownloadIndex.folderKey(ref.source, ref.series)
+                val key = ref.key
                 val taken = chapterFiles.taken(key, picked.files.keys, picked.wanted)
                 val files = picked.files.filterKeys { it in taken }
                 val (rows, others) = files.entries.partition { it.value != null && manga != null }

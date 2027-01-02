@@ -243,15 +243,11 @@ class ExplorerVerbsTest {
         val sizes = DownloadSizes(context, folders, mockk { every { root() } returns null }, fs)
         DownloadsExplorer(
             context = context,
-            provider = fake.provider,
-            downloadCache = fake.cache,
             sourceManager = sourceManager,
-            getManga = mockk(relaxed = true),
             mangaRepository = mangas,
-            chapterRepository = chapterRepository,
-            db = fake.database.db,
-            files = files,
-            folders = folders,
+            rows = mockk(relaxed = true),
+            sizes = sizes,
+            unclear = mockk(),
             seriesFiles = SeriesFiles(
                 fake.provider,
                 fake.cache,
@@ -260,7 +256,6 @@ class ExplorerVerbsTest {
                 folders,
                 sourceManager,
             ),
-            sizes = sizes,
             movePicked = MovePicked(
                 files,
                 folders,

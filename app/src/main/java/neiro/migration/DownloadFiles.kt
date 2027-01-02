@@ -43,6 +43,7 @@ import neiro.downloads.StoredFolders
 import neiro.downloads.collisionKey
 import neiro.downloads.guarded
 import neiro.downloads.isCbz
+import neiro.downloads.key
 import neiro.downloads.listed
 import neiro.downloads.ownNames
 import neiro.downloads.validNames
@@ -245,7 +246,7 @@ class DownloadFiles internal constructor(
         refs.zip(listOf(manga.sourceTitle, title)).forEach { (ref, called) ->
             // What can't be listed now may be again when the files are moved
             val names = folders.place(ref)?.let { folders.listedNames(it.uri) } ?: downloadCache.chapterDirNames(called, manga.source)
-            val key = DownloadIndex.folderKey(ref.source, ref.series)
+            val key = ref.key
             chapterFiles.look(key, names.orEmpty())
         }
     }

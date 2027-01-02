@@ -8,9 +8,9 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import neiro.downloads.UnclearChoice
 import neiro.explorer.ExplorerModel
 import neiro.explorer.ShownPages
-import neiro.explorer.UnclearChoice
 import neiro.explorer.UnclearPages
 import neiro.explorer.UnclearQuestion
 import neiro.explorer.UnclearViewModel

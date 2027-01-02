@@ -38,6 +38,9 @@ object DownloadIndexBindings {
 internal fun DownloadProvider.folderKey(manga: Manga, source: Source): String =
     DownloadIndex.folderKey(getSourceDirName(source), getMangaDirName(manga.sourceTitle))
 
+/** As [DownloadProvider.folderKey], of this one. */
+internal val FolderRef.key: String get() = DownloadIndex.folderKey(source, series)
+
 /** As [DownloadProvider.folderKey], of the folder [series] in the source's folder [source]. */
 internal fun folderKey(source: UniFile?, series: String?): String =
     DownloadIndex.folderKey(source?.name.orEmpty(), series.orEmpty())

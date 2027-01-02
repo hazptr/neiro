@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
+import neiro.downloads.UnclearChoice
 import neiro.library.HiddenSeries
 import neiro.look.counted
 import neiro.look.dotted

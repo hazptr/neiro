@@ -74,6 +74,7 @@ import neiro.downloads.Crash
 import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
 import neiro.downloads.DownloadQueue
+import neiro.downloads.DownloadRows
 import neiro.downloads.DownloadSizes
 import neiro.downloads.DownloadedOnly
 import neiro.downloads.FakeStorage
@@ -84,6 +85,7 @@ import neiro.downloads.NotOnSource
 import neiro.downloads.NotOnSourceGraph
 import neiro.downloads.SeriesFiles
 import neiro.downloads.StoredFolders
+import neiro.downloads.UnclearDownloads
 import neiro.explorer.DownloadsExplorer
 import neiro.explorer.ExplorerSelection
 import neiro.home.SavedPages
@@ -555,17 +557,23 @@ internal class PinnedApp(
         private val sizes = DownloadSizes(context, folders, location, fs)
         val explorer = DownloadsExplorer(
             context = context,
-            provider = provider,
-            downloadCache = index,
             sourceManager = sourceManager,
-            getManga = getManga,
             mangaRepository = mangas,
-            chapterRepository = chapters,
-            db = data.db,
-            files = files,
-            folders = folders,
-            seriesFiles = seriesFiles,
+            rows = DownloadRows(
+                provider,
+                index,
+                sourceManager,
+                getManga,
+                chapters,
+                data.db,
+                chapterFiles,
+                kept,
+                sizes,
+                files,
+            ),
             sizes = sizes,
+            unclear = UnclearDownloads(provider, index, chapterFiles, mangas, chapters, data.db, files, folders),
+            seriesFiles = seriesFiles,
             movePicked = MovePicked(files, folders, sizes, chapterFiles, moveDownloads, chapters, sourceManager),
             moveToLocal = mockk(),
             messages = messages,

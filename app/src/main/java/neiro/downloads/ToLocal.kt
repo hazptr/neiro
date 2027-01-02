@@ -188,8 +188,7 @@ class MoveToLocal internal constructor(
                 try {
                     files.recover(origin, local)
                     val entries = folders.chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
-                    val key = DownloadIndex.folderKey(ref.source, ref.series)
-                    val taken = chapterFiles.taken(key, entries, picked.wanted)
+                    val taken = chapterFiles.taken(ref.key, entries, picked.wanted)
                     val there = (fs.list(local.uri) as? Listing.Listed)?.nodes?.map { it.name }
                         ?: throw IOException("Couldn't list Local's $name")
                     val finals = ToLocalPlan.finals(taken, there)

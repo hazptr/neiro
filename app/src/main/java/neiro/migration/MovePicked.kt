@@ -6,7 +6,6 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import neiro.details.sourceTitle
 import neiro.downloads.ChapterFiles
-import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadSizes
 import neiro.downloads.KeptRow
 import neiro.downloads.NotOnSource
@@ -16,6 +15,7 @@ import neiro.downloads.Place
 import neiro.downloads.StoredFolders
 import neiro.downloads.Taken
 import neiro.downloads.collisionKey
+import neiro.downloads.key
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
@@ -102,8 +102,7 @@ class MovePicked internal constructor(
                     val manga = picked.manga
                     val source = manga?.let { sourceManager.getOrStub(it.source) }
                     val entries = folders.chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
-                    val key = DownloadIndex.folderKey(ref.source, ref.series)
-                    val taken = chapterFiles.taken(key, entries, picked.wanted)
+                    val taken = chapterFiles.taken(ref.key, entries, picked.wanted)
                     // Of a chapter's files the one that goes
                     val dbDownloads = manga?.let { m ->
                         chapterFiles.chapterOf(m, chapterRepository.getChapterByMangaId(m.id), entries)

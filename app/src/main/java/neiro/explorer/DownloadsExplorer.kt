@@ -7,9 +7,6 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.download.DownloadCache
-import eu.kanade.tachiyomi.data.download.DownloadProvider
-import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,32 +21,20 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
-import neiro.data.db.NeiroDb
-import neiro.details.sourceTitle
-import neiro.downloads.ChapterAddress
-import neiro.downloads.DownloadIndex
+import neiro.downloads.DownloadRow
+import neiro.downloads.DownloadRows
 import neiro.downloads.DownloadSizes
 import neiro.downloads.FileEntry
-import neiro.downloads.FolderFiles
-import neiro.downloads.FolderRef
-import neiro.downloads.KeptRow
 import neiro.downloads.Known
 import neiro.downloads.MoveToLocal
-import neiro.downloads.NotOnSource
 import neiro.downloads.PickedFiles
 import neiro.downloads.SeriesFiles
-import neiro.downloads.StoredFolders
-import neiro.downloads.address
-import neiro.downloads.cacheName
-import neiro.downloads.collisionKey
-import neiro.downloads.diskName
-import neiro.downloads.withoutCbz
+import neiro.downloads.UnclearChoice
+import neiro.downloads.UnclearDownloads
 import neiro.library.HiddenSeries
-import neiro.library.SeriesKey
 import neiro.look.counted
 import neiro.look.dotted
 import neiro.migration.DownloadCounts
-import neiro.migration.DownloadFiles
 import neiro.migration.FolderChapters
 import neiro.migration.MovePicked
 import neiro.migration.downloadsMessage
@@ -57,9 +42,6 @@ import neiro.pill.PillMessage
 import neiro.pill.PillMessages
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.chapter.repository.ChapterRepository
-import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
@@ -74,9 +56,6 @@ import kotlin.time.TimeSource
 interface NeiroExplorerGraph {
     val downloadsExplorer: DownloadsExplorer
 }
-
-/** What the [DownloadIndex] knows the folder by. */
-private val FolderRef.key: String get() = DownloadIndex.folderKey(source, series)
 
 /** How often a delete's progress is shown at most. */
 private val PROGRESS_EVERY = 250.milliseconds
@@ -102,25 +81,20 @@ data class ExplorerSelection(val series: ExplorerSeries, val chapters: List<Expl
 }
 
 /**
- * The downloads explorer's data and verbs: every series folder with downloads, read from the download index (and, for
- * sources the app doesn't know and for sizes, from [DownloadSizes]), and Move to…, To Local and Delete, each through the
- * folder locks and the move journal as the rest of the app's download file work.
+ * The downloads explorer's data and verbs: every series with downloads ([DownloadRows]), and Move to…, To Local, Delete and
+ * the answers to what an unclear file is, one at a time. Which files are whose, and where they are, it isn't told: it says
+ * what the user picked, and hears how many went.
  */
 @Inject
 @SingleIn(AppScope::class)
 class DownloadsExplorer internal constructor(
     private val context: Context,
-    private val provider: DownloadProvider,
-    private val downloadCache: DownloadCache,
     private val sourceManager: SourceManager,
-    private val getManga: GetManga,
     private val mangaRepository: MangaRepository,
-    private val chapterRepository: ChapterRepository,
-    private val db: NeiroDb,
-    private val files: DownloadFiles,
-    private val folders: StoredFolders,
-    private val seriesFiles: SeriesFiles,
+    private val rows: DownloadRows,
     private val sizes: DownloadSizes,
+    private val unclear: UnclearDownloads,
+    private val seriesFiles: SeriesFiles,
     private val movePicked: MovePicked,
     private val moveToLocal: MoveToLocal,
     private val messages: PillMessages,
@@ -151,156 +125,33 @@ class DownloadsExplorer internal constructor(
      * Every series folder with downloads, once for each series that has some in it, but those of the series in [hidden]
      * (locked views hide them). What nobody has in a folder several series may have is in a row without one.
      */
-    suspend fun load(hidden: Set<Long>): List<ExplorerSeries> = withContext(Dispatchers.IO) {
-        downloadCache.awaitIndex()
-        val cache = downloadCache.folders()
-        val installed = sourceManager.getOnlineSources().associateBy { it.id }
-        val stubs = sourceManager.getStubSources().associateBy { it.id }
-        val sizes = this@DownloadsExplorer.sizes.read()
-        val sources = HashMap<Long, Source>()
-        suspend fun sourceOf(id: Long): Source =
-            sources.getOrPut(id) { installed[id] ?: stubs[id] ?: sourceManager.getOrStub(id) }
-        val knownDirs = (installed.values + stubs.values).mapTo(HashSet()) {
-            provider.getSourceDirName(it).lowercase()
-        }
+    suspend fun load(hidden: Set<Long>): List<ExplorerSeries> = withContext(Dispatchers.IO) { rows.all(hidden).map(::seriesOf) }
 
-        class Folder(val ref: FolderRef) {
-            val ids = LinkedHashSet<Long>()
-            val names = LinkedHashSet<String>()
-        }
-        val folders = LinkedHashMap<FolderRef, Folder>()
-        fun folder(ref: FolderRef) =
-            folders.getOrPut(FolderRef(ref.source.lowercase(), ref.series.lowercase())) { Folder(ref) }
-        cache.forEach { (id, series) ->
-            val sourceDir = provider.getSourceDirName(sourceOf(id))
-            series.forEach { (name, chapters) ->
-                if (chapters.isEmpty()) return@forEach
-                folder(FolderRef(sourceDir, name)).apply {
-                    ids += id
-                    names += chapters
-                }
-            }
-        }
-        sizes?.folders.orEmpty().filter { it.source.lowercase() !in knownDirs }.forEach { indexed ->
-            folder(indexed.ref).names += indexed.entries.keys.map { it.cacheName }
-        }
-
-        val records = NotOnSource.store.all()
-        val owners = ownersOf(folders.values.flatMapTo(HashSet()) { it.ids })
-        val hiddenKeys = keysOf(hidden)
-        val byFolder = owners.groupBy { it.key.source to it.folder }
-        folders.values.flatMap { folder ->
-            val ref = folder.ref
-            val sized = sizes?.of(ref)
-            val state = ExplorerModel.sourceState(
-                installed = folder.ids.any { it in installed },
-                stub = folder.ids.any { it in stubs },
-            )
-            val names = folder.names.map { sized.diskName(it) }
-            val theirs = folder.ids.flatMap { byFolder[it to ref.series.lowercase()].orEmpty() }
-                .sortedWith(compareBy({ !it.isFavorite }, { it.id }))
-            val mangas = theirs.mapNotNull { getManga.await(it.id) }
-            val entries = mangas.firstOrNull()?.let { NotOnSource.graph().chapterFiles.look(it, names.toSet()) }
-                ?: provider.neiroIndex.folder(ref.key)
-            val source = folder.ids.firstOrNull()?.let { sourceOf(it) }
-            rowsOf(names, mangas, entries, hiddenKeys).map { (manga, names) ->
-                val chapterOf = HashMap<String, Chapter>()
-                var kept = emptyMap<String, KeptRow>()
-                if (manga != null) {
-                    val chapters = chapterRepository.getChapterByMangaId(manga.id).sortedBy { it.sourceOrder }
-                    kept = records[SeriesKey.of(manga)].orEmpty().filterValues { it.hidden == null }
-                    NotOnSource.graph().chapterFiles.chapterOf(manga, chapters, names).forEach { (file, chapter) ->
-                        chapterOf[collisionKey(file)] = chapter
-                    }
-                }
-                val chapters = names.map { name ->
-                    val chapter = chapterOf[collisionKey(name)]
-                    ExplorerChapter(
-                        file = name,
-                        chapter = chapter,
-                        leaves = chapter != null && chapter.url in kept,
-                        status = if (manga?.favorite == true) {
-                            ExplorerModel.chapterStatus(chapter, kept)
-                        } else {
-                            ExplorerStatus.NONE
-                        },
-                        bytes = sized?.entries?.get(name) ?: -1,
-                        unclear = entries[name]?.takeIf { it.isUnclear && manga != null },
-                    )
-                }
-                ExplorerSeries(
-                    ref = ref,
-                    title = manga?.title ?: ref.series,
-                    sourceName = source?.name ?: FolderChapters.label(ref.source).first,
-                    source = state,
-                    manga = manga,
-                    status = ExplorerModel.status(state, manga, chapters),
-                    chapters = chapters,
-                )
-            }
-        }
-    }
-
-    /**
-     * Whose row each of [names] in a folder is in, by its [entries]; [mangas]: the series whose title gives it, those of the
-     * library first. An unclear one is in that of the first it may be. One nobody has is the only series', else in the row
-     * of null, and so are those of a series the folder isn't named for. None that is one of [hidden]'s, nor in a folder
-     * with one any that isn't known to be another's.
-     */
-    private suspend fun rowsOf(
-        names: List<String>,
-        mangas: List<Manga>,
-        entries: FolderFiles,
-        hidden: Set<SeriesKey>,
-    ): Map<Manga?, List<String>> {
-        val byKey = mangas.associateBy(SeriesKey::of)
-        val hasHidden = byKey.keys.any { it in hidden }
-        val rows = LinkedHashMap<Manga?, MutableList<String>>()
-        names.forEach { name ->
-            val entry = entries[name]
-            val of = entry?.chapter?.of
-            if (of in hidden || (hasHidden && of !in byKey)) return@forEach
-            val key = when {
-                of != null -> of
-
-                entry?.isUnclear == true && mangas.size > 1 -> {
-                    val near = near(mangas.first(), name).mapTo(HashSet()) { it.of }
-                    byKey.keys.find { it in near } ?: byKey.keys.first()
-                }
-
-                else -> byKey.keys.singleOrNull()
-            }
-            rows.getOrPut(byKey[key], ::ArrayList) += name
-        }
-        return rows
-    }
-
-    /** A series of the database, and the [folder] its title names. */
-    private class Owner(val id: Long, val key: SeriesKey, val folder: String, val isFavorite: Boolean)
-
-    /** Of the series [ids], wherever they are: one that went to another source may have left files behind. */
-    private suspend fun keysOf(ids: Set<Long>): Set<SeriesKey> = ids.chunked(500).flatMapTo(HashSet()) { some ->
-        db.query(
-            "SELECT source_id, remote_url FROM manga WHERE id IN (${some.joinToString { "?" }})",
-            *some.toTypedArray(),
-        ) { SeriesKey(getLong(0)!!, getString(1)!!) }
-    }
-
-    /** The database series of [sourceIds]. */
-    private suspend fun ownersOf(sourceIds: Set<Long>): List<Owner> {
-        if (sourceIds.isEmpty()) return emptyList()
-        return db.query(
-            "SELECT id, source_id, remote_url, remote_title, user_favorite_at IS NOT NULL FROM manga " +
-                "WHERE source_id IN (${sourceIds.joinToString { "?" }})",
-            *sourceIds.toTypedArray(),
-        ) {
-            Owner(
-                id = getLong(0)!!,
-                key = SeriesKey(getLong(1)!!, getString(2)!!),
-                folder = provider.getMangaDirName(getString(3)!!).lowercase(),
-                isFavorite = getLong(4) == 1L,
+    private fun seriesOf(row: DownloadRow): ExplorerSeries {
+        val folder = row.folder
+        val manga = row.manga
+        val kept = row.kept
+        val state = ExplorerModel.sourceState(installed = row.isInstalled, stub = row.isStub)
+        val chapters = row.files.map { file ->
+            val chapter = file.chapter
+            ExplorerChapter(
+                file = file.name,
+                chapter = chapter,
+                leaves = chapter != null && chapter.url in kept,
+                status = if (manga?.favorite == true) ExplorerModel.chapterStatus(chapter, kept) else ExplorerStatus.NONE,
+                bytes = file.bytes,
+                unclear = file.unclear,
             )
         }
+        return ExplorerSeries(
+            ref = folder,
+            title = manga?.title ?: folder.series,
+            sourceName = row.source?.name ?: FolderChapters.label(folder.source).first,
+            source = state,
+            manga = manga,
+            status = ExplorerModel.status(state, manga, chapters),
+            chapters = chapters,
+        )
     }
 
     /**
@@ -328,7 +179,7 @@ class DownloadsExplorer internal constructor(
     }
 
     /** The download index rebuilt from disk (Mihon's "Reindex downloads"), and the size index after it. */
-    fun reindex() = NotOnSource.graph().chapterFiles.reindex()
+    fun reindex() = rows.reindex()
 
     /** The library's series, each with its source's name, for Move to…'s picker; Local's take no downloads. */
     suspend fun library(): List<Pair<Manga, String>> = withContext(Dispatchers.IO) {
@@ -411,99 +262,34 @@ class DownloadsExplorer internal constructor(
         return tally.failed == 0
     }
 
-    private suspend fun near(manga: Manga, file: String) = NotOnSource.graph().chapterFiles.near(manga, file.withoutCbz)
-
     /** Whether [file] of [series] is there, and may still be any of several chapters. */
-    suspend fun isUnclear(series: ExplorerSeries, file: ExplorerChapter): Boolean {
-        val manga = series.manga ?: return false
-        downloadCache.awaitIndex()
-        return provider.neiroIndex.folder(series.ref.key)[file.file]?.isUnclear == true &&
-            downloadCache.chapterDirNames(manga.sourceTitle, manga.source).orEmpty()
-                .any { collisionKey(it) == collisionKey(file.file) }
-    }
+    suspend fun isUnclear(series: ExplorerSeries, file: ExplorerChapter): Boolean =
+        series.manga?.let { unclear.isUnclear(series.ref, it, file.file) } == true
 
-    /**
-     * The chapters the unclear [file] of [series] may be, as their lists have them; none of the series [hidden]. Once its
-     * name fits none any more, all without a file of the series that share the folder, and where each has one, all.
-     */
+    /** The chapters the unclear [file] of [series] may be; none of the series [hidden] ([UnclearDownloads.choices]). */
     suspend fun choices(series: ExplorerSeries, file: ExplorerChapter, hidden: Set<Long>): List<UnclearChoice> =
-        withContext(Dispatchers.IO) {
-            val manga = series.manga?.takeIf { it.id !in hidden } ?: return@withContext emptyList()
-            val chapterFiles = NotOnSource.graph().chapterFiles
-            // Of all that share the folder, not those of its row alone
-            val names = downloadCache.chapterDirNames(manga.sourceTitle, manga.source).orEmpty()
-            val near = near(manga, file.file).groupBy({ it.of }, { it.chapter })
-            val all = near.keys.ifEmpty { chapterFiles.sharing(manga) }.flatMap { key ->
-                val owner = mangaRepository.getMangaByUrlAndSourceId(key.url, key.source)?.takeIf { it.id !in hidden }
-                    ?: return@flatMap emptyList()
-                val filesOf = chapterFiles.filesOf(owner, names)
-                val chapters = chapterRepository.getChapterByMangaId(owner.id).sortedBy { it.sourceOrder }
-                val urls = near[key]
-                chapters.withIndex().filter { urls == null || it.value.url in urls }.map { (at, chapter) ->
-                    UnclearChoice(owner, chapter, filesOf(chapter).isNotEmpty(), ExplorerModel.before(chapters, at))
-                }
-            }
-            if (near.isEmpty()) all.filterNot { it.isDownloaded }.ifEmpty { all } else all
-        }
+        series.manga?.let { unclear.choices(it, file.file, hidden) }.orEmpty()
 
-    /**
-     * The unclear [file] of [series] is [choice]'s, one of its [choices] without a file. As with the next two, whether that
-     * worked: not once the file is a chapter's or gone, nor once the chapter has a file, or isn't there as it was shown.
-     */
+    /** The unclear [file] of [series] is [choice]'s. As with the next two, whether that worked ([UnclearDownloads.give]). */
     @IgnorableReturnValue
-    suspend fun give(series: ExplorerSeries, file: ExplorerChapter, choice: UnclearChoice): Boolean {
-        val address = choice.manga.address(choice.chapter)
-        return answer(series, FileEntry(file.file, address)) { names ->
-            isStillUnclear(series, file) && isAt(address, choice.chapter.id) &&
-                NotOnSource.graph().chapterFiles.filesOf(choice.manga, names)(choice.chapter).isEmpty()
-        }
-    }
+    suspend fun give(series: ExplorerSeries, file: ExplorerChapter, choice: UnclearChoice): Boolean =
+        answer { unclear.give(series.ref, file.file, choice) }
 
     /** The unclear [file] of [series] stays so, and isn't asked about any more. */
     @IgnorableReturnValue
     suspend fun leave(series: ExplorerSeries, file: ExplorerChapter): Boolean =
-        answer(series, unclear(file).copy(known = Known.LEFT)) { isStillUnclear(series, file) }
+        answer { unclear.leave(series.ref, file.entry) }
 
     /** Takes back what was said of [file] of [series]: it is as unclear as it was. */
     @IgnorableReturnValue
     suspend fun askAgain(series: ExplorerSeries, file: ExplorerChapter): Boolean =
-        answer(series, unclear(file)) { true }
+        answer { unclear.askAgain(series.ref, file.entry) }
 
-    private fun unclear(file: ExplorerChapter) = file.unclear ?: FileEntry(file.file, null, Known.NAME)
+    private val ExplorerChapter.entry get() = unclear ?: FileEntry(file, null, Known.NAME)
 
-    private fun isStillUnclear(series: ExplorerSeries, file: ExplorerChapter): Boolean =
-        provider.neiroIndex.folder(series.ref.key)[file.file]?.isUnclear == true
-
-    /** Whether the chapter of [id] still has [address]. */
-    private suspend fun isAt(address: ChapterAddress, id: Long): Boolean = db.queryOne(
-        "SELECT 1 FROM chapter JOIN manga ON manga.id = chapter.manga_id " +
-            "WHERE chapter.id = ? AND chapter.remote_url = ? AND manga.source_id = ? AND manga.remote_url = ?",
-        id,
-        address.chapter,
-        address.source,
-        address.series,
-    ) { } != null
-
-    /** Puts [entry] for a file that is in the folder of [series] when it [isRight], given the names of all files there. */
-    private suspend fun answer(
-        series: ExplorerSeries,
-        entry: FileEntry,
-        isRight: suspend (Set<String>) -> Boolean,
-    ): Boolean {
-        val ref = series.ref
+    private suspend fun answer(store: suspend () -> Boolean): Boolean {
         var isStored = false
-        val isDone = verb {
-            files.withFolders(listOf(ref)) {
-                val names = folders.place(ref)?.let(folders::chapterEntries).orEmpty().toSet()
-                isStored = names.any { collisionKey(it) == collisionKey(entry.name) } && db.transaction {
-                    // Nothing can change between the look and the answer
-                    isRight(names).also { if (it) provider.neiroIndex.change(ref.key, listOf(entry)) }
-                }
-                // Has the lists look again
-                folders.resyncFolder(ref)
-            }
-        }
-        return isDone && isStored
+        return verb { isStored = store() } && isStored
     }
 
     /** "Deleted 1.2 GB" (or how many, when a size is unknown), and how many stayed. */
@@ -524,7 +310,7 @@ class DownloadsExplorer internal constructor(
     @IgnorableReturnValue
     private suspend fun verb(block: suspend () -> Unit): Boolean = withContext(Dispatchers.IO) {
         try {
-            files.awaitSweep()
+            rows.awaitSettled()
             working.withLock { block() }
             true
         } catch (e: Exception) {

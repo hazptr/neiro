@@ -1,5 +1,6 @@
 package neiro.explorer
 
+import neiro.downloads.UnclearChoice
 import neiro.story.numberOf
 
 /** A file to ask about, and its series. */
