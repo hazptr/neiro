@@ -30,10 +30,15 @@ RULES = {
     "fetches": "fetched from anywhere: a class takes it through the constructor, a page makes its view model with it",
     "tables": "SQL on a table stands in its store alone: add a function there",
 }
-# What stands only where the list says, wherever it is in a file, SQL too. A step that closes a door adds its line
-DOORS = {
-    "files": re.compile(r"(?<=^import )com\.hippo\.unifile\.UniFile$", re.M),
-}
+# What stands only where the list says, wherever it is in a file, SQL too; with a package, that may have it without a line.
+# A step that closes a door adds its line
+DOORS = [
+    ("files", None, re.compile(r"(?<=^import )com\.hippo\.unifile\.UniFile$", re.M)),
+    # Where the files are, and what is known of them
+    ("files", "neiro.downloads", re.compile(
+        r"(?<=^import )[\w.]+\.(?:Download(?:Provider|Cache|er|Index)|StorageManager|MoveFs|RawStorage|SafStorage)$", re.M,
+    )),
+]
 # A call that names a series' download folder with the title that shows
 FOLDERS = re.compile(
     r"\b(?:findMangaDir|getMangaDir|getMangaDirName|findChapterDir|isChapterDownloaded(?:OnDisk)?|chapterDirNames|"
@@ -51,6 +56,8 @@ OBJECT = re.compile(r"^(?:\w+ )*object (\w+).*\{\n([\s\S]*?)^\}", re.M)
 PROPERTY = re.compile(r"^ {4}(?:\w+ )*va[lr] .*(?:\n {8}.*)*", re.M)
 VIEW_MODEL = re.compile(r"\bviewModel\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}")
 LOOKS = {"look", "gestures", "scroll", "selection", "ui"}
+# A class Android makes by its name. One the code makes itself (`object :`) can be handed things
+MADE = re.compile(r"\bclass \w+[^{]*:\s*(?:CoroutineWorker|BroadcastReceiver)\(")
 # A declaration outside any class: its name
 DECLARED = re.compile(
     r"^(?:@\w+\s+)*(?:(?:public|internal|data|sealed|enum|value|abstract|open|annotation|inline|suspend|const|operator|"
@@ -105,8 +112,8 @@ def broken(file, drawn, fetchers):
             yield "draws", name
         if file.area in LOOKS and re.match(r"neiro\.(\w+)\.", name) and name.split(".")[1] not in LOOKS:
             yield "looks", name
-    for rule, door in DOORS.items():
-        for name in door.findall(file.text):
+    for rule, home, door in DOORS:
+        for name in door.findall(file.text) if file.package != home else ():
             yield rule, name
     # By its import, or as a word of its package
     used = {name.rsplit(".", up)[0] for name in file.imports for up in range(3)}
@@ -151,7 +158,7 @@ def owned(hits, files, mihon):
             # Another package names it in full
             code = COMMENT_OR_STRING.sub("", mihon.get(caller, ""))
             is_called = any(re.search(rf"\b{re.escape(it)}\b", code) for it in files[name].declares)
-            is_made = caller == "Android" and re.search(r"\b(?:CoroutineWorker|BroadcastReceiver)\(", files[name].code)
+            is_made = caller == "Android" and MADE.search(files[name].code)
             held = held if is_called or is_made else []
         if held:
             kept.append(line.replace(names, ", ".join(held), 1))

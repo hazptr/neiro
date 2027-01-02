@@ -68,11 +68,6 @@ object ChapterListFilter {
     class Listed internal constructor(val hidden: Set<Long>, private val copies: Map<Long, ChapterCopies>) {
         /** The other uploads of the shown chapter [id], the next best first; none in All uploads. */
         fun others(id: Long): List<Chapter> = copies[id]?.others.orEmpty()
-
-        /** The shown ones of [items], each through [withOthers] when its chapter has other uploads. */
-        fun <T> of(items: Sequence<T>, id: (T) -> Long, withOthers: (T, List<Chapter>) -> T): Sequence<T> = items
-            .filter { id(it) !in hidden }
-            .map { item -> others(id(item)).let { if (it.isEmpty()) item else withOthers(item, it) } }
     }
 
     /** What the list of [chapters] shows by [settings]. */
@@ -160,6 +155,24 @@ object ChapterListFilter {
         val cells = SameChapter.cells(chapters) { it.url in settings.keptUrls }
         val cell = cells.firstOrNull { cell -> cell.any { it.id == id } } ?: return null
         return UploadPicks.Lookup(settings.picks, cells).pick(cell)
+    }
+
+    /**
+     * The uploads that each of [chapters] shown in its language can be read in, by id and itself among them, in either
+     * mode. Where the reader picked one each stands for itself alone.
+     */
+    fun uploads(chapters: List<Chapter>, settings: Settings, keepId: Long?): Map<Long, List<Chapter>> {
+        val kept = { chapter: Chapter -> chapter.url in settings.keptUrls }
+        val waited = HashSet<Long>()
+        if (settings.picks.isNotEmpty()) {
+            val cells = SameChapter.cells(chapters, kept)
+            val picks = UploadPicks.Lookup(settings.picks, cells)
+            cells.filter { picks.pick(it) != null }.forEach { cell -> cell.mapTo(waited) { it.id } }
+        }
+        val shown = ChapterLanguageFilter.shown(chapters, settings.hiddenLanguages, keepId) { it }
+        return SameChapter.cells(shown, kept)
+            .flatMap { cell -> cell.map { it.id to if (it.id in waited) listOf(it) else cell } }
+            .toMap()
     }
 
     /** The other uploads of the chapter [id], one of [chapters], in either mode: the next best first. */

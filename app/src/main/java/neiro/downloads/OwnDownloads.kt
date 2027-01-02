@@ -53,6 +53,7 @@ class OwnDownloads(
     private val context: Context,
     private val preferences: StoragePreferences,
     private val files: DownloadFiles,
+    private val folders: StoredFolders,
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
     private val place: DownloadLocation,
@@ -83,7 +84,7 @@ class OwnDownloads(
             record = MoveRecord(File(context.noBackupFilesDir, "neiro_downloads_move")),
             folder = { ref, block ->
                 files.withFolders(listOf(ref)) {
-                    files.place(ref)?.let { files.recover(it) }
+                    val _ = folders.place(ref)?.let { files.recover(it) }
                     block()
                 }
             },

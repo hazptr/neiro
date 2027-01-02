@@ -32,12 +32,17 @@ import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
 import neiro.downloads.SeriesRef
+import neiro.downloads.StoredFolders
 import neiro.downloads.folderKey
 import neiro.downloads.isCbz
 import neiro.downloads.ownFileName
 import neiro.downloads.validNames
 import neiro.downloads.withCbz
 import neiro.library.SeriesKey
+import neiro.pill.MoveKind
+import neiro.pill.MoveProgress
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import neiro.uploads.ChapterUploads
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.core.common.i18n.pluralStringResource
@@ -180,7 +185,7 @@ internal fun downloadsMessage(context: Context, counts: DownloadCounts): String?
  * run's) coroutine has ended, however it ended, so a later step failing or a cancel can't swallow it. One more for what
  * went wrong.
  */
-internal class DownloadsAnnouncer(private val context: Context, private val messages: MigrationMessages) {
+internal class DownloadsAnnouncer(private val context: Context, private val messages: PillMessages) {
 
     /** Adds [planned]'s counts to what the current migration, or its bulk run, says when it ends. */
     suspend fun register(planned: PlannedDownloads) = register { add(planned) }
@@ -233,18 +238,18 @@ internal class DownloadsAnnouncer(private val context: Context, private val mess
             failed.size,
             failed.size,
         )
-        messages.messages.trySend(MigrationMessage(message))
+        messages.messages.trySend(PillMessage(message))
     }
 
     private fun sayDownloads(total: DownloadCounts) {
         val message = downloadsMessage(context, total) ?: return
         // Review: the series with the most unmatched rows; the others show their chip
         val review = total.review?.let { mangaId ->
-            MigrationMessage.Action(context.stringResource(MR.strings.neiro_match_review)) {
+            PillMessage.Action(context.stringResource(MR.strings.neiro_match_review)) {
                 neiro.match.matchGraph().matchRequests.open(neiro.match.MatchRequest.Sheet(mangaId))
             }
         }
-        messages.messages.trySend(MigrationMessage(message, review))
+        messages.messages.trySend(PillMessage(message, review))
     }
 
     /** The outermost coroutine of the bulk run [run] that [job] belongs to: it ends with the run. */
@@ -320,8 +325,9 @@ class MoveDownloadsToTarget(
     private val downloadManager: DownloadManager,
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val getManga: GetManga,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val files: DownloadFiles,
+    private val folders: StoredFolders,
     private val ends: MigrationEnds,
     private val chapterRepository: ChapterRepository,
     private val sourceManager: SourceManager,
@@ -348,7 +354,7 @@ class MoveDownloadsToTarget(
         if (current.id == target.id) {
             val message = context.stringResource(MR.strings.neiro_migration_same_series)
             logcat(LogPriority.WARN) { "Not migrating ${current.title}: $message" }
-            messages.messages.trySend(MigrationMessage(message))
+            messages.messages.trySend(PillMessage(message))
             throw SameSeries()
         }
         val stored = getManga.await(target.id) ?: target
@@ -416,9 +422,12 @@ class MoveDownloadsToTarget(
             var moved: Result<Unit>? = null
             try {
                 files.awaitSweep()
-                val folders =
-                    listOf(files.ref(currentSource, current.sourceTitle), files.ref(targetSource, target.sourceTitle))
-                files.withFolders(folders) {
+                val both =
+                    listOf(
+                        folders.ref(currentSource, current.sourceTitle),
+                        folders.ref(targetSource, target.sourceTitle),
+                    )
+                files.withFolders(both) {
                     withContext(NonCancellable) {
                         moved = runCatching { move(planned, current, target, currentSource, targetSource, counts) }
                     }
@@ -464,10 +473,10 @@ class MoveDownloadsToTarget(
         // Whatever an interrupted earlier move left in either folder is put right first
         files.recover(oldPlace, targetPlace)
         val oldChapters = chapterRepository.getChapterByMangaId(current.id).sortedBy { it.sourceOrder }
-        val oldFiles = files.listed(oldDir) ?: throw IOException("Couldn't list ${oldPlace.ref}")
+        val oldFiles = folders.listed(oldDir) ?: throw IOException("Couldn't list ${oldPlace.ref}")
         val old = downloads(current, oldChapters, oldFiles.keys)
         if (old.isEmpty()) {
-            files.removeIfEmpty(targetPlace.ref)
+            folders.removeIfEmpty(targetPlace.ref)
             // What nobody knows the chapter of stays, and holds nothing back
             val count = provider.neiroIndex.count(provider.folderKey(current, currentSource), oldFiles.keys, current)
             if (oldFiles.isNotEmpty() && count == 0) return
@@ -484,7 +493,7 @@ class MoveDownloadsToTarget(
             language = currentSource.language,
             kept = NotOnSource.keptNow(current),
         )
-        val shared = files.fs.sameFolder(oldPlace.uri, targetPlace.uri)
+        val shared = folders.isSame(oldPlace, targetPlace)
         try {
             moveDownloads(
                 origin = origin,
@@ -495,11 +504,11 @@ class MoveDownloadsToTarget(
                 chapterState = planned.chapterState,
                 end = planned.end,
                 counts = counts,
-                resync = { files.refresh(oldDir to current, targetDir to target) },
+                resync = { folders.refresh(oldDir to current, targetDir to target) },
             )
         } finally {
-            if (!copy && !shared) files.removeIfEmpty(oldPlace.ref)
-            if (counts.placed == 0) files.removeIfEmpty(targetPlace.ref)
+            if (!copy && !shared) folders.removeIfEmpty(oldPlace.ref)
+            if (counts.placed == 0) folders.removeIfEmpty(targetPlace.ref)
         }
     }
 
@@ -535,13 +544,13 @@ class MoveDownloadsToTarget(
         resync: suspend () -> Unit,
     ): MovedDownloads {
         val oldPlace = origin.place
-        val shared = files.fs.sameFolder(oldPlace.uri, targetPlace.uri)
+        val shared = folders.isSame(oldPlace, targetPlace)
         val old = origin.downloads
         val targetChapters = chapterRepository.getChapterByMangaId(target.id)
         val targetNames = if (shared) {
             origin.names
         } else {
-            files.listedNames(targetPlace.uri) ?: throw IOException("Couldn't list ${targetPlace.ref}")
+            folders.listedNames(targetPlace.uri) ?: throw IOException("Couldn't list ${targetPlace.ref}")
         }
         val targetKept = NotOnSource.keptNow(target)
         val filesOf = NotOnSource.graph().chapterFiles.filesOf(target, targetNames)

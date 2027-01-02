@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.awaitCancellation
 import neiro.downloads.FolderRef
+import neiro.downloads.UnclearChoice
 import neiro.explorer.ChoiceTitle
 import neiro.explorer.ExplorerChapter
 import neiro.explorer.ExplorerRow
@@ -24,7 +25,6 @@ import neiro.explorer.ExplorerStatus
 import neiro.explorer.ShownPages
 import neiro.explorer.SourceState
 import neiro.explorer.UnclearAnswer
-import neiro.explorer.UnclearChoice
 import neiro.explorer.UnclearContent
 import neiro.explorer.UnclearFile
 import neiro.explorer.UnclearFiles

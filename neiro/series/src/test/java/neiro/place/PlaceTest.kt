@@ -19,7 +19,7 @@ class PlaceTest {
     private fun mark(id: Long, seconds: Int = 60, moved: Boolean = false) = ReadMark(id, 1, seconds * 1000L, moved)
 
     private fun through(chapters: List<Chapter>, vararg marks: ReadMark) =
-        ReadThrough(chapters, chapters, marks.toList(), Instant.fromEpochSeconds(0), held = emptySet()) { emptyList() }
+        ReadThrough(chapters, chapters, marks.toList(), Instant.fromEpochSeconds(0), held = emptySet()) { listOf(it) }
 
     private fun place(chapters: List<Chapter>, vararg marks: ReadMark) = Place.of(through(chapters, *marks))
 

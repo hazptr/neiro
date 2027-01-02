@@ -58,11 +58,4 @@ class DownloadedOnlyTest {
         toldAfter { isOn.value = false } shouldBe 1
         following.cancel()
     }
-
-    @Test
-    fun `the reader keeps the chapter it was opened with, in its place`() {
-        val downloaded = listOf(chapters[0], chapters[3])
-        DownloadedOnly.withOpened(chapters, downloaded, chapterId = 2).map { it.id } shouldBe listOf(1L, 2L, 4L)
-        DownloadedOnly.withOpened(chapters, downloaded, chapterId = 4).map { it.id } shouldBe listOf(1L, 4L)
-    }
 }

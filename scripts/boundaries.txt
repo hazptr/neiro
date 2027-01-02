@@ -27,8 +27,8 @@ fetches neiro/downloads/NotOnSource.kt migrationGraph()
 fetches neiro/downloads/NotOnSourceUi.kt NotOnSource
 fetches neiro/downloads/QueueLine.kt QueueSightsGraph
 fetches neiro/downloads/SeriesFiles.kt NotOnSource
+fetches neiro/downloads/ToLocal.kt NotOnSource  # moved, from DownloadsExplorer
 fetches neiro/explorer/DownloadsExplorer.kt NeiroExplorerGraph
-fetches neiro/explorer/DownloadsExplorer.kt NotOnSource
 fetches neiro/explorer/ExplorerScreen.kt explorerGraph()
 fetches neiro/explorer/ExplorerScreen.kt matchGraph()
 fetches neiro/filters/BrowseFilters.kt SavedFiltersStore.instance
@@ -85,6 +85,7 @@ fetches neiro/migration/MigrateDownloadsOption.kt migrationGraph()
 fetches neiro/migration/MigrationHost.kt migrationGraph()
 fetches neiro/migration/MoveDownloadsToTarget.kt NotOnSource
 fetches neiro/migration/MoveDownloadsToTarget.kt matchGraph()
+fetches neiro/migration/MovePicked.kt NotOnSource  # moved, from DownloadsExplorer
 fetches neiro/oldmusic/OldMusicUi.kt OldMusicGraph
 fetches neiro/reader/AutomaticModeUi.kt AutomaticModeGraph
 fetches neiro/settings/AppearanceScreen.kt HomePreferences.instance
@@ -145,9 +146,7 @@ fetches neiro/updates/UpdateStatus.kt appGraph.sourceManager
 fetches neiro/updates/UpdateStatus.kt updatesGraph()
 fetches neiro/updates/UpdatesFeed.kt updatesGraph()
 fetches neiro/uploads/GroupListScreen.kt ChapterUploadsGraph
-files neiro/explorer/DownloadsExplorer.kt com.hippo.unifile.UniFile
 files neiro/match/MatchDownloads.kt com.hippo.unifile.UniFile
-files neiro/migration/DownloadFiles.kt com.hippo.unifile.UniFile
 files neiro/migration/MoveDownloadsToTarget.kt com.hippo.unifile.UniFile
 tables neiro/migrators/MigratorStore.kt neiro_source_asked
 tables neiro/track/ScanSources.kt neiro_source_asked

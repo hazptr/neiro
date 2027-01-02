@@ -8,6 +8,9 @@
 - What handles chapters outside the list goes by it too: new chapters of an update, marking as unread, downloads ahead,
   History's next chapter, the library's counts.
 - Hidden languages are no filter: the line that says "filtered" doesn't count them, Clear leaves them, Reset shows them again.
+- `SeriesChapters` is the one rule for the rows: the uploads the settings leave, then Mihon's filters and Locked, then the
+  order. The page (`MangaViewModel`, `ChapterFilter.kt`) and the reader ask it. What is downloaded comes in as ids, which are all
+  of them for a series on the device.
 - `StoryList` orders and folds for the eye only. What counts, marks or downloads goes by Mihon's `processedChapters`.
 - "Set as default" and Reset go through `ChapterSettings`, for ours and Mihon's. Mihon's change last, as the order of chapters
   goes by the old sort.
@@ -29,7 +32,42 @@ it. `Place`, which works it out, is `internal`. **Don't look at a chapter's lock
   `SeriesStand.isSold`): its source sells it.
 - A series counts as begun with three chapters read. Uploads of one chapter count once.
 - Nothing is written when a chapter opens. Who stays on screen waits for `changesAt` (`waitUntil`) and asks again.
-- A chapter that opened is new from then on, and so are those behind it: nobody could go on to them before.
+- A chapter that opened is new from then on, and so are those behind it: nobody could go on to them before. It isn't new if
+  another of its uploads could be read before, unless the user picked the one that opened. One that was downloaded or begun while
+  it was locked still counts as new when it opens.
+- With Downloaded only in All uploads, a downloaded upload that is open stands for a locked one wherever its row is.
+
+## What the reader goes through
+
+`ReadingList` is what next, previous, "delete after reading" and the download ahead go by. It is the list of the page, always in
+reading order, with the reader's own settings as `ReadingRules`:
+
+- The chapter that is open is always in it, also one of a hidden group or language.
+- Chapters that are read, filtered on the page or duplicates are skipped only if the user has it so. Hidden groups and languages
+  and the choice of upload count without that.
+- What is downloaded is asked as on the page: by the series' own address, so the files of another series in the same folder don't
+  count, and all of a series on the device does. Right after a start the reader waits until the downloads are read from disk.
+- What is downloaded ahead are the unread ones from the next chapter on, whatever the reader skips. If that one is read, they
+  are the first unread ones of the series.
+
+It shares list and order with `PlaceReader.after`, but isn't the same question:
+
+| | The reader | `PlaceReader.after` |
+|---|---|---|
+| The next chapter is locked | goes there, and says why it doesn't open | nothing comes next, or its open upload |
+| In All uploads | another upload of the same chapter comes next, unless duplicates are skipped | the next number |
+| Unread ones a migration brought | are in it | aren't, they are still to match |
+
+**The same chapter** in the reader is one of its `Duplicates`: what it skips, marks as read along with a chapter and deletes
+along with one. Only what the list takes for uploads of one chapter (`SameChapter`) can be one, whatever the titles and groups and
+also in a hidden group. A wrong answer costs a download here, so these are two chapters though the list may fold them:
+
+- One name says another season than the other, or a season where the other says none.
+- One is an extra whose name leaves the number out ("Extra: At the Beach", given as 12).
+- The numbers aren't written the same (1.1 and 1.10, 19a and 19.1), or the volume fields differ.
+
+If a group has a number twice under different names, the list can't tell which of the two another group's upload is. Then none of
+them is the same as another here either.
 
 ## Numbers and order
 

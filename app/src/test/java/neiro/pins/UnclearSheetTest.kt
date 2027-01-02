@@ -8,9 +8,9 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import neiro.downloads.UnclearChoice
 import neiro.explorer.ExplorerModel
 import neiro.explorer.ShownPages
-import neiro.explorer.UnclearChoice
 import neiro.explorer.UnclearPages
 import neiro.explorer.UnclearQuestion
 import neiro.explorer.UnclearViewModel
@@ -99,7 +99,7 @@ class UnclearSheetTest {
         state.question!!.choices.single { it.of.chapter.id == choice.chapter.id }.of.isDownloaded shouldBe true
     }
 
-    private fun PinnedApp.pages() = UnclearPages(context, now.provider, now.files, now.sourceManager, mockk())
+    private fun PinnedApp.pages() = UnclearPages(context, now.seriesFiles, now.sourceManager, mockk())
 
     @Test
     fun `the pages of a sold chapter aren't asked for`() = pinned {

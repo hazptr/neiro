@@ -19,7 +19,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
-import io.mockk.mockkObject
+import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,16 +33,18 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import mihon.core.common.MangaOrdinal
 import neiro.db.TestDatabase
-import neiro.uploads.SeriesListFilter
-import neiro.uploads.SeriesLists
+import neiro.uploads.Duplicates
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.data.history.HistoryRepositoryImpl
-import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
+import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.history.interactor.UpsertHistory
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Duration
@@ -140,20 +142,18 @@ class SittingRecorderTest {
     private fun readerLeft(
         incognito: Boolean,
         downloads: DownloadManager = mockk(relaxed = true) { every { getQueuedDownloadOrNull(any()) } returns null },
+        chapters: List<Chapter> = listOf(Chapter.create().copy(id = 1, mangaId = 1, url = "/c/1")),
+        updateChapter: UpdateChapter = mockk(relaxed = true),
+        takesDuplicates: Boolean = false,
     ) = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkConstructor(ChapterLoader::class)
-        mockkObject(SeriesLists)
         var model: Job? = null
         try {
-            val lists =
-                mockk<SeriesListFilter> { every { forReader(any(), any(), any(), any()) } answers { firstArg() } }
-            every { SeriesLists.filter } returns lists
             coEvery { anyConstructed<ChapterLoader>().loadChapter(any()) } answers {
                 val chapter = firstArg<ReaderChapter>()
                 chapter.state = ReaderChapter.State.Loaded(List(3) { ReaderPage(it).apply { this.chapter = chapter } })
             }
-            val chapter = Chapter.create().copy(id = 1, mangaId = 1, url = "/c/1")
             val reader = ReaderViewModel(
                 savedState = SavedStateHandle(mapOf("manga" to 1L, "chapter" to 1L)),
                 appScope = scope,
@@ -172,32 +172,36 @@ class SittingRecorderTest {
                 },
                 downloadPreferences = mockk(relaxed = true) {
                     coEvery { autoDownloadWhileReading.get() } returns 0
-                    coEvery { removeAfterReadSlots.get() } returns -1
+                    coEvery { removeAfterReadSlots.get() } returns if (takesDuplicates) 0 else -1
                 },
                 trackPreferences = mockk(relaxed = true) { coEvery { autoUpdateTrack.get() } returns false },
                 trackChapter = mockk(relaxed = true),
                 getManga = mockk<GetManga> { coEvery { await(1) } returns Manga.create().copy(id = 1, url = "/m/1") },
-                getChaptersByMangaId = mockk<GetChaptersByMangaId> {
-                    coEvery { await(1, any()) } returns listOf(chapter)
-                },
-                getNextChapters = mockk(relaxed = true),
                 upsertHistory = UpsertHistory(HistoryRepositoryImpl(t.database, log, t.edits)),
-                updateChapter = mockk(relaxed = true),
+                updateChapter = updateChapter,
                 setMangaViewerFlags = mockk(relaxed = true),
                 getIncognitoState = mockk<GetIncognitoState> { coEvery { await(any()) } returns incognito },
                 libraryPreferences = mockk(relaxed = true) {
-                    coEvery { markDuplicateReadChapterAsRead.get() } returns emptySet()
+                    coEvery { markDuplicateReadChapterAsRead.get() } returns
+                        setOf(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING).filter {
+                            takesDuplicates
+                        }.toSet()
                 },
                 coverManager = mockk(relaxed = true),
                 updateManga = mockk(relaxed = true),
                 coverCache = mockk(relaxed = true),
                 chapterCache = mockk(relaxed = true),
-                downloadCache = mockk(relaxed = true),
                 chapterAudio = mockk(relaxed = true),
                 readingLog = log,
                 automaticMode = mockk(relaxed = true) { every { of(any()) } returns null },
                 autoTracking = mockk(relaxed = true),
                 seriesPictures = mockk(),
+                readingList = mockk {
+                    coEvery { of(any(), 1) } returns chapters.take(1)
+                    coEvery { duplicates(any(), any()) } answers {
+                        Duplicates(chapters, emptySet()).others(secondArg())
+                    }
+                },
             )
             model = reader.viewModelScope.coroutineContext.job
             val open = withTimeout(10_000) { reader.state.first { it.viewerChapters != null || it.initError != null } }
@@ -231,6 +235,35 @@ class SittingRecorderTest {
             val _ = readerLeft(incognito = true, downloads)
             coVerify(exactly = if (isStaying) 0 else 1) { downloads.cancelQueuedDownloads(listOf(queued)) }
         }
+    }
+
+    @Test
+    fun `another group's upload of a finished chapter is marked and deleted with it, its second part isn't`() {
+        fun upload(id: Long, name: String, group: String) = Chapter.create().copy(
+            id = id,
+            mangaId = 1,
+            url = "/c/$id",
+            name = name,
+            number = MangaOrdinal("12"),
+            scanlators = listOf(group),
+        )
+        val deleted = slot<List<Chapter>>()
+        val marked = slot<List<ChapterUpdate>>()
+        val downloads = mockk<DownloadManager>(relaxed = true) {
+            every { getQueuedDownloadOrNull(any()) } returns null
+            coEvery { enqueueChaptersToDelete(capture(deleted), any()) } returns Unit
+        }
+        val updateChapter = mockk<UpdateChapter>(relaxed = true) {
+            coEvery { awaitAll(capture(marked)) } returns Unit
+        }
+        val chapters = listOf(
+            upload(1, "Chapter 12 Part 1: The Storm", "A"),
+            upload(2, "Chapter 12 Part 2: The Storm", "A"),
+            upload(3, "Ch. 12 Part 1", "B"),
+        )
+        val _ = readerLeft(incognito = false, downloads, chapters, updateChapter, takesDuplicates = true)
+        deleted.captured.map { it.id } shouldBe listOf(1L, 3L)
+        marked.captured.map { it.id } shouldBe listOf(3L)
     }
 
     @Test

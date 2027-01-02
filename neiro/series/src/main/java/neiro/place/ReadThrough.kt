@@ -5,9 +5,9 @@ import neiro.chapters.isRecognizedNumber
 import neiro.live.isLocked
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.SameChapter
+import neiro.uploads.SeriesChapters
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ContentAccess
-import tachiyomi.domain.chapter.service.getChapterSort
 import kotlin.time.Instant
 
 /** What a series is read through: the chapters it has [shown], in reading order, and what the user did in [all] of them. */
@@ -19,14 +19,36 @@ internal class ReadThrough(
     val now: Instant,
     /** The ids of those the user has though they are locked: downloaded, or a page of them turned. */
     val held: Set<Long>,
-    /** The uploads that are shown instead of a chapter that is locked, once they are open. */
-    private val others: (Chapter) -> List<Chapter>,
+    /** The listed uploads of a chapter, itself among them. One the user picked stands for itself alone: it is waited for. */
+    val uploads: (Chapter) -> List<Chapter>,
 ) {
-    val locks by lazy { Locks.of(shown, all, now, held) }
+    private fun isLocked(chapter: Chapter) = !chapter.read && chapter.isLocked(now, held)
+
+    /** What to read for each of [shown]: another upload where it is locked, null if that is locked in every one. */
+    private val readable: List<Chapter?> by lazy {
+        if (shown.none(::isLocked)) return@lazy shown
+        val open = shown.mapNotNullTo(HashSet()) { chapter -> chapter.id.takeUnless { isLocked(chapter) } }
+        val instead = HashMap<Long, Chapter>()
+        SameChapter.cells(all).forEach { cell ->
+            val other = cell.firstOrNull { it.read } ?: cell.firstOrNull { it.id in open } ?: return@forEach
+            cell.forEach { instead[it.id] = other }
+        }
+        shown.map { if (isLocked(it)) instead[it.id] else it }
+    }
+
+    /** What can be read from [from] on, one of [shown], up to the first locked chapter. */
+    fun upToLock(from: Chapter): List<Chapter> = readable.asSequence()
+        .drop(shown.indexOfFirst { it.id == from.id })
+        .takeWhile { it != null }
+        .filterNotNull()
+        .toList()
+
+    /** The unread chapters of [upToLock], each once. */
+    fun unreadFrom(from: Chapter): List<Chapter> = upToLock(from).filter { !it.read }.distinctBy(::numberOrId)
 
     /** The lock of [chapter], until the first of its uploads opens. */
     fun lockOf(chapter: Chapter): Lock = Lock(
-        (shown.filter { !it.read && numberOrId(it) == numberOrId(chapter) } + others(chapter))
+        (shown.filter { !it.read && numberOrId(it) == numberOrId(chapter) } + uploads(chapter))
             .mapNotNull { (it.contentAccess as? ContentAccess.Scheduled)?.unlockAt }
             .filter { it > now }
             .minOrNull(),
@@ -47,60 +69,18 @@ internal class ReadThrough(
             // The upload last read in, or the one picked for its chapter since
             val last = facts.marks.firstOrNull()
             val picked = last?.let { ChapterListFilter.picked(counted, settings, it.chapterId) }
+            val keepId = picked?.id ?: last?.chapterId
             val shown = ChapterListFilter
-                .readThrough(counted, settings, keepId = picked?.id ?: last?.chapterId) {
-                    !it.read && it.isLocked(now, held)
-                }
-                .sortedWith(getChapterSort(facts.manga, facts.listed, sortDescending = false))
+                .readThrough(counted, settings, keepId) { !it.read && it.isLocked(now, held) }
+                .sortedWith(SeriesChapters.readingOrder(facts.manga, facts.listed))
             val marks = if (last == null || picked == null || picked.id == last.chapterId) {
                 facts.marks
             } else {
                 val isBegun = last.moved || facts.all.any { it.id == last.chapterId && it.lastPageRead > 0 }
                 listOf(last.copy(chapterId = picked.id, moved = isBegun)) + facts.marks.drop(1)
             }
-            return ReadThrough(shown, facts.all, marks, now, held) { chapter ->
-                // One the user picked is waited for
-                if (ChapterListFilter.picked(counted, settings, chapter.id) != null) {
-                    emptyList()
-                } else {
-                    ChapterListFilter.others(counted, settings, chapter.id)
-                }
-            }
-        }
-    }
-}
-
-/** What of the [shown] chapters can be read: those in [instead] are locked, and have the open upload to read, if any. */
-internal class Locks private constructor(private val shown: List<Chapter>, private val instead: Map<Long, Chapter?>) {
-
-    /** The [shown] chapters from [from] on, up to the first unread one that is locked in every upload. */
-    fun upToLock(from: Chapter): List<Chapter> = shown.asSequence()
-        .dropWhile { it.id != from.id }
-        .takeWhile { it.id !in instead || instead[it.id] != null }
-        .toList()
-
-    /** Those of [upToLock] in the upload that can be read. */
-    fun openUpTo(from: Chapter): List<Chapter> = upToLock(from).map { instead[it.id] ?: it }
-
-    /** The unread chapters of [upToLock], each once and in an open upload. */
-    fun openFrom(from: Chapter): List<Chapter> = upToLock(from)
-        .filter { !it.read }
-        .map { instead[it.id] ?: it }
-        // Another upload of it was read
-        .filter { !it.read }
-        .distinctBy(::numberOrId)
-
-    companion object {
-        fun of(shown: List<Chapter>, all: List<Chapter>, now: Instant, held: Set<Long>): Locks {
-            val locked = shown.filter { !it.read && it.isLocked(now, held) }.mapTo(HashSet()) { it.id }
-            if (locked.isEmpty()) return Locks(shown, emptyMap())
-            val open = shown.mapNotNullTo(HashSet()) { chapter -> chapter.id.takeIf { it !in locked } }
-            val instead = HashMap<Long, Chapter?>()
-            SameChapter.cells(all).forEach { cell ->
-                val other = cell.firstOrNull { it.read } ?: cell.firstOrNull { it.id in open }
-                cell.forEach { if (it.id in locked) instead[it.id] = other }
-            }
-            return Locks(shown, instead)
+            val uploads by lazy { ChapterListFilter.uploads(counted, settings, keepId) }
+            return ReadThrough(shown, facts.all, marks, now, held) { uploads[it.id] ?: listOf(it) }
         }
     }
 }

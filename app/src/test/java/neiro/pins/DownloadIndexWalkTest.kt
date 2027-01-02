@@ -81,8 +81,14 @@ class DownloadIndexWalkTest {
         /** The app was killed or the storage gone since the last quiet step. */
         private var isRough = false
 
-        /** The series each file whose chapter isn't known ever had a name of. */
+        /**
+         * The series each file whose chapter isn't known had a name of when it was first looked at, or again as none of them
+         * had that folder any more: one that gets such a chapter later has no claim on a file that was there.
+         */
         private val fitted = HashMap<String, MutableSet<Long>>()
+
+        /** Those that had nobody's name when first looked at: they may stay nobody's when a chapter gets theirs. */
+        private val nobodys = HashSet<String>()
 
         /** The files this step must leave in their folders. */
         private var staying = emptyMap<String, String>()
@@ -269,9 +275,7 @@ class DownloadIndexWalkTest {
                             val folder = folder(id)
                             must = truths.filterValues { it.series == id }.keys intersect
                                 files().filter { it.folder == folder }.map { it.content }.toSet()
-                            may =
-                                must +
-                                files().filter { it.folder == folder && it.content !in truths }.map { it.content }
+                            may = must + files().filter { it.folder == folder && isOnlyOf(id, it) }.map { it.content }
                             app.now.deleteAllFromSeries(id)
                         }
 
@@ -283,6 +287,12 @@ class DownloadIndexWalkTest {
                             val title = listOf("Ember Peak", "Lantern Bay", "Tideway").random(random)
                             log("${how}rename $id to $title")
                             val manga = app.now.manga(id)
+                            val folder = folder(id)
+                            // What another there may have doesn't come along
+                            staying = files().filter { file ->
+                                file.folder == folder && file.content !in truths && !isOnlyOf(id, file)
+                            }.associate { it.content to folder }
+                            app.now.files.beforeRenaming(manga, title)
                             app.data.exec("UPDATE manga SET remote_title = ? WHERE id = ?", title, id)
                             app.now.downloads.renameManga(manga, title)
                         }
@@ -405,6 +415,17 @@ class DownloadIndexWalkTest {
             lists[id] = list
         }
 
+        /**
+         * The series in [folder] that the file [content], whose chapter isn't known, had a name of; one only looked at doesn't
+         * count where a library series fits.
+         */
+        private suspend fun mayBe(content: String, folder: String) = fitted[content].orEmpty()
+            .filter { folder(it) == folder }.let { ids -> ids.filter(library::contains).ifEmpty { ids } }
+
+        /** Whether [file], whose chapter isn't known, can be no other series' there than [id]; with no name to go by, any's. */
+        private suspend fun isOnlyOf(id: Long, file: OnDisk) = file.content !in truths &&
+            mayBe(file.content, file.folder).ifEmpty { all.filter { folder(it) == file.folder } }.all { it == id }
+
         /** Deletes or moves [file], or all of its row, in Manage downloads; what must be gone then. */
         private suspend fun manage(file: OnDisk, how: String): Set<String> {
             app.now.explorer.scan()
@@ -417,7 +438,7 @@ class DownloadIndexWalkTest {
             }
 
             // What a series left behind when it went from the folder can't be told from the others' any more
-            suspend fun mayBe(content: String) = fitted[content].orEmpty().filter { folder(it) == file.folder }
+            suspend fun mayBe(content: String) = mayBe(content, file.folder)
             withClue("Hidden $hidden") {
                 rows.flatMap { of(it.chapters) }.filter { one ->
                     val of = truths[one.content]
@@ -452,7 +473,7 @@ class DownloadIndexWalkTest {
             val (going, others) = asked.partition { content ->
                 val of = truths[content]?.series
                 when {
-                    owner == null -> if (of != null) of !in here else mayBe(content).isEmpty()
+                    owner == null -> if (of != null) of !in here else content in nobodys || mayBe(content).isEmpty()
                     of != null -> of == owner
                     else -> !isWhole || mayBe(content).all { it == owner }
                 }
@@ -463,7 +484,9 @@ class DownloadIndexWalkTest {
                 may = going.toSet()
                 app.now.explorer.delete(listOf(selection))
                 // In a folder of several what is nobody's for sure may stay
-                return may.filterTo(HashSet()) { owner == null || !isWhole || truths[it] != null }
+                return may.filterTo(HashSet()) {
+                    if (owner == null) truths[it] != null || mayBe(it).isEmpty() else !isWhole || truths[it] != null
+                }
                     .takeUnless { isStale }.orEmpty()
             }
             val target = (library - setOfNotNull(owner)).random(random)
@@ -529,6 +552,8 @@ class DownloadIndexWalkTest {
                     log("  ${file.folder} ${file.name} now $name")
                     children[name] = children.remove(file.name)!!
                     truths.remove(file.content)
+                    fitted.remove(file.content)
+                    nobodys.remove(file.content)
                 }
 
                 3 -> {
@@ -608,7 +633,7 @@ class DownloadIndexWalkTest {
         private suspend fun aName(folder: String): String {
             val rows = all.filter { folder(it) == folder }.flatMap { app.now.chaptersOf(it) }
             val names = rows.flatMap { app.now.provider.validNames(it) }.filterNot { it.endsWith(".cbz") }
-            return (names + "Notes").random(random)
+            return if (random.nextInt(4) == 0) "Notes" else (names + "Notes").random(random)
         }
 
         /**
@@ -677,11 +702,13 @@ class DownloadIndexWalkTest {
                     }
                 }
                 if (row != null) shownOnce += file.content
-                if (truths[file.content] == null) {
+                if (truths[file.content] == null && fitted[file.content].orEmpty().none { folder(it) == file.folder }) {
+                    val isNew = file.content !in fitted
                     fitted.getOrPut(file.content, ::HashSet) += all.filter { id ->
                         folder(id) == file.folder &&
                             rows.getValue(id).any { file.name.withoutCbz in names(it) }
                     }
+                    if (isNew && fitted.getValue(file.content).isEmpty()) nobodys += file.content
                 }
                 if (row != null && file.folder == folder(told.series)) found.getValue(told.series) += row.id
             }

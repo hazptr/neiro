@@ -15,13 +15,18 @@ import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import neiro.series.FakeSharedPreferences
+import neiro.storage.DownloadsMove
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.storage.service.StoragePreferences
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -96,6 +101,47 @@ class DownloadLocationTest {
         } finally {
             unmockkStatic(Uri::class, DocumentsContract::class)
         }
+    }
+
+    /** What [FolderRequest.picking] has done, in order, a folder having been picked and the storage having followed. */
+    private fun picked(move: DownloadsMove): List<String> {
+        val done = Collections.synchronizedList(ArrayList<String>())
+        val changes = MutableSharedFlow<Unit>()
+        val preferences = StoragePreferences(
+            mockk { every { path() } returns "file:///own" },
+            AndroidPreferenceStore(FakeSharedPreferences()),
+        )
+        val location = DownloadLocation(mockk(), preferences, mockk { every { this@mockk.changes } returns changes })
+        val isOn = CountDownLatch(1)
+        fun goesOn(what: String) {
+            done += "$what, ${location.picks.value} picked"
+            isOn.countDown()
+        }
+        every { ownDownloads.pick(any()) } answers {
+            done += "pick, ${changes.subscriptionCount.value} listening"
+            preferences.downloadsMove.set(move)
+        }
+        every { ownDownloads.start() } answers { goesOn("move") }
+        every { manager.startDownloads() } answers { goesOn("queue") }
+        mockkStatic(Uri::class, DocumentsContract::class)
+        every { Uri.parse(any()) } returns mockk { every { authority } returns "another" }
+        try {
+            val request = request(location, preferences)
+            request.ask()
+            request.picking().set("content://another/tree/1")
+            done += "asking ${request.asking.value}"
+            runBlocking { changes.emit(Unit) }
+            isOn.await(10, TimeUnit.SECONDS) shouldBe true
+        } finally {
+            unmockkStatic(Uri::class, DocumentsContract::class)
+        }
+        return done.toList()
+    }
+
+    @Test
+    fun `a pick listens for the storage before it changes anything, then moves or starts the queue, not both`() {
+        picked(DownloadsMove.COPYING) shouldBe listOf("pick, 1 listening", "asking false", "move, 1 picked")
+        picked(DownloadsMove.NONE) shouldBe listOf("pick, 1 listening", "asking false", "queue, 1 picked")
     }
 
     @Test

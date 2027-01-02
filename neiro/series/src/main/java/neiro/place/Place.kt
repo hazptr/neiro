@@ -40,7 +40,7 @@ internal data class Place(
         fun of(through: ReadThrough, downloaded: Set<Long>? = null): Place {
             val anchor = anchor(through) ?: return with(through) {
                 val first = firstFree(shown, now, held)
-                val ahead = first?.let(locks::openFrom).orEmpty()
+                val ahead = first?.let(::unreadFrom).orEmpty()
                 Place(
                     first = first,
                     ahead = ahead,
@@ -54,9 +54,9 @@ internal data class Place(
         /** The place of someone who read [anchor] last. */
         fun at(anchor: Chapter, through: ReadThrough, downloaded: Set<Long>? = null): Place = with(through) {
             val unread = ContinueChapter.of(shown, all, anchor.id, anchor.chapterNumber)
-            val ahead = unread?.let(locks::openFrom).orEmpty()
+            val ahead = unread?.let(::unreadFrom).orEmpty()
             val next = ahead.firstOrNull()
-            val readable = if (next == null) shown else locks.upToLock(unread!!).filter { !it.read }
+            val readable = if (next == null) shown else upToLock(unread!!).filter { !it.read }
             Place(
                 anchor = anchor,
                 next = next,

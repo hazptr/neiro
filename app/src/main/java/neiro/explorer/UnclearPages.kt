@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.chapter.model.toSChapter
-import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
@@ -23,11 +22,11 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.data.cache.ChapterCache
-import neiro.details.sourceTitle
 import neiro.downloads.FilePages
 import neiro.downloads.PageThumb
+import neiro.downloads.SeriesFiles
+import neiro.downloads.UnclearChoice
 import neiro.live.isSold
-import neiro.migration.DownloadFiles
 import neiro.network.Connection
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -157,8 +156,7 @@ internal class ShownPages(
 @Inject
 class UnclearPages(
     private val context: Context,
-    private val provider: DownloadProvider,
-    private val files: DownloadFiles,
+    private val files: SeriesFiles,
     private val sourceManager: SourceManager,
     private val cache: ChapterCache,
 ) {
@@ -170,11 +168,7 @@ class UnclearPages(
     internal fun of(file: UnclearFile): ShownPages {
         val (series, chapter) = file
         return ShownPages(
-            FileReader {
-                val source = sourceManager.getOrStub(series.manga!!.source)
-                val folder = provider.findMangaDir(series.manga.sourceTitle, source)?.let(files::listed).orEmpty()
-                (folder[chapter.file] ?: folder["${chapter.file}.cbz"])?.let { FilePages(context, it) }
-            },
+            FileReader { files.find(series.manga!!, chapter.file)?.let { FilePages(context, it) } },
         )
     }
 
@@ -186,11 +180,7 @@ class UnclearPages(
         val (manga, chapter) = choice
         val rest = if (isOneOfMany) 300.milliseconds else Duration.ZERO
         if (choice.isDownloaded) {
-            val find = FileReader {
-                val source = sourceManager.getOrStub(manga.source)
-                provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga, source)
-                    ?.let { FilePages(context, it) }
-            }
+            val find = FileReader { files.find(manga, chapter)?.let { FilePages(context, it) } }
             return ShownPages(find, rest)
         }
         val source = sourceManager.get(manga.source) as? HttpSource

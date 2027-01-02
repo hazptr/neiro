@@ -13,7 +13,6 @@ import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,7 +34,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import mihon.core.common.MangaOrdinal
 import mihon.data.cache.ChapterCache
-import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -99,8 +97,24 @@ class ChapterAheadTest {
         trackPreferences = TrackPreferences(store),
         trackChapter = mockk(relaxed = true),
         getManga = mockk { coEvery { await(1L) } returns Manga.create().copy(id = 1, source = 5) },
-        getChaptersByMangaId = mockk {
-            coEvery { await(1L, any()) } returns List(3) {
+        upsertHistory = mockk(relaxed = true),
+        updateChapter = mockk(relaxed = true),
+        setMangaViewerFlags = mockk(relaxed = true),
+        getIncognitoState = mockk { coEvery { await(any()) } returns true },
+        libraryPreferences = LibraryPreferences(store),
+        coverManager = mockk(relaxed = true),
+        updateManga = mockk(relaxed = true),
+        coverCache = mockk(relaxed = true),
+        chapterCache = cache,
+        chapterAudio = mockk(relaxed = true) {
+            coEvery { attachLocal(any(), any(), any()) } answers { firstArg() }
+        },
+        readingLog = mockk(relaxed = true),
+        automaticMode = mockk(relaxed = true),
+        autoTracking = mockk(relaxed = true),
+        seriesPictures = mockk(relaxed = true),
+        readingList = mockk {
+            coEvery { of(any(), any()) } returns List(3) {
                 Chapter.create().copy(
                     id = it + 1L,
                     mangaId = 1,
@@ -112,24 +126,6 @@ class ChapterAheadTest {
                 )
             }
         },
-        getNextChapters = mockk(relaxed = true),
-        upsertHistory = mockk(relaxed = true),
-        updateChapter = mockk(relaxed = true),
-        setMangaViewerFlags = mockk(relaxed = true),
-        getIncognitoState = mockk { coEvery { await(any()) } returns true },
-        libraryPreferences = LibraryPreferences(store),
-        coverManager = mockk(relaxed = true),
-        updateManga = mockk(relaxed = true),
-        coverCache = mockk(relaxed = true),
-        chapterCache = cache,
-        downloadCache = mockk(relaxed = true),
-        chapterAudio = mockk(relaxed = true) {
-            coEvery { attachLocal(any(), any(), any()) } answers { firstArg() }
-        },
-        readingLog = mockk(relaxed = true),
-        automaticMode = mockk(relaxed = true),
-        autoTracking = mockk(relaxed = true),
-        seriesPictures = mockk(relaxed = true),
     )
 
     private suspend fun ReaderViewModel.isAt(id: Long) = state
@@ -142,9 +138,6 @@ class ChapterAheadTest {
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        mockkObject(SeriesLists)
-        every { SeriesLists.filter } returns
-            mockk { every { forReader(any(), any(), any(), any()) } answers { firstArg() } }
     }
 
     @AfterEach

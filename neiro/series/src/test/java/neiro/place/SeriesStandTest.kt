@@ -296,6 +296,31 @@ class SeriesStandTest {
     }
 
     @Test
+    fun `a chapter isn't new when another upload of it could be read all along`() {
+        fun Chapter.came(days: Int) = copy(dateFetch = now - days.days)
+        fun world(settings: ChapterListFilter.Settings = settings(order = listOf("A"))) = series(
+            read(1),
+            chapter(2).by("A").came(20).opens(now - 2.days),
+            chapter(12, "2").by("B").came(20),
+            chapter(3).by("A").came(1),
+            chapter(13, "3").by("B").came(15),
+            chapter(4).by("A").came(3),
+            settings = settings,
+        ).stand()
+        world().newSince(now - 10.days) shouldBe SeriesStand.News(count = 1, older = 2, last = now - 3.days)
+        // One the user picked is waited for, and what is behind it with it
+        world(settings(picks = listOf(UploadPick(url = "/2", number = "2")))).newSince(now - 10.days).count shouldBe 3
+        // Left when the user stopped, though the upload that shows came later
+        series(
+            read(1),
+            chapter(2).by("A").came(1),
+            chapter(12, "2").by("B").came(20),
+            settings = settings(order = listOf("A")),
+        )
+            .stand().wasLeft(now - 10.days) shouldBe true
+    }
+
+    @Test
     fun `a series is begun with three chapters read, whatever their uploads`() {
         series(read(1), read(11, "1.0").by("B"), read(2)).stand().hasBegun shouldBe false
         series(read(1), read(2), read(3)).stand().hasBegun shouldBe true

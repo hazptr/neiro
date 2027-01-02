@@ -25,7 +25,6 @@ import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.cache.CoverCache
-import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.download.model.Download
@@ -45,8 +44,6 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
-import eu.kanade.tachiyomi.util.chapter.filterDownloaded
-import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.util.editCover
 import eu.kanade.tachiyomi.util.lang.byteSize
 import eu.kanade.tachiyomi.util.storage.DiskUtil
@@ -81,14 +78,11 @@ import neiro.bgm.ReaderBgmController
 import neiro.details.sourceTitle
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.toReadingProgress
-import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.download.service.DownloadPreferences
-import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.UpsertHistory
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -120,8 +114,6 @@ class ReaderViewModel(
     private val trackPreferences: TrackPreferences,
     private val trackChapter: TrackChapter,
     private val getManga: GetManga,
-    private val getChaptersByMangaId: GetChaptersByMangaId,
-    private val getNextChapters: GetNextChapters,
     private val upsertHistory: UpsertHistory,
     private val updateChapter: UpdateChapter,
     private val setMangaViewerFlags: SetMangaViewerFlags,
@@ -131,12 +123,12 @@ class ReaderViewModel(
     private val updateManga: UpdateManga,
     private val coverCache: CoverCache,
     private val chapterCache: ChapterCache,
-    private val downloadCache: DownloadCache,
     private val chapterAudio: ChapterAudioSupport,
     readingLog: neiro.readinglog.ReadingLog,
     private val automaticMode: neiro.reader.AutomaticMode,
     private val autoTracking: neiro.track.AutoTracking,
     private val seriesPictures: neiro.details.SeriesPictures,
+    private val readingList: neiro.reader.ReadingList,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -228,14 +220,6 @@ class ReaderViewModel(
 
     private var chapterToDownload: Download? = null
 
-    private var unfilteredChapterList: List<Chapter>? = null
-
-    private suspend fun getUnfilteredChapterList(): List<Chapter> {
-        return unfilteredChapterList
-            ?: getChaptersByMangaId.await(manga!!.id, applyScanlatorFilter = false)
-                .also { unfilteredChapterList = it }
-    }
-
     /**
      * Chapter list for the active manga. Loaded by [init].
      */
@@ -245,85 +229,7 @@ class ReaderViewModel(
     val chapters: List<Chapter>
         get() = if (::chapterList.isInitialized) chapterList.map { it.chapter } else emptyList()
 
-    private suspend fun loadChapterList(): List<ReaderChapter> {
-        val manga = manga!!
-        val all = getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true)
-            .let { filtered ->
-                if (filtered.any { it.id == chapterId }) {
-                    filtered
-                } else {
-                    filtered + getUnfilteredChapterList().filter { it.id == chapterId }
-                }
-            }
-        val chapters = neiro.uploads.SeriesLists.filter
-            .forReader(all, manga, chapterId, readerPreferences.skipFiltered.get())
-
-        val selectedChapter = chapters.find { it.id == chapterId }
-            ?: error("Requested chapter of id $chapterId not found in chapter list")
-
-        val chaptersForReader = when {
-            (readerPreferences.skipRead.get() || readerPreferences.skipFiltered.get()) -> {
-                val filteredChapters = chapters.filterNot {
-                    when {
-                        readerPreferences.skipRead.get() && it.read -> true
-                        readerPreferences.skipFiltered.get() -> {
-                            (manga.unreadFilterRaw == Manga.CHAPTER_SHOW_READ && !it.read) ||
-                                (manga.unreadFilterRaw == Manga.CHAPTER_SHOW_UNREAD && it.read) ||
-                                (
-                                    manga.downloadedFilterRaw == Manga.CHAPTER_SHOW_DOWNLOADED &&
-                                        !downloadManager.isChapterDownloaded(
-                                            it.name,
-                                            it.scanlator,
-                                            it.url,
-                                            manga.sourceTitle,
-                                            manga.source,
-                                        )
-                                    ) ||
-                                (
-                                    manga.downloadedFilterRaw == Manga.CHAPTER_SHOW_NOT_DOWNLOADED &&
-                                        downloadManager.isChapterDownloaded(
-                                            it.name,
-                                            it.scanlator,
-                                            it.url,
-                                            manga.sourceTitle,
-                                            manga.source,
-                                        )
-                                    ) ||
-                                (manga.bookmarkedFilterRaw == Manga.CHAPTER_SHOW_BOOKMARKED && !it.bookmark) ||
-                                (manga.bookmarkedFilterRaw == Manga.CHAPTER_SHOW_NOT_BOOKMARKED && it.bookmark)
-                        }
-                        else -> false
-                    }
-                }
-
-                if (filteredChapters.any { it.id == chapterId }) {
-                    filteredChapters
-                } else {
-                    filteredChapters + listOf(selectedChapter)
-                }
-            }
-            else -> chapters
-        }
-
-        return chaptersForReader
-            .sortedWith(getChapterSort(manga, all, sortDescending = false))
-            .run {
-                if (readerPreferences.skipDupe.get()) {
-                    removeDuplicates(selectedChapter)
-                } else {
-                    this
-                }
-            }
-            .run {
-                if (basePreferences.downloadedOnly.get()) {
-                    filterDownloaded(manga, downloadCache)
-                        .let { neiro.downloads.DownloadedOnly.withOpened(this, it, chapterId) }
-                } else {
-                    this
-                }
-            }
-            .map(::ReaderChapter)
-    }
+    private suspend fun loadChapterList(): List<ReaderChapter> = readingList.of(manga!!, chapterId).map(::ReaderChapter)
 
     private var incognitoMode: Boolean = false
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
@@ -701,14 +607,7 @@ class ReaderViewModel(
             if (!isNextChapterDownloaded) return@launch
             downloadedAheadFor = chapters
 
-            val chaptersToDownload = getNextChapters.await(manga.id, nextChapter.id)
-                .let { neiro.uploads.SeriesLists.shown.only(manga.id, it, keepId = nextChapter.id) }.run {
-                    if (readerPreferences.skipDupe.get()) {
-                        removeDuplicates(nextChapter)
-                    } else {
-                        this
-                    }
-                }.take(downloadAheadAmount)
+            val chaptersToDownload = readingList.ahead(manga, nextChapter, downloadAheadAmount)
 
             downloadManager.downloadChapters(
                 manga,
@@ -750,12 +649,8 @@ class ReaderViewModel(
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)
         val duplicateChapters = if (markDuplicateAsRead) {
-            getUnfilteredChapterList()
-                .filter {
-                    it.id != chapterToDelete.chapter.id &&
-                        it.isDuplicateOf(chapterToDelete.chapter)
-                }
-                // The list is loaded once, before these were marked read along with chapterToDelete
+            readingList.duplicates(manga!!, chapterToDelete.chapter)
+                // These are marked read only after this
                 .map { it.copy(read = true) }
         } else {
             emptyList()
@@ -838,14 +733,10 @@ class ReaderViewModel(
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_EXISTING)
         if (!markDuplicateAsRead) return
 
-        val duplicateUnreadChapters = getUnfilteredChapterList()
-            .mapNotNull { chapter ->
-                if (!chapter.read && chapter.isDuplicateOf(readerChapter.chapter)) {
-                    ChapterUpdate(chapter.id) { read = true }
-                } else {
-                    null
-                }
-            }
+        // The chapter itself is written after this
+        val duplicateUnreadChapters = readingList.duplicates(manga!!, readerChapter.chapter)
+            .filter { !it.read }
+            .map { ChapterUpdate(it.id) { read = true } }
         updateChapter.awaitAll(duplicateUnreadChapters)
     }
 

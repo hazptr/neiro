@@ -14,7 +14,7 @@ what the last commit doesn't have, or the one you name.
 | `looks` | The looks (`look`, `gestures`, `scroll`, `selection`, `ui`) use no feature |
 | `fetches` | What a class needs comes through its constructor: no `Injekt`, `metroGraph`, `appGraph`, `.instance`, `…Graph()` or object that keeps what it fetched. A page may, to make its view model |
 | `tables` | SQL on a `neiro_` table stands in its store |
-| `files` | Who touches download files. Others ask `SeriesFiles` |
+| `files` | Who touches download files or asks Mihon's classes about them, outside `neiro.downloads`. Others ask `SeriesFiles` |
 | `folders` | A series' folder is named after its source's title |
 
 - `scripts/boundaries.txt` has today's faults. A run takes out those that are gone and adds none. **A line there is a debt:**

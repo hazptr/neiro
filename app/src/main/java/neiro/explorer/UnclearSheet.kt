@@ -76,6 +76,7 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowLeft
 import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Photo
 import mihon.presentation.core.util.isTabletUi
+import neiro.downloads.UnclearChoice
 import neiro.look.AlertDialog
 import neiro.look.Quiet
 import neiro.look.Word

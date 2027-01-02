@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import mihon.domain.migration.models.MigrationFlag
 import neiro.downloads.MigrationEnd
+import neiro.pill.PillMessages
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.chapter.model.NoChaptersException
@@ -39,7 +40,7 @@ class MoveDownloadsToTargetTest {
         }
     }
     private val context = mockk<Context>(relaxed = true)
-    private val messages = MigrationMessages()
+    private val messages = PillMessages()
     private val downloadManager = mockk<eu.kanade.tachiyomi.data.download.DownloadManager>(relaxed = true)
     private val provider = mockk<eu.kanade.tachiyomi.data.download.DownloadProvider>(relaxed = true)
 
@@ -53,6 +54,7 @@ class MoveDownloadsToTargetTest {
         getManga = mockk { coEvery { await(any<Long>()) } returns null },
         messages = messages,
         files = files,
+        folders = mockk(relaxed = true),
         ends = ends,
         chapterRepository = mockk(relaxed = true),
         sourceManager = mockk(relaxed = true),

@@ -32,15 +32,16 @@ import neiro.downloads.MoveFile
 import neiro.downloads.NotOnSource
 import neiro.downloads.Place
 import neiro.downloads.SeriesRef
+import neiro.downloads.StoredFolders
 import neiro.downloads.isCbz
 import neiro.downloads.withCbz
 import neiro.look.counted
 import neiro.look.dotted
 import neiro.migration.DownloadFiles
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
-import neiro.migration.MoveKind
-import neiro.migration.MoveProgress
+import neiro.pill.MoveKind
+import neiro.pill.MoveProgress
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import neiro.uploads.ChapterUploadsPreferences
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
@@ -159,11 +160,12 @@ class MatchDownloads(
     private val context: Context,
     private val provider: DownloadProvider,
     private val files: DownloadFiles,
+    private val folders: StoredFolders,
     private val chapterRepository: ChapterRepository,
     private val getManga: GetManga,
     private val sourceManager: SourceManager,
     private val uploadsPreferences: ChapterUploadsPreferences,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
 
@@ -188,7 +190,7 @@ class MatchDownloads(
         val manga = getManga.await(mangaId) ?: return null
         val source = sourceManager.getOrStub(manga.source)
         val dir = provider.findMangaDir(manga.sourceTitle, source) ?: return null
-        val entries = files.listed(dir) ?: return null
+        val entries = folders.listed(dir) ?: return null
         val shown = chapterRepository.getChapterByMangaId(manga.id, applyScanlatorFilter = true)
             .sortedBy { it.sourceOrder }
         return Series(
@@ -281,7 +283,7 @@ class MatchDownloads(
         val mark = TimeSource.Monotonic.markNow()
         withContext(Dispatchers.IO) {
             files.awaitSweep()
-            files.withFolders(listOf(files.ref(source, manga.sourceTitle))) {
+            files.withFolders(listOf(folders.ref(source, manga.sourceTitle))) {
                 withContext(NonCancellable) {
                     try {
                         val (done, notDone) = matchLocked(manga, source, pairs)
@@ -317,7 +319,7 @@ class MatchDownloads(
         )
         // Whatever an interrupted earlier move left is put right first
         files.recover(place)
-        val entries = files.listed(dir) ?: throw IOException("Couldn't list ${place.ref}")
+        val entries = folders.listed(dir) ?: throw IOException("Couldn't list ${place.ref}")
         val chapters = chapterRepository.getChapterByMangaId(manga.id)
         val nameOf = NotOnSource.graph().chapterFiles.namer(manga)
         val planned = MatchPlan.of(
@@ -348,7 +350,7 @@ class MatchDownloads(
                 reserved = emptyList(),
                 series = series,
                 onEach = { done, total -> messages.progress(MoveProgress(done, total, MoveKind.MATCH)) },
-                resync = { files.refresh(dir to manga) },
+                resync = { folders.refresh(dir to manga) },
             )
         }
         val rowsLeft = chapterRepository.getChapterByMangaId(manga.id).mapTo(HashSet()) { it.url }
@@ -362,7 +364,7 @@ class MatchDownloads(
             context.counted(MR.plurals.neiro_match_matched, matched),
             context.counted(MR.plurals.neiro_match_not_matched, failed),
         ).dotted()
-        if (text.isNotEmpty()) messages.messages.trySend(MigrationMessage(text))
+        if (text.isNotEmpty()) messages.messages.trySend(PillMessage(text))
     }
 
     /** [file]'s first page; null when it can't be read. */

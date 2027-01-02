@@ -18,14 +18,15 @@ import neiro.data.db.NeiroDb
 import neiro.details.asGiven
 import neiro.details.sourceTitle
 import neiro.downloads.MigrationEnd
+import neiro.downloads.StoredFolders
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.counted
 import neiro.migration.DownloadFiles
 import neiro.migration.DownloadFolders
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
 import neiro.migration.TakesAlong
 import neiro.track.AutoTracking
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
@@ -67,7 +68,8 @@ class LibraryMerger(
     private val downloadManager: DownloadManager,
     private val libraryPreferences: LibraryPreferences,
     private val downloadFiles: DownloadFiles,
-    private val messages: MigrationMessages,
+    private val folders: StoredFolders,
+    private val messages: PillMessages,
     private val takesAlong: TakesAlong,
     private val autoTracking: AutoTracking,
     private val db: NeiroDb,
@@ -114,7 +116,7 @@ class LibraryMerger(
     /** How many downloads the entries of [plan] have in folders other than the ones their keepers have in [target]. */
     private suspend fun leftBehind(plan: MigrationPlan, target: Source): Int {
         fun folder(manga: Manga, source: Source) =
-            downloadFiles.ref(source, manga.sourceTitle).let { it.source.lowercase() to it.series.lowercase() }
+            folders.ref(source, manga.sourceTitle).let { it.source.lowercase() to it.series.lowercase() }
         val leaving = plan.groups.flatMap { group ->
             val keeper = mangaRepository.getMangaById(group.keeperId)
             val going = group.members.map { mangaRepository.getMangaById(it) } + listOf(keeper).filter { group.moved }
@@ -130,9 +132,9 @@ class LibraryMerger(
         val text = context.counted(MR.plurals.neiro_migration_downloads_not_moved, count) ?: return
         logcat(LogPriority.WARN) { "Source migrator left $count downloads in the old source's folders" }
         messages.messages.trySend(
-            MigrationMessage(
+            PillMessage(
                 text,
-                MigrationMessage.Action(context.stringResource(MR.strings.neiro_explorer_manage)) { navigator ->
+                PillMessage.Action(context.stringResource(MR.strings.neiro_explorer_manage)) { navigator ->
                     navigator.push(DownloadsExplorerRoute())
                 },
             ),

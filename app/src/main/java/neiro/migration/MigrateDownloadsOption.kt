@@ -31,6 +31,7 @@ import mihon.icons.materialsymbols.rounded.Check
 import neiro.look.Checkbox
 import neiro.look.FilterChip
 import neiro.look.grouped
+import neiro.pill.PillMessages
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.model.Manga
@@ -55,7 +56,7 @@ class MigrateDownloadsPreferences(preferenceStore: PreferenceStore) {
 @ContributesTo(AppScope::class)
 interface NeiroMigrationGraph {
     val migrateDownloadsPreferences: MigrateDownloadsPreferences
-    val migrationMessages: MigrationMessages
+    val pillMessages: PillMessages
     val downloadFiles: DownloadFiles
     val downloadManager: DownloadManager
     val getChaptersByMangaId: GetChaptersByMangaId

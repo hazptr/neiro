@@ -34,12 +34,4 @@ class DownloadedOnly(private val preferences: BasePreferences, private val cache
         cache.awaitRead()
         return cache.getDownloadedChapterIds(chapters, manga.sourceTitle, manga.source, manga.url)
     }
-
-    companion object {
-        /** The [downloaded] ones of [chapters] and the one opened, [chapterId], which the reader can't do without. */
-        fun withOpened(chapters: List<Chapter>, downloaded: List<Chapter>, chapterId: Long): List<Chapter> {
-            val ids = downloaded.mapTo(HashSet()) { it.id }
-            return chapters.filter { it.id in ids || it.id == chapterId }
-        }
-    }
 }

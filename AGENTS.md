@@ -35,11 +35,16 @@ Before you write: which part owns this? If its answer is wrong, change it there.
 | Question | Owner |
 |---|---|
 | Which chapters a series shows, and how many | `SeriesListFilter`. Its rule is `ChapterListFilter` in `:neiro:series`, `ShownUploads` and `ChapterListCounts` go by it |
+| In which order, and what the reader goes through and downloads ahead | `SeriesChapters` in `:neiro:series`, for the page and the reader. `ReadingList` gathers the facts for the reader |
+| What the reader skips, marks or deletes as the same chapter | `Duplicates` in `:neiro:series`: by `SameChapter`, as the list folds uploads, and stricter |
 | Where the user is in a series, what comes next, and when that changes | `SeriesStand` in `:neiro:series`. `PlaceReader` gathers the facts for it |
 | Which series of the library may have something to read | `StandQueries` in `:neiro:series` |
 | In which order chapters go by number | `NumberOrder`, in `domain` |
 | Which chapters to download | `SeriesDownloads`. The next ones are `PlaceReader.ahead` |
-| Whose a downloaded file is, whether a chapter is downloaded, deleting files | `SeriesFiles`, over `DownloadIndex` in `:neiro:series` |
+| Whether a chapter is downloaded, deleting files | `SeriesFiles` |
+| Whose a downloaded file is, and what may be deleted or moved | `DownloadIndex.taken` in `:neiro:series`. `StoredFolders` has where the files are |
+| Moving what was picked in Manage downloads | `MovePicked`, and `MoveToLocal` |
+| Files that fit several chapters | `UnclearDownloads` |
 | Which folder downloads are in | `DownloadLocation`. `FolderRequest` asks the user for one |
 | What the download queue waits for, and what failed | `DownloadQueue` |
 | What the user changed of a series' details | `SeriesEditStore`, in `data` |

@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
@@ -72,29 +73,28 @@ import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
 import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
-import neiro.downloads.DownloadMoves
 import neiro.downloads.DownloadQueue
+import neiro.downloads.DownloadRows
+import neiro.downloads.DownloadSizes
 import neiro.downloads.DownloadedOnly
 import neiro.downloads.FakeStorage
 import neiro.downloads.FolderListing
 import neiro.downloads.KeptChapters
 import neiro.downloads.Listing
-import neiro.downloads.MatchedRows
-import neiro.downloads.MigratedRows
 import neiro.downloads.NotOnSource
 import neiro.downloads.NotOnSourceGraph
 import neiro.downloads.SeriesFiles
+import neiro.downloads.StoredFolders
+import neiro.downloads.UnclearDownloads
 import neiro.explorer.DownloadsExplorer
 import neiro.explorer.ExplorerSelection
 import neiro.home.SavedPages
 import neiro.library.HiddenSeries
-import neiro.migration.DbOpenJournals
 import neiro.migration.DownloadFiles
-import neiro.migration.LegacyLeftovers
 import neiro.migration.MigrateDownloadsPreferences
 import neiro.migration.MigrationEnds
-import neiro.migration.MigrationMessages
 import neiro.migration.MoveDownloadsToTarget
+import neiro.migration.MovePicked
 import neiro.migration.NeiroMigrationGraph
 import neiro.migration.TakesAlong
 import neiro.migration.migrationGraph
@@ -102,8 +102,10 @@ import neiro.migrators.LibraryMerger
 import neiro.migrators.MigratorStore
 import neiro.migrators.Resolved
 import neiro.migrators.planMigration
+import neiro.pill.PillMessages
 import neiro.place.PlaceReader
 import neiro.preview.ChapterLanguagePreferences
+import neiro.reader.ReadingList
 import neiro.readinglog.ReadingLog
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
@@ -218,7 +220,7 @@ internal class PinnedApp(
     inner class Run {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val store = AndroidPreferenceStore(preferences)
-        val messages = MigrationMessages()
+        val messages = PillMessages()
 
         val readingLog = ReadingLog(data.db)
         val chapters = ChapterRepositoryImpl(data.database)
@@ -309,7 +311,9 @@ internal class PinnedApp(
             neiroQueue = queueRules,
             chapterFiles = chapterFiles,
         )
-        val seriesFiles = SeriesFiles(provider, index, downloader, chapterFiles)
+        val fs = CheckedMoveFs(storage)
+        val folders = StoredFolders(context, provider, index, downloader, sourceManager, location, fs)
+        val seriesFiles = SeriesFiles(provider, index, downloader, chapterFiles, folders, sourceManager)
         val downloads = DownloadManager(
             context = context,
             provider = provider,
@@ -328,15 +332,18 @@ internal class PinnedApp(
         )
 
         // The real one asks Android for more than there is
-        private val base = mockk<BasePreferences> {
+        val base = mockk<BasePreferences> {
             every { downloadedOnly } returns store.getBoolean("downloaded_only", false)
         }
-        val lists = SeriesListFilter(uploads, languages, lockedFilter, kept, index, mangas)
+        val lists = SeriesListFilter(uploads, languages, lockedFilter, kept, seriesFiles, mangas)
         val shown = SeriesListBindings.providesShownUploads(lists, mangas, chapters, data.db)
         val counts = SeriesListBindings.providesChapterListCounts(lists, shown, mangas)
+        private val onlyDownloaded = DownloadedOnly(base, index)
+        val readerPreferences = ReaderPreferences(store)
+        val reading = ReadingList(readerPreferences, lists, onlyDownloaded, chapters)
         val places = PlaceReader(
             data.db,
-            DownloadedOnly(base, index),
+            onlyDownloaded,
             SavedPages(data.db, context),
             getManga,
             getChapters,
@@ -422,11 +429,11 @@ internal class PinnedApp(
             )
         private val ends = MigrationEnds(context, messages, takesAlong, getManga, data.db)
         val files = DownloadFiles(
-            context = context,
             provider = provider,
             downloadCache = index,
             downloadManager = downloads,
-            seriesFiles = seriesFiles,
+            folders = folders,
+            fs = fs,
             chapterFiles = chapterFiles,
             storageManager = storageManager,
             location = location,
@@ -438,23 +445,7 @@ internal class PinnedApp(
             ends = ends,
             locals = mockk(),
             scope = scope,
-        ).apply {
-            val fs = CheckedMoveFs(storage)
-            put("fs", fs)
-            val moves = DownloadMoves(
-                fs,
-                DbOpenJournals(data.db),
-                MigratedRows::addRows,
-                ends,
-                MatchedRows::match,
-                owners = { folder, named, gone ->
-                    provider.neiroIndex.change(DownloadIndex.folderKey(folder.source, folder.series), named, gone)
-                },
-                awaitSources = { val _ = sourceManager.getOnlineSources() },
-            )
-            put("moves", moves)
-            put("legacy", LegacyLeftovers(fs) { null })
-        }
+        )
         private val moveDownloads = MoveDownloadsToTarget(
             context = context,
             preferences = MigrateDownloadsPreferences(store),
@@ -465,6 +456,7 @@ internal class PinnedApp(
             getManga = getManga,
             messages = messages,
             files = files,
+            folders = folders,
             ends = ends,
             chapterRepository = chapters,
             sourceManager = sourceManager,
@@ -566,6 +558,7 @@ internal class PinnedApp(
             downloadManager = downloads,
             libraryPreferences = library,
             downloadFiles = files,
+            folders = folders,
             messages = messages,
             takesAlong = takesAlong,
             autoTracking = auto,
@@ -581,22 +574,29 @@ internal class PinnedApp(
             getExcludedScanlators = mockk { coEvery { await(any()) } returns emptySet() },
             libraryPreferences = library,
         )
+        private val sizes = DownloadSizes(context, folders, location, fs)
         val explorer = DownloadsExplorer(
             context = context,
-            provider = provider,
-            downloadCache = index,
             sourceManager = sourceManager,
-            getManga = getManga,
             mangaRepository = mangas,
-            chapterRepository = chapters,
-            db = data.db,
-            files = files,
+            rows = DownloadRows(
+                provider,
+                index,
+                sourceManager,
+                getManga,
+                chapters,
+                data.db,
+                chapterFiles,
+                kept,
+                sizes,
+                files,
+            ),
+            sizes = sizes,
+            unclear = UnclearDownloads(provider, index, chapterFiles, mangas, chapters, data.db, files, folders),
             seriesFiles = seriesFiles,
-            migrate = moveDownloads,
-            storageManager = storageManager,
-            location = location,
+            movePicked = MovePicked(files, folders, sizes, chapterFiles, moveDownloads, chapters, sourceManager),
+            moveToLocal = mockk(),
             messages = messages,
-            coverCache = covers,
             scope = scope,
         )
 
@@ -831,7 +831,3 @@ internal class PinnedApp(
         }
     }
 }
-
-/** Replaces the property [name], which the app makes itself. */
-private fun DownloadFiles.put(name: String, value: Any) =
-    DownloadFiles::class.java.getDeclaredField(name).apply { isAccessible = true }.set(this, value)

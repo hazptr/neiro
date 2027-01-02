@@ -1,6 +1,7 @@
 package neiro.chapters
 
 import eu.kanade.domain.chapter.model.applyFilters
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
@@ -64,7 +65,7 @@ class LockedFilterPreferencesTest {
         ChapterLanguagePreferences(shared, settings),
         preferences,
         KeptChapters(t.db, scope),
-        mockk { every { getDownloadedChapterIds(any(), any(), any(), any()) } returns emptySet() },
+        mockk { every { of(any()) } returns { emptySet() } },
         mockk { coEvery { getMangaById(4) } returns manga(4) },
     )
 
@@ -99,23 +100,12 @@ class LockedFilterPreferencesTest {
     }
 
     @Test
-    fun `the reader skips hidden ones, but not the one opened, and only when it skips filtered`() {
-        fun read(filter: TriState, skips: Boolean, id: Long = 1) = withFilter(current, filter) {
-            lists.forReader(chapters, current, id, skips).map { it.id }
-        }
-        read(ENABLED_NOT, skips = true) shouldBe listOf(1L, 2L, 3L)
-        read(ENABLED_NOT, skips = true, id = 5) shouldBe listOf(1L, 2L, 3L, 5L)
-        read(ENABLED_IS, skips = true) shouldBe listOf(1L, 4L, 5L, 6L)
-        read(ENABLED_NOT, skips = false) shouldBe chapters.map { it.id }
-        read(DISABLED, skips = true) shouldBe chapters.map { it.id }
-    }
-
-    @Test
     fun `the next unread chapter is one the filter leaves`(): Unit = withFilter(current, ENABLED_IS) {
+        val downloads = mockk<DownloadManager> { every { getDownloadedChapterIds(any(), any()) } returns emptySet() }
         val ascending = current.copy(chapterFlags = Manga.CHAPTER_SORT_ASC or Manga.CHAPTER_SORTING_ALPHABET)
         // Its name starts with the lock, so it sorts last
-        chapters.applyFilters(ascending, false, mockk()).map { it.id } shouldBe listOf(4L, 5L, 6L)
-        chapters.getNextUnread(ascending, false, mockk())?.id shouldBe 4L
+        chapters.applyFilters(ascending, false, downloads).map { it.id } shouldBe listOf(4L, 5L, 6L)
+        chapters.getNextUnread(ascending, false, downloads)?.id shouldBe 4L
         val items = chapters.map { ChapterList.Item(it, Download.State.NOT_DOWNLOADED) }
         items.getNextUnread(ascending, false)?.id shouldBe 4L
     }

@@ -28,6 +28,7 @@ import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.updates.model.UpdatesWithRelations
+import tachiyomi.source.local.LocalSource
 import kotlin.random.Random
 import kotlin.time.Instant
 
@@ -178,11 +179,59 @@ class SameListTest {
     }
 
     @Test
+    fun `under Downloaded only the reader has what is this series' own, and all of one on the device`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        source(LocalSource.ID, "On the device")
+        series(OLD, OLD_SOURCE)
+        // Of the same title, so in the same folder
+        series(NEW, OLD_SOURCE)
+        series(3, LocalSource.ID)
+        (1..3).forEach {
+            chapter(10L + it, OLD, it)
+            chapter(20L + it, NEW, it)
+            chapter(30L + it, 3, it)
+        }
+        now.download(12)
+        now.download(23)
+        now.base.downloadedOnly.set(true)
+        suspend fun read(series: Long, opened: Long) = now.reading.of(now.manga(series), opened).map { it.id }.toSet()
+        read(OLD, 11) shouldBe setOf(11L, 12L)
+        read(NEW, 21) shouldBe setOf(21L, 23L)
+        read(3, 31) shouldBe setOf(31L, 32L, 33L)
+    }
+
+    @Test
+    fun `what is read along with a chapter are its other uploads, of a hidden group too`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        chapter(11, OLD, 12, "Alpha") { copy(name = "Chapter 12: The Storm") }
+        chapter(12, OLD, 12, "Beta")
+        chapter(13, OLD, 7, "Alpha") { copy(name = "Chapter 7 Part 1") }
+        chapter(14, OLD, 7, "Alpha") { copy(name = "Chapter 7 Part 2") }
+        now.mangas.setExcludedScanlators(OLD, setOf("Beta"))
+        suspend fun along(id: Long) = now.reading.duplicates(now.manga(OLD), now.chapter(id)).map { it.id }
+        along(11) shouldBe listOf(12L)
+        along(13) shouldBe emptyList()
+    }
+
+    @Test
+    fun `chapters that can't be read end no reading, and nothing is downloaded ahead`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE)
+        val next = chapter(11, OLD, 1)
+        val manga = now.manga(OLD)
+        now.reading.ahead(manga, next, 2) shouldBe listOf(next)
+        data.exec("ALTER TABLE chapter RENAME TO gone")
+        now.reading.ahead(manga, next, 2) shouldBe emptyList()
+    }
+
+    @Test
     fun `list, badge, tray, updates, next chapter and Home agree`() = pinned {
         source(1, "Northwind")
         val random = Random(7)
         val ids = 1L..300L
         now.uploads.preferredGroups.set(listOf("Gamma"))
+        now.readerPreferences.skipFiltered.set(false)
         ids.forEach { random(it, random) }
         now.settings.flush()
         val badges = now.counts.visible(now.libraryManga.await()).associateBy { it.id }
@@ -202,6 +251,16 @@ class SameListTest {
                     val filtered = handed.applyFilters(manga, false, now.downloads).sortedWith(sort)
                     list.containsAll(filtered) shouldBe true
                     handed.getNextUnread(manga, false, now.downloads) shouldBe filtered.firstOrNull { !it.read }
+                    // The reader has the same chapters, in the upload of the group it reads, and a hidden one it opened
+                    suspend fun read(opened: Chapter) = now.reading.of(manga, opened.id).also {
+                        it.count { chapter -> chapter.id == opened.id } shouldBe 1
+                    }.map(::numberOrId)
+                    val numbers = list.map(::numberOrId)
+                    list.firstOrNull()?.let { read(it) shouldBe numbers }
+                    now.chaptersOf(id).firstOrNull { it !in handed }?.let { opened ->
+                        read(opened).filter { it != numberOrId(opened) } shouldBe
+                            numbers.filter { it != numberOrId(opened) }
+                    }
 
                     // Unread ones a migration brought are listed, but still to match, so nothing counts them
                     val kept = now.kept.shown(manga)

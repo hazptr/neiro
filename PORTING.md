@@ -54,7 +54,7 @@ question is answered on both sides, and few of Mihon's changes there are of use 
 | Library, library updates, Updates, History, Browse | Ours draws them. The view models and the worker are Mihon's | stays |
 | Home's frame | ours (`neiro.home`), Mihon's `HomeScreen` only calls it | stays |
 | Setup | ours (`neiro.setup`), Mihon's onboarding is never called | stays |
-| Reader | Mihon's, with our calls | stays |
+| Reader | Mihon's, with our calls. Which chapters it goes through is ours | stays |
 | Updating a series from its source (`SyncChaptersWithSource`, `UpdateMangaFromRemote`) | Mihon's, with our calls | stays |
 | Backup, database, network, extensions, the extension API | Mihon's, with our calls. Backups and extensions have to work in both apps | stays |
 
@@ -112,6 +112,7 @@ new.
 |---|---|
 | `MangaInfoHeader.kt`, and the info box, action row, description and toolbar in presentation's `MangaScreen.kt` | `neiro.story` (`StoryBar`, `StoryAbout`), `SeriesAbout.kt`, `SeriesFacts.kt` |
 | `MangaChapterListItem`, its parameters | `ChapterLine` |
+| `ChapterRemoveDuplicates.kt`, `ChapterFilterDownloaded.kt`, `GetNextChapters` as the reader used it | `Duplicates`, `SeriesChapters` |
 | `TwoPanelBox`, its widths | `TwoSides.kt` |
 | `ChapterSettingsDialog`, `ScanlatorFilterDialog` | `neiro.chapters.ChapterSheet` |
 | `MangaViewModel.toggleFavorite` | `neiro.library.AddSeries` |
@@ -183,6 +184,7 @@ Where a merge that takes Mihon's side loses or spoils something for users.
 | `Tracker.updateWithRefresh` | For trackers without volumes `asListed` reads the list first, and a check the user is told of anyway shows no toast |
 | `TrackStatusSelectorViewModel.setStatus` | `catchUp` before `setRemoteStatus`: a status that keeps the chapters sends those read here. Not to Komga, Kavita and Suwayomi, which would mark them read |
 | `getChapterSort` | By number it goes by `NumberOrder`, not by Mihon's `Chapter.naturalSort`, which puts a chapter without a volume behind the last volume, where Continue and the reader pass it over |
+| `ReaderViewModel.loadChapterList` and `downloadNextChapters`, `MangaViewModel`'s `processedChapters`, `ChapterFilter.kt` | One call each to ours. A filter or reader setting Mihon adds there goes into `SeriesChapters` |
 | `SyncChapterProgressWithTrack`, `MigrateMangaUseCase` | `isRecognizedNumber`, not only `number != null`: older versions stored -2 for none, which is below every chapter read |
 | `Manga.getComicInfo` | The details as the user sees them, not the source's |
 | `SmartSourceSearchEngine` | `neiroDefaults`, and a search for one name. Mihon's goes through all names by itself, ours by `SearchByName` |
@@ -217,7 +219,7 @@ The trackers' rows are held by `ListEntryTest`, `ReadChapterTest`, `TrackChapter
 | Mihon's | Why |
 |---|---|
 | 63a691cc9, `ComicInfo.xml` in the series' folder: the write in `Downloader.createComicInfoFiles`, and in `DownloadManager.deleteChapters` a folder with only that file counting as empty | Comes with the code that reads it, once downloads are ours. Until then `scripts/owned-areas.txt` shows it at each merge |
-| 7542439ae, the shared `applyFilters` of `ChapterFilter.kt` in `MangaViewModel` | A row would lose its other uploads, and the list would go by the stored settings, not by those in the page's state (`LockedFilterPreferencesTest`) |
+| 7542439ae, the shared `applyFilters` of `ChapterFilter.kt` in `MangaViewModel` | Both go by `SeriesChapters`, through `PageRows`. With Mihon's call a row would lose its other uploads, and the list would go by the stored settings, not by those in the page's state (`LockedFilterPreferencesTest`) |
 
 ## Take Mihon's once it has its own
 

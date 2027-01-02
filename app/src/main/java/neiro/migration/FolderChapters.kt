@@ -1,4 +1,4 @@
-package neiro.explorer
+package neiro.migration
 
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import mihon.core.common.MangaOrdinal
