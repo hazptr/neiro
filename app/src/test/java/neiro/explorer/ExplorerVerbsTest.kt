@@ -2,6 +2,7 @@ package neiro.explorer
 
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.source.Source
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -12,7 +13,6 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
-import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -135,24 +135,45 @@ class ExplorerVerbsTest {
         coEvery { withFolders<Any?>(any(), any()) } coAnswers { secondArg<suspend () -> Any?>().invoke() }
     }
 
-    private val folders = mockk<StoredFolders>(relaxed = true) {
+    private val downloader = mockk<Downloader> {
+        every { queueState } returns MutableStateFlow(emptyList())
+        coEvery { stopAndRemove(any()) } returns emptyList()
+    }
+
+    private val folders = spyk(
+        StoredFolders(
+            context = mockk(),
+            provider = fake.provider,
+            cache = fake.cache,
+            downloader = downloader,
+            sourceManager = mockk(),
+            location = mockk {
+                every { root() } returns mockk { every { uri } returns mockk { every { this@mockk.toString() } returns "" } }
+            },
+            fs = fs,
+        ),
+    ) {
         every { place(any()) } answers {
             val ref = firstArg<FolderRef>()
             val path = if (ref.isLocal) "/.local/${ref.series}" else "/${ref.source}/${ref.series}"
             if (raw.dir(path) != null) Place(ref, path) else null
         }
-        every { listedNames(any()) } answers { raw.names(firstArg()).filterNot { it.startsWith(".") }.toSet() }
+        // What the download cache has isn't looked at here, and a folder left empty stays
+        coEvery { refresh(*anyVararg()) } returns Unit
+        coEvery { resyncFolder(any()) } returns Unit
+        coEvery { removeIfEmpty(any()) } returns Unit
         // On a device the provider's folder and the storage's are one; here the chapters' files are the fake's
-        every { deleteFolder(any()) } answers {
-            val ref = firstArg<FolderRef>()
-            fs.delete("/${ref.source}", ref.series).also { gone ->
-                if (gone && ref == targetPlace.ref) {
+        every { deleteFolder(any(), any(), any()) } answers {
+            callOriginal().also { gone ->
+                if (gone && firstArg<FolderRef>() == targetPlace.ref) {
                     fake.folders.clear()
                     fake.seriesFolderPresent = false
                 }
             }
         }
     }
+
+    private val isFolderGoneAtOnce get() = ("/Moonrise (EN)" to "Ember Peak") in raw.deleted
 
     private val chapterRepository = fake.repository.also { repository ->
         coEvery { repository.updateAll(any()) } coAnswers {
@@ -226,12 +247,10 @@ class ExplorerVerbsTest {
             seriesFiles = SeriesFiles(
                 fake.provider,
                 fake.cache,
-                mockk {
-                    every { queueState } returns MutableStateFlow(emptyList())
-                    coEvery { stopAndRemove(any()) } returns emptyList()
-                },
+                downloader,
                 fake.chapterFiles,
                 folders,
+                sourceManager,
             ),
             migrate = migrate,
             storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },
@@ -727,7 +746,7 @@ class ExplorerVerbsTest {
 
         fake.folders.keys.shouldBeEmpty()
         raw.names(t) shouldBe listOf("Other_Thing.cbz")
-        verify(exactly = 0) { folders.deleteFolder(any()) }
+        isFolderGoneAtOnce shouldBe false
         messages.progress.value shouldBe null
         explorer.deleting.value.shouldBeEmpty()
         // Listed chapters keep their rows; the kept and the migrated row went with their files and records
@@ -801,7 +820,7 @@ class ExplorerVerbsTest {
 
         runBlocking { explorer.delete(listOf(ExplorerSelection(series))) }
 
-        verify(exactly = 1) { folders.deleteFolder(targetPlace.ref) }
+        isFolderGoneAtOnce shouldBe true
         coVerify(exactly = 0) { fake.provider.findChapterDirs(any(), any<Manga>(), any()) }
         fake.folders.keys.shouldBeEmpty()
         raw.dir(t) shouldBe null

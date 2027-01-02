@@ -11,7 +11,6 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
-import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +33,6 @@ import neiro.downloads.ChapterAddress
 import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
 import neiro.downloads.FileEntry
-import neiro.downloads.FolderAt
 import neiro.downloads.FolderFiles
 import neiro.downloads.FolderRef
 import neiro.downloads.KeptDeletes
@@ -44,11 +42,16 @@ import neiro.downloads.Listing
 import neiro.downloads.MoveFs
 import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
+import neiro.downloads.PickedFiles
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
+import neiro.downloads.SizeIndex
+import neiro.downloads.SizeIndexFile
 import neiro.downloads.StoredFolders
 import neiro.downloads.address
+import neiro.downloads.cacheName
 import neiro.downloads.collisionKey
+import neiro.downloads.diskName
 import neiro.downloads.withoutCbz
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
@@ -78,7 +81,6 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
@@ -105,6 +107,9 @@ data class ExplorerSelection(val series: ExplorerSeries, val chapters: List<Expl
 
     /** Every chapter's size is known. */
     val sizeKnown: Boolean get() = items.all { it.bytes >= 0 }
+
+    val picked: PickedFiles
+        get() = PickedFiles(series.ref, series.manga, items.associate { it.file to it.chapter }, isAll = whole)
 
     /** The chapters a delete takes out of the series' list with their files ([ExplorerChapter.leaves]). */
     val leaving: Int get() = items.count { it.leaves }
@@ -414,7 +419,7 @@ class DownloadsExplorer internal constructor(
                         files.recover(origin, targetPlace)
                         val manga = selection.series.manga
                         val source = manga?.let { sourceManager.getOrStub(it.source) }
-                        val entries = chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
+                        val entries = folders.chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
                         val going = taken(selection, entries, owners)
                         // Of a chapter's files the one that goes
                         val dbDownloads = manga?.let { m ->
@@ -508,7 +513,7 @@ class DownloadsExplorer internal constructor(
                     var batchPlaced = 0
                     try {
                         files.recover(origin, local)
-                        val entries = chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
+                        val entries = folders.chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
                         val going = taken(selection, entries, owners)
                         val taken = (fs.list(local.uri) as? Listing.Listed)?.nodes?.map { it.name }
                             ?: throw IOException("Couldn't list Local's $name")
@@ -598,16 +603,8 @@ class DownloadsExplorer internal constructor(
     val deleting: StateFlow<Set<ExplorerEntry>> = _deleting.asStateFlow()
 
     /**
-     * Delete: each selection's files, under its folder's lock; a whole series only the chapters it listed, so one that
-     * finished downloading after that stays, and of those what is surely its ([taken]). The chapters leave the download queue, with a whole series all of it that
-     * is queued. A folder holding nothing but the listed chapters goes in one storage call (each
-     * delete call makes the storage rescan, so one per folder beats one per chapter), others an entry at a time, a few
-     * side by side as moves run. A database series' chapters go as the app's own delete deletes them (its kept and
-     * unmatched rows with their files, never a listed chapter's row), without Mihon's bookmark and category hold-back:
-     * the user picked them. Files no chapter finds, and folders without a database series, are deleted by name. A whole
-     * series whose folder goes with them loses its hidden rows' records too, as a series delete does. Its rows
-     * are [deleting] and its progress shows from the start; it ends saying what it freed and what stayed, unless it
-     * [isQuiet]. Whether all of it is gone.
+     * Delete: each selection's files ([SeriesFiles.delete]). Its rows are [deleting] and its progress shows from the start;
+     * it ends saying what it freed and what stayed, unless it [isQuiet]. Whether all of it is gone.
      */
     @IgnorableReturnValue
     suspend fun delete(selections: List<ExplorerSelection>, isQuiet: Boolean = false): Boolean {
@@ -634,10 +631,10 @@ class DownloadsExplorer internal constructor(
                     }
                 }
                 try {
-                    val owners = ownersOf(selections)
                     selections.forEach { selection ->
-                        deleteSelection(selection, owners, mark)
-                        tally.settle(selection.series.ref)
+                        val ref = selection.series.ref
+                        seriesFiles.delete(selection.picked) { file, gone -> mark(ExplorerEntry.of(ref, file), gone) }
+                        tally.settle(ref)
                         showProgress()
                     }
                 } finally {
@@ -651,73 +648,6 @@ class DownloadsExplorer internal constructor(
             }
         }
         return tally.failed == 0
-    }
-
-    /** One selection's delete ([delete]), each entry [mark]ed gone or not as it goes. */
-    private suspend fun deleteSelection(
-        selection: ExplorerSelection,
-        owners: Map<String, Set<SeriesKey>>,
-        mark: (ExplorerEntry, Boolean) -> Unit,
-    ) {
-        val ref = selection.series.ref
-        val manga = selection.series.manga
-        val source = manga?.let { sourceManager.getOrStub(it.source) }
-        files.withFolders(listOf(ref)) {
-            withContext(NonCancellable) {
-                val mine = taken(selection, selection.items.map { it.file }, owners)
-                val items = selection.items.filter { it.file in mine }
-                val (rows, others) = items.partition { it.chapter != null && manga != null }
-                val chapters = rows.map { it.chapter!! }
-                val asked = items.mapTo(HashSet()) { collisionKey(it.file) }
-                var there: Set<String>? = null
-                val deleteFiles: suspend (KeptDeletes) -> List<UniFile>? = { kept ->
-                    val left = ConcurrentLinkedQueue<UniFile>()
-                    var isFound = true
-                    // Nothing in the folder but what was listed (and, of a whole series, what was downloaded of a chapter
-                    // so far), and no kept file unknown: the folder goes in one call
-                    val whole = kept.files != null &&
-                        present(ref)?.filterNot { selection.whole && it.endsWith(Downloader.TMP_DIR_SUFFIX) }
-                            ?.let { it.isNotEmpty() && asked.containsAll(it) } == true
-                    if (!(whole && folders.deleteFolder(ref))) {
-                        if (manga != null && source != null && chapters.isNotEmpty()) {
-                            isFound = kept.files != null
-                            // Another file of a picked one's chapter wasn't
-                            val (picked, unpicked) = kept.files?.values?.flatten().orEmpty()
-                                .partition { file -> file.name?.let { collisionKey(it) in asked } == true }
-                            left += unpicked
-                            files.moves.atOnce(picked) { dir ->
-                                val name = dir.name
-                                val gone = seriesFiles.remove(dir)
-                                if (!gone) left += dir
-                                name?.let { mark(ExplorerEntry.of(ref, it), gone) }
-                            }
-                        }
-                        deleteByName(ref, others.map { it.file }, mark)
-                    }
-                    // The folder decides what went (a call that failed part way may have taken some)
-                    there = present(ref)?.also { names ->
-                        items.filter { collisionKey(it.file) !in names }
-                            .forEach { mark(ExplorerEntry.of(ref, it.file), true) }
-                    }
-                    left.toList().takeIf { isFound }
-                }
-                if (manga != null && source != null) {
-                    seriesFiles.delete(manga, source, chapters, selection.whole, deleteFiles)
-                    if (chapters.isNotEmpty() && there?.any { it in asked } == true) folders.resyncFolder(ref)
-                } else {
-                    val _ = deleteFiles(KeptDeletes())
-                }
-                val gone = items.filter { item -> there?.let { collisionKey(item.file) !in it } == true }
-                provider.neiroIndex.change(
-                    ref.key,
-                    remove = gone.map { it.file },
-                )
-                folders.removeIfEmpty(ref)
-                if (selection.whole && manga != null && source != null && folders.place(ref) == null) {
-                    NotOnSource.onDownloadsDeleted(manga, NotOnSource.deletes(manga, source, chapters = null))
-                }
-            }
-        }
     }
 
     private suspend fun near(manga: Manga, file: String) = NotOnSource.graph().chapterFiles.near(manga, file.withoutCbz)
@@ -803,7 +733,7 @@ class DownloadsExplorer internal constructor(
         var isStored = false
         val isDone = verb {
             files.withFolders(listOf(ref)) {
-                val names = folders.place(ref)?.let(::chapterEntries).orEmpty().toSet()
+                val names = folders.place(ref)?.let(folders::chapterEntries).orEmpty().toSet()
                 isStored = names.any { collisionKey(it) == collisionKey(entry.name) } && db.transaction {
                     // Nothing can change between the look and the answer
                     isRight(names).also { if (it) provider.neiroIndex.change(ref.key, listOf(entry)) }
@@ -813,25 +743,6 @@ class DownloadsExplorer internal constructor(
             }
         }
         return isDone && isStored
-    }
-
-    /** The entries of the folder [ref] by [collisionKey]: none once it's gone, null when it couldn't be listed. */
-    private fun present(ref: FolderRef): Set<String>? = when (val at = fs.folder(ref)) {
-        is FolderAt.At -> (fs.list(at.uri) as? Listing.Listed)?.nodes?.mapTo(HashSet()) { collisionKey(it.name) }
-        FolderAt.Missing -> emptySet()
-        FolderAt.Failed -> null
-    }
-
-    /** Deletes [names] in the folder [ref], a few side by side. Call holding the folder's lock. */
-    private suspend fun deleteByName(ref: FolderRef, names: List<String>, mark: (ExplorerEntry, Boolean) -> Unit) {
-        if (names.isEmpty()) return
-        val at = folders.place(ref) ?: return
-        // An archive beside a folder of its name is one with it
-        val keys = names.mapTo(HashSet(), ::collisionKey)
-        files.moves.atOnce(chapterEntries(at)?.filter { collisionKey(it) in keys } ?: names) { name ->
-            mark(ExplorerEntry.of(ref, name), fs.delete(at.uri, name))
-        }
-        folders.resyncFolder(ref)
     }
 
     /** "Deleted 1.2 GB" (or how many, when a size is unknown), and how many stayed. */
@@ -847,10 +758,6 @@ class DownloadsExplorer internal constructor(
         return listOfNotNull(deleted, context.counted(MR.plurals.neiro_explorer_not_deleted, tally.failed))
             .dotted().ifEmpty { null }
     }
-
-    /** The chapter entries (folders and cbz) of the folder at [place]; null when it couldn't be listed. */
-    private fun chapterEntries(place: Place): List<String>? =
-        (fs.list(place.uri) as? Listing.Listed)?.nodes?.filter(SizeIndex::isChapter)?.map { it.name }
 
     /** The series' cover (its own, else the cached one) as Local's `cover.jpg` in [dir]. */
     private fun writeCover(manga: Manga, dir: UniFile) {

@@ -41,7 +41,7 @@ object StorageBindings {
 
 /**
  * The series' download folders: where one is, what it lists, and the download cache's entry for it. It doesn't know whose
- * a file is, so it deletes only folders that are empty. None of its functions takes a folder's lock: a caller that
+ * a file is, so it deletes only what is [Taken], and folders that are empty. None of its functions takes a folder's lock: a caller that
  * changes something holds it.
  */
 @Inject
@@ -160,15 +160,48 @@ class StoredFolders internal constructor(
     }
 
     /**
-     * Deletes the folder [ref] with everything in it, in one storage call; whether it's gone. None the download queue
-     * is about to download into ([isQueued]): false without a call. Call holding the folder's lock.
+     * Deletes the folder [ref] with everything in it, in one storage call, when a listing of now has nothing in it but what
+     * is [taken], and what was downloaded of a chapter so far where that goes too ([isUnfinishedToo]); whether it's gone.
+     * None the download queue is about to download into ([isQueued]). Call holding the folder's lock.
      */
-    internal fun deleteFolder(ref: FolderRef): Boolean {
+    internal fun deleteFolder(ref: FolderRef, taken: Taken, isUnfinishedToo: Boolean): Boolean {
+        val names = names(ref)?.filterNot { isUnfinishedToo && it.endsWith(Downloader.TMP_DIR_SUFFIX) } ?: return false
+        if (!taken.isAllOf(names)) return false
         if (ref.isLocal || isQueued(ref.source, ref.series)) return false
         val root = location.root()?.uri?.toString() ?: return false
         val sourceUri = fs.child(root, ref.source) ?: return false
         return fs.delete(sourceUri, ref.series)
     }
+
+    /**
+     * Deletes [files] of the folder [ref] by their names, those of them that are [taken], a few side by side; [onFile] hears
+     * of each whether it is gone. Call holding the folder's lock.
+     */
+    internal suspend fun delete(
+        ref: FolderRef,
+        files: Collection<String>,
+        taken: Taken,
+        onFile: (String, Boolean) -> Unit,
+    ) {
+        if (files.isEmpty()) return
+        val at = place(ref) ?: return
+        // An archive beside a folder of its name is one with it
+        val keys = files.mapTo(HashSet(), ::collisionKey)
+        val names = chapterEntries(at)?.filter { collisionKey(it) in keys } ?: files
+        atOnce(names.filter { it in taken }) { name -> onFile(name, fs.delete(at.uri, name)) }
+        resyncFolder(ref)
+    }
+
+    /** The names of all that is in the folder [ref]: none once it's gone, null when it couldn't be listed. */
+    internal fun names(ref: FolderRef): List<String>? = when (val at = fs.folder(ref)) {
+        is FolderAt.At -> (fs.list(at.uri) as? Listing.Listed)?.nodes?.map { it.name }
+        FolderAt.Missing -> emptyList()
+        FolderAt.Failed -> null
+    }
+
+    /** The chapter entries (folders and cbz) of the folder at [place]; null when it couldn't be listed. */
+    internal fun chapterEntries(place: Place): List<String>? =
+        (fs.list(place.uri) as? Listing.Listed)?.nodes?.filter(SizeIndex::isChapter)?.map { it.name }
 
     private companion object {
         /** What names of our own files in flight begin with. */

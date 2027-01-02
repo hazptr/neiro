@@ -13,7 +13,7 @@ import neiro.downloads.FolderAt
 import neiro.downloads.FolderRef
 import neiro.downloads.Listing
 import neiro.downloads.MoveFs
-import neiro.explorer.SizeIndex
+import neiro.downloads.SizeIndex
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat

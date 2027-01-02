@@ -310,7 +310,7 @@ internal class PinnedApp(
         )
         val fs = CheckedMoveFs(storage)
         val folders = StoredFolders(context, provider, index, downloader, sourceManager, location, fs)
-        val seriesFiles = SeriesFiles(provider, index, downloader, chapterFiles, folders)
+        val seriesFiles = SeriesFiles(provider, index, downloader, chapterFiles, folders, sourceManager)
         val downloads = DownloadManager(
             context = context,
             provider = provider,

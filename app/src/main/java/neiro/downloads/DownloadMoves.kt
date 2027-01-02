@@ -57,6 +57,28 @@ internal class MoveFile(
     val mayBe: Set<SeriesKey> = emptySet(),
 )
 
+/** How many entries of a folder are moved or deleted side by side. */
+private const val AT_ONCE = 4
+
+/**
+ * Runs [step] for each of [items], [AT_ONCE] side by side in [parallel]. Only a sibling's failure stops the others; a step
+ * is never cut short.
+ */
+internal suspend fun <T> atOnce(items: List<T>, parallel: CoroutineContext = Dispatchers.IO, step: (T) -> Unit) {
+    val next = AtomicInteger()
+    coroutineScope {
+        repeat(minOf(AT_ONCE, items.size)) {
+            launch(parallel) {
+                while (isActive) {
+                    val k = next.getAndIncrement()
+                    if (k >= items.size) break
+                    step(items[k])
+                }
+            }
+        }
+    }
+}
+
 /** Each entry's outcome, and the entries placed whose original is still to delete ([pending]). */
 internal class Settled(val outcomes: List<Outcome>, val pending: Set<Int>)
 
@@ -379,31 +401,12 @@ internal class DownloadMoves(
         }
         val began = TimeSource.Monotonic.markNow()
         val done = AtomicInteger()
-        atOnce(journal.entries.indices.toList()) { k ->
+        atOnce(journal.entries.indices.toList(), parallel) { k ->
             moveOne(open, mode, k)
             synchronized(done) { onEach(done.incrementAndGet()) }
         }
         logcat(LogPriority.INFO) {
             "Journal ${journal.id}: ${journal.entries.size} entries run in ${began.elapsedNow()}"
-        }
-    }
-
-    /**
-     * Runs [step] for each of [items], [AT_ONCE] side by side, as [run] does its entries. Only a sibling's failure stops
-     * the others; a step is never cut short.
-     */
-    internal suspend fun <T> atOnce(items: List<T>, step: (T) -> Unit) {
-        val next = AtomicInteger()
-        coroutineScope {
-            repeat(minOf(AT_ONCE, items.size)) {
-                launch(parallel) {
-                    while (isActive) {
-                        val k = next.getAndIncrement()
-                        if (k >= items.size) break
-                        step(items[k])
-                    }
-                }
-            }
         }
     }
 
@@ -1123,9 +1126,6 @@ internal class DownloadMoves(
         const val IN_PLACE = -1
 
         private const val TMP_SUFFIX = "_tmp"
-
-        /** Entries whose steps run side by side ([run], [renameInPlace]). */
-        private const val AT_ONCE = 4
 
         /** The journal id in a journal file's name, committed or not. */
         fun journalId(name: String): String? = when {

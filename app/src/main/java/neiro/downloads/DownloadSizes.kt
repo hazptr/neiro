@@ -1,14 +1,8 @@
-package neiro.explorer
+package neiro.downloads
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
-import neiro.downloads.FolderRef
-import neiro.downloads.Listing
-import neiro.downloads.MoveFs
-import neiro.downloads.Node
-import neiro.downloads.isCbz
-import neiro.downloads.withoutCbz
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
 

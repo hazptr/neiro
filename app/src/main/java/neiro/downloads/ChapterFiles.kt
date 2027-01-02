@@ -483,6 +483,17 @@ class ChapterFiles(
     suspend fun give(manga: Manga, name: String, chapter: Chapter, known: Known = Known.SAID) =
         index.change(keyOf(manga), listOf(FileEntry(name, manga.address(chapter), known)))
 
+    /**
+     * Of [names], the files now in the folder [key], those that may be deleted or moved for who wants [wanted]. Call holding
+     * the folder's lock, and use it before that is given back: whose a file is changes.
+     */
+    internal suspend fun taken(key: String, names: Collection<String>, wanted: Wanted): Taken {
+        index.load()
+        // Files found for chapters have entries that say so, whoever else is in the folder
+        val owners = if (wanted is Wanted.OfChapters) emptySet() else seriesOf(setOf(key)).getValue(key)
+        return index.taken(key, names, wanted, owners)
+    }
+
     /** Whether [manga]'s folder, whose entries are [files], has or may have files of another series. */
     suspend fun isShared(manga: Manga, files: FolderFiles): Boolean {
         val own = SeriesKey.of(manga)
