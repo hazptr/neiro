@@ -1,6 +1,5 @@
 package neiro.track
 
-import dev.zacsweers.metro.Inject
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 
@@ -8,8 +7,7 @@ import neiro.data.db.NeiroTables
  * The series whose source gave its details and named no tracker id, whoever asked for them: it isn't asked again. Only
  * those of sources that named one for another series: one that doesn't yet may once its extension is updated.
  */
-@Inject
-class SourceAsked(private val db: NeiroDb) {
+class SourceAsked internal constructor(private val db: NeiroDb) {
 
     suspend fun isAsked(mangaId: Long): Boolean =
         db.queryOne("SELECT manga_id FROM neiro_source_asked WHERE manga_id = ?", mangaId) { getLong(0) } != null
@@ -24,7 +22,7 @@ class SourceAsked(private val db: NeiroDb) {
         if (db.execute(ADD, mangaId) > 0) db.changed(NeiroTables.SourceAsked)
     }
 
-    internal companion object {
+    companion object {
         /** After each fetch, so it looks only at the series of that source. */
         const val ADD = """
             INSERT OR IGNORE INTO neiro_source_asked(manga_id) SELECT id FROM manga WHERE id = ? AND EXISTS (

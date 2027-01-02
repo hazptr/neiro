@@ -4,22 +4,14 @@ import androidx.compose.runtime.Immutable
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.Serializable
+import neiro.trackers.Tracker
 
 /** The lists of the page about the scan, in their order. */
-internal enum class TrackTab { TRACKED, READY, CHECK, NOT_TRACKED }
-
-/**
- * Where those that are ready or to check go: on their trackers but those that are [off], by their ids. [isPrivate]: only
- * where entries can be private, and as such.
- */
-@Immutable
-@Serializable
-internal data class TrackTo(val off: Set<Long> = emptySet(), val isPrivate: Boolean = false)
+enum class TrackTab { TRACKED, READY, CHECK, NOT_TRACKED }
 
 /** What the page shows. Compared by what it is, not by what is in it: that may be thousands of rows. */
 @Immutable
-internal class TrackPageState(
+class TrackPageState(
     val view: TrackView,
     val scan: ScanState,
     val lists: List<TrackList>,
@@ -34,9 +26,9 @@ internal class TrackPageState(
 
 /** [count]: with those that don't stand in the [items] yet. */
 @Immutable
-internal class TrackList(val tab: TrackTab, val count: Int, val items: List<TrackItem>)
+class TrackList(val tab: TrackTab, val count: Int, val items: List<TrackItem>)
 
-internal sealed interface TrackItem {
+sealed interface TrackItem {
 
     data class Day(val day: LocalDate) : TrackItem
 
@@ -62,7 +54,7 @@ internal sealed interface TrackItem {
 }
 
 /** The words of a row. */
-internal sealed interface Say {
+sealed interface Say {
     data object Tracking : Say
     data object Queued : Say
 
@@ -76,7 +68,7 @@ internal sealed interface Say {
     data class Missing(val on: String) : Say
 }
 
-internal enum class Act { UNDO, CHOOSE, SEARCH, RETRY, LOG_IN, TRACK }
+enum class Act { UNDO, CHOOSE, SEARCH, RETRY, LOG_IN, TRACK }
 
 /**
  * All the lists go by. [undoing] and [atWork] are series by their ids: their tracking is being taken back, or they are
@@ -85,7 +77,7 @@ internal enum class Act { UNDO, CHOOSE, SEARCH, RETRY, LOG_IN, TRACK }
  * whether they are to be tracked, and so for Ready. [sources]: their names. [readTo]: how far he is with the ready ones.
  * Both go [to] these trackers. While [isHeld] nothing in Tracked moves but to close up.
  */
-internal class TrackNow(
+class TrackNow(
     val scan: ScanState,
     val results: ScanResults,
     val today: LocalDate,
@@ -101,15 +93,15 @@ internal class TrackNow(
 )
 
 /**
- * Makes the lists, each from [TrackNow] and the rows shown until then. [trackers] are the user's, in their order, of which
- * the [private] ones can have private entries.
+ * Makes the lists, each from [TrackNow] and the rows shown until then. [trackers] are the user's, in their order.
  */
-internal class TrackLists(
-    private val trackers: List<Long>,
+class TrackLists(
+    private val trackers: List<Tracker>,
     private val zone: TimeZone,
-    private val private: Set<Long> = emptySet(),
     private val nameOf: (Long) -> String,
 ) {
+    private val private = trackers.filter { it.canBePrivate }.mapTo(HashSet()) { it.id }
+
     fun tracked(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
         val results = now.results
         val failed = results.picked.associate { it.series.id to it.picks.filter { pick -> pick.hasFailed } }
@@ -170,7 +162,7 @@ internal class TrackLists(
 
     private fun List<Long>.goingTo(to: TrackTo) = filter { it !in to.off && (!to.isPrivate || it in private) }
 
-    private fun trackersOf(match: Match): List<Long> = trackers.filter { TrackFinder.trackerOf(it) in match.ids }
+    private fun trackersOf(match: Match): List<Long> = trackers.filter { it.site in match.ids }.map { it.id }
 
     private fun trackersOf(match: Match, to: TrackTo): Map<Long, OnTracker> =
         trackersOf(match).goingTo(to).associateWith { OnTracker.READY }
@@ -190,7 +182,15 @@ internal class TrackLists(
         }
     }
 
-    private fun placeOf(tracker: Long): Int = trackers.indexOf(tracker).let { if (it < 0) trackers.size else it }
+    private fun placeOf(tracker: Long): Int = trackers.indexOfFirst { it.id == tracker }.let {
+        if (it <
+            0
+        ) {
+            trackers.size
+        } else {
+            it
+        }
+    }
 
     /** What only waits for his tap, those that would go nowhere too. The rows stand as in [check]. */
     fun ready(now: TrackNow, shown: List<TrackItem.Row>): TrackList {
@@ -210,13 +210,13 @@ internal class TrackLists(
     /** The trackers that some of the ready ones could go on. */
     fun readyOn(now: TrackNow): List<Long> {
         val on = now.results.ready.flatMapTo(HashSet()) { it.trackerIds }
-        return trackers.filter { it in on }
+        return trackers.map { it.id }.filter { it in on }
     }
 
     /** And of those to check. */
     fun checkOn(now: TrackNow): List<Long> {
         val on = now.results.toCheck.flatMapTo(HashSet()) { trackersOf(it.match) }
-        return trackers.filter { it in on }
+        return trackers.map { it.id }.filter { it in on }
     }
 
     /**
@@ -266,7 +266,7 @@ internal class TrackLists(
     }
 
     /** One whose [picks] couldn't be linked: what stands in the way first, of whom. */
-    private fun failed(series: ScannedSeries, picks: List<AutoTracking.Pick>): TrackItem.Row {
+    private fun failed(series: ScannedSeries, picks: List<Pick>): TrackItem.Row {
         val first = picks.find { it.needsLogin } ?: picks.first()
         val names = picks.filter { it.needsLogin == first.needsLogin && it.said == first.said }
             .map { it.trackerId }.sortedBy(::placeOf).joinToString(transform = nameOf)
@@ -274,7 +274,7 @@ internal class TrackLists(
         return TrackItem.Row(series, say = Say.Why(reason, names, first.said), act = actOf(reason))
     }
 
-    private fun stateOf(pick: AutoTracking.Pick) = if (pick.needsLogin) OnTracker.LOGGED_OUT else OnTracker.REFUSED
+    private fun stateOf(pick: Pick) = if (pick.needsLogin) OnTracker.LOGGED_OUT else OnTracker.REFUSED
 
     /** [rows] with those of [shown] first, as they stand there. */
     private fun standing(shown: List<TrackItem.Row>, rows: List<TrackItem.Row>): List<TrackItem.Row> {

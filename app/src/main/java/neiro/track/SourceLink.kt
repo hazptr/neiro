@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.trackers.ANIME_PLANET
+import neiro.trackers.siteOf
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.MangaTracker
@@ -36,20 +38,8 @@ class SourceLink(private val getManga: GetManga, private val finder: TrackFinder
     }
 
     companion object {
-        private val TRACKERS = mapOf(
-            1L to MangaTracker.MyAnimeList,
-            2L to MangaTracker.AniList,
-            3L to MangaTracker.Kitsu,
-            4L to MangaTracker.Shikimori,
-            5L to MangaTracker.Bangumi,
-            7L to MangaTracker.MangaUpdates,
-            10L to MangaTracker.Hikka,
-            11L to MangaTracker.MangaBaka,
-            12L to MangaTracker.Comick,
-        )
-
         /** The tracker with Mihon's [id], when series can be looked up on it by the ids sources give. */
-        fun trackerOf(id: Long): MangaTracker? = TRACKERS[id]
+        fun trackerOf(id: Long): MangaTracker? = siteOf(id).takeIf { id != ANIME_PLANET }
 
         /** Takes the ids of [fetched] over [to] a series whose other details stay as they are. */
         fun keepIds(fetched: SManga, to: SManga) {

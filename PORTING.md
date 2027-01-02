@@ -96,8 +96,11 @@ After the merge:
   built for one Kotlin version: when Mihon raises Kotlin, raise `detekt` in `gradle/neiro.versions.toml` too. `:strict` is a line in `settings.gradle.kts`.
 - **Android lint:** `./gradlew neiroLint` fails on calls in Neiro's own code that older Androids don't have (`neiroLintChecks` at the end of
   `app/build.gradle.kts`). It runs over the whole app and takes minutes, so it is a step of its own in **Strict checks**.
-- **Modules:** `:neiro:series` has the rules for a series' chapters and uploads, what counts and lists them and where the series stands, `:neiro:testing` what tests share
-  (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). Both are lines in
+- **Modules:** `:neiro:series` has the rules for a series' chapters and uploads, what counts and lists them and where the series stands.
+  `:neiro:tracking` has what tracking keeps and its lists: `Tracking` makes each part once, and `neiro.track.TrackingBindings` in `app` hands that what
+  it needs and the app its parts. Its build file names no Metro, Injekt, WorkManager or Compose (but the annotations), and the two don't know each other.
+  Package names stay when a class moves there: a stored scan names `TrackScope`'s classes, WorkManager the workers. `:neiro:testing` has what tests share
+  (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). All are lines in
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
   the `strict` task's list there; `scripts/check-boundaries` finds it by itself. `build.yml` uploads the test reports of all. No module for each feature.
 - **Checks on a phone:** `:neiro:device` and the source it reads, `:neiro:device:source`, two lines in `settings.gradle.kts` and run by
@@ -131,7 +134,7 @@ After the merge:
     the part that knows (`SeriesFiles` for files). If its answer is wrong, change it there.
   - One writer for each table, setting and file: its store.
   - Rules are plain functions in a module: facts in, answer out, without clock, network, database or `Context`. New ones for series,
-    chapters and downloaded files start in `:neiro:series`, their tables in `:data`. What needs the app (hooks, backups, screens) is a thin file in `app`.
+    chapters and downloaded files start in `:neiro:series`, for tracking in `:neiro:tracking`, their tables in `:data`. What needs the app (hooks, backups, screens) is a thin file in `app`.
   - A screen draws one state made by its view model. A view model turns taps into calls and has no rules.
   - Test a rule in its module, as a table. If that needs `mockk` or a whole world, the rule is in the wrong place.
   - A review finding that takes more than three files with rules in them to fix means the boundary is wrong. Say so in the notes.

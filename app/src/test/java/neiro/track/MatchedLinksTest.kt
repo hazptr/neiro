@@ -1,6 +1,7 @@
 package neiro.track
 
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +21,7 @@ class MatchedLinksTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val base = TestDatabase()
     private val settings = SeriesSettings(base.db, FakeSharedPreferences(), scope, { false })
-    private val links = MatchedLinks(settings, base.db)
+    private val links = Tracking(base.db, base.edits, settings, mockk(relaxed = true)).matched
 
     @AfterEach
     fun tearDown() {

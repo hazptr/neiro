@@ -498,7 +498,7 @@ class LibraryScanTest {
     fun `what he tracks himself isn't named`() = runBlocking<Unit> {
         world.has(world.manga(1, AniList to "11"), world.manga(2))
         auto.trackByIds(page(1))
-        auto.track(2, listOf(AutoTracking.Pick(2, "12")))
+        auto.track(2, listOf(Pick(2, "12")))
         world.work()
         world.links.value.size shouldBe 2
         results().tracked.shouldBeEmpty()
@@ -720,7 +720,7 @@ class LibraryScanTest {
         yes(2, mangaBaka = false)
         world.scanAll()
         world.said.setMangaBaka(true)
-        auto.track(4, listOf(AutoTracking.Pick(2, "14", isMatched = true)))
+        auto.track(4, listOf(Pick(2, "14", isMatched = true)))
         world.work()
         results().tracked.map { it.series.id }.toSet() shouldBe setOf(1L, 4L)
         world.scan.undo(4).shouldBeEmpty()

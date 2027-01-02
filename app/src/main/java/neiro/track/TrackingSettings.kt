@@ -164,17 +164,17 @@ fun openCheck(context: Context, tracker: AnimePlanet): Boolean {
 }
 
 /** The user's [own] trackers, whether something is to be asked about them, and whether he is asked about each series. */
-private class Tracking(val own: List<Tracker>, val isAsking: Boolean, val asksToTrack: PreferenceData<Boolean>)
+private class Asking(val own: List<Tracker>, val isAsking: Boolean, val asksToTrack: PreferenceData<Boolean>)
 
 @Composable
-private fun rememberTracking(): Tracking {
+private fun rememberTracking(): Asking {
     val context = LocalContext.current
     val answers = remember { context.metroGraph<AutoTrackingGraph>().trackingAnswers }
     val trackers = remember { context.appGraph.trackerManager }
     val loggedIn by remember { trackers.loggedInTrackersFlow() }.collectAsState(trackers.loggedInTrackers())
     val open by answers.open.collectAsState(null)
     // Of the same moment
-    return remember(loggedIn, open) { Tracking(answers.ownTrackers(), answers.openNow().isAny, answers.asksToTrack) }
+    return remember(loggedIn, open) { Asking(answers.ownTrackers(), answers.openNow().isAny, answers.asksToTrack) }
 }
 
 @Composable

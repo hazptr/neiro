@@ -31,3 +31,6 @@ internal sealed interface Refusal {
         }
     }
 }
+
+internal fun Pick.refusedFor(why: Refusal) =
+    copy(hasFailed = true, said = (why as? Refusal.No)?.words, needsLogin = why == Refusal.LoggedOut)

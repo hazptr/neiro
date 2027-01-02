@@ -14,7 +14,7 @@ import neiro.migration.MigrationRun
 import neiro.readinglog.Sitting
 import neiro.series.SeriesSettings
 import neiro.series.StoredSet.encode
-import neiro.track.AutoTracking.Pick
+import neiro.track.Pick
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.track.model.Track

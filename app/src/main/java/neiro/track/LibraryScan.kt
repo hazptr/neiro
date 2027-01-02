@@ -38,10 +38,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
-import neiro.category.CategoryParents
 import neiro.details.sourceTitle
-import neiro.library.LibraryViewUpdate
 import neiro.network.networkChanges
+import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -56,30 +55,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TimeSource
 
-/** How the scan of the library stands. */
-@Immutable
-sealed interface ScanState {
-
-    /** There was none yet, or it was stopped before anything came of it. */
-    data object None : ScanState
-
-    /** [waitsFor]: it stands still for that. */
-    data class Running(val done: Int, val total: Int, val waitsFor: Wait? = null) : ScanState
-
-    /** What came of it, and still holds: so many series are [tracked], [ready] to be, or have a match [toCheck]. */
-    data class Over(val tracked: Int, val ready: Int, val toCheck: Int) : ScanState
-
-    sealed interface Wait {
-        data object Connection : Wait
-
-        /** MangaBaka or a tracker, by its [name]. */
-        data class Site(val name: String) : Wait
-    }
+/** The ids of the category with an id and of those under it. */
+fun interface CategoriesWithin {
+    suspend operator fun invoke(id: Long): Set<Long>
 }
-
-/** What the line over the tabs says of a scan: its [state], and the [cover] of the series it tracked last. */
-@Immutable
-data class ScanNews(val state: ScanState, val cover: MangaCover?)
 
 /**
  * Looks for all started series of the library that can be tracked and aren't: has their sources name the ids they
@@ -104,7 +83,7 @@ class LibraryScan(
     private val store: ScanStore,
     private val choices: ReadyChoices,
     private val untracked: Untracked,
-    private val parents: CategoryParents,
+    private val within: CategoriesWithin,
     preferenceStore: PreferenceStore,
 ) {
     private val kept = Held(
@@ -137,7 +116,7 @@ class LibraryScan(
         combine(store.changes(), kept.changes(), finder.hides, auto.allPicks) { _, _, _, picks -> picks }
             .conflate().map { read(it) }.distinctUntilChanged()
 
-    private suspend fun read(picks: Map<Long, List<AutoTracking.Pick>>): ScanState {
+    private suspend fun read(picks: Map<Long, List<Pick>>): ScanState {
         val all = store.standing(kept.get().since)
         val done = all.count { it.result != null }
         if (done < all.size) return ScanState.Running(done, all.size)
@@ -191,16 +170,16 @@ class LibraryScan(
             .conflate().map { (turn, picks) -> results(turn, picks) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     /** Whether what the user [picked] for a series leaves nothing to check. One refused on its own page is told there. */
-    private fun isAnswered(picked: List<AutoTracking.Pick>?): Boolean = picked.orEmpty().any {
+    private fun isAnswered(picked: List<Pick>?): Boolean = picked.orEmpty().any {
         it.isKept ||
             !it.hasFailed
     }
 
     /** He had it tracked from a list of the page, and it only waits for its turn. */
-    private val AutoTracking.Pick.isComing: Boolean get() = isKept && !hasFailed
+    private val Pick.isComing: Boolean get() = isKept && !hasFailed
 
     /** The [picks] are read before the links they become: a series is in one of them at any time. */
-    private suspend fun results(turn: Turn?, picks: Map<Long, List<AutoTracking.Pick>>): ScanResults {
+    private suspend fun results(turn: Turn?, picks: Map<Long, List<Pick>>): ScanResults {
         // First, so that what the last series came to is in those of a scan that is over
         val isOpen = store.hasOpen()
         val all = store.results(now())
@@ -340,7 +319,7 @@ class LibraryScan(
             }
 
             is TrackScope.Category -> {
-                val ids = LibraryViewUpdate.updateIds(scope.id, parents.get()) ?: setOf(scope.id);
+                val ids = within(scope.id);
                 { series -> series.categories.any(ids::contains) }
             }
 
@@ -484,7 +463,7 @@ class LibraryScan(
                 asked = null
                 val ids = if (others.isEmpty()) emptyMap() else finder.ids(manga, others.mapTo(HashSet()) { it.key })
                 // Meanwhile he may have answered
-                val stillOpen = finder.open(manga) - auto.pickedOn(id).mapNotNull(TrackFinder::trackerOf)
+                val stillOpen = finder.open(manga) - auto.pickedOn(id).mapNotNull(::siteOf)
                 val left = others.filter { it.key in ids && it.key in stillOpen }
                     .associate { it.value.id to OnTracker.READY }
                 store.found(id, followed?.on.orEmpty().filterValues { it != OnTracker.TRACKED } + left, now())

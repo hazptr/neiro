@@ -16,6 +16,7 @@ import mihon.core.metro.metroGraph
 import neiro.chapters.ReadPlace
 import neiro.network.FailedAnswers
 import neiro.network.NetworkErrors
+import neiro.trackers.siteOf
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.model.Manga
@@ -176,7 +177,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
         /** [link] as it is on the list of [tracker] now, null when that can't be read. */
         suspend fun listed(tracker: Tracker, link: Track): DbTrack? {
             // One that links by itself goes by the chapters read there
-            if (TrackFinder.trackerOf(tracker.id) == null) return null
+            if (siteOf(tracker.id) == null) return null
             val entry = link.toDbTrack()
             return try {
                 entry.takeIf { ListEntry.readList(tracker, it) }

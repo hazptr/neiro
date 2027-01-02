@@ -360,7 +360,7 @@ class TrackPageTest {
     @Test
     fun `under Not tracked new ones come in at the end`() {
         fun missed(id: Long, reason: NotTracked) = ScanResults.Missed(series(id), reason)
-        val lists = TrackLists(listOf(2), TimeZone.UTC) { "AniList" }
+        val lists = TrackLists(listOf(contractTracker(2)), TimeZone.UTC) { "AniList" }
         fun now(vararg missed: ScanResults.Missed) = TrackNow(
             scan = ScanState.Running(1, 9),
             results = ScanResults(emptyList(), emptyList(), emptyList(), missed.toList()),
@@ -388,7 +388,7 @@ class TrackPageTest {
             mapOf(2L to OnTracker.TRACKED),
             Instant.fromEpochSeconds(at),
         )
-        val lists = TrackLists(listOf(2), TimeZone.UTC) { "AniList" }
+        val lists = TrackLists(listOf(contractTracker(2)), TimeZone.UTC) { "AniList" }
         fun now(isHeld: Boolean, vararg all: ScanResults.Tracked) = TrackNow(
             scan = ScanState.Over(1, 0, 0),
             results = ScanResults(all.toList(), emptyList(), emptyList(), emptyList()),
@@ -407,7 +407,7 @@ class TrackPageTest {
 
     @Test
     fun `what went most wrong is said of a tracked one`() {
-        val lists = TrackLists(listOf(2, 1, 4), TimeZone.UTC) { "T$it" }
+        val lists = TrackLists(listOf<Long>(2, 1, 4).map(::contractTracker), TimeZone.UTC) { "T$it" }
         fun say(vararg on: Pair<Long, OnTracker>) = lists.tracked(
             TrackNow(
                 scan = ScanState.None,

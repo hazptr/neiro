@@ -422,7 +422,7 @@ class CheckTest {
 
     @Test
     fun `without a tracker of its match there is nothing to check`() {
-        val lists = TrackLists(listOf(4), TimeZone.UTC) { "" }
+        val lists = TrackLists(listOf(contractTracker(4)), TimeZone.UTC) { "" }
         val series = ScannedSeries(1, "1", MangaCover(1, 9, true, null, null))
         val match = Match("1", "manga", null, "", mapOf(AniList to "1"))
         val results = ScanResults(emptyList(), emptyList(), listOf(ScanResults.ToCheck(series, match)), emptyList())

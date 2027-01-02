@@ -125,7 +125,7 @@ class AutoTrackingTest {
             }
         },
         store = mockk(relaxed = true),
-        choices = ReadyChoices(store),
+        choices = Tracking(mockk(relaxed = true), mockk(), mockk(relaxed = true), store).choices,
         preferenceStore = store,
     )
 
@@ -144,12 +144,12 @@ class AutoTrackingTest {
         HiddenSeries.reset()
     }
 
-    private fun entry(aniList: Int, mal: Int?) = MangaBakaCatalog.Entry(
+    private fun entry(aniList: Int, mal: Int?) = CatalogEntry(
         id = 9,
         type = "manga",
         source = mapOf(
-            "anilist" to MangaBakaCatalog.SourceId(JsonPrimitive(aniList)),
-            "my_anime_list" to mal?.let { MangaBakaCatalog.SourceId(JsonPrimitive(it)) },
+            "anilist" to CatalogEntry.SourceId(JsonPrimitive(aniList)),
+            "my_anime_list" to mal?.let { CatalogEntry.SourceId(JsonPrimitive(it)) },
         ),
     )
 
@@ -346,7 +346,7 @@ class AutoTrackingTest {
     @Test
     fun `what was picked is linked, also while series aren't tracked by themselves`() = runBlocking<Unit> {
         said.setLibrary(listOf(2, 1), false)
-        auto.track(1, listOf(AutoTracking.Pick(2, "5"), AutoTracking.Pick(1, "6")))
+        auto.track(1, listOf(Pick(2, "5"), Pick(1, "6")))
         starts(1)
         linked.shouldBeEmpty()
         picks().size shouldBe 2
@@ -358,15 +358,15 @@ class AutoTrackingTest {
     @Test
     fun `one tracker failing holds up no other, and is told of once`() = runBlocking<Unit> {
         coEvery { aniList.search(any()) } throws IOException()
-        auto.track(1, listOf(AutoTracking.Pick(2, "5"), AutoTracking.Pick(1, "6")))
+        auto.track(1, listOf(Pick(2, "5"), Pick(1, "6")))
         auto.run() shouldBe AutoTracking.Outcome.LATER
         linked shouldBe listOf(1L to "id:6")
-        picks() shouldBe listOf(AutoTracking.Pick(2, "5"))
+        picks() shouldBe listOf(Pick(2, "5"))
 
         // The first did something
         repeat(4) { auto.run() shouldBe AutoTracking.Outcome.LATER }
         auto.run() shouldBe AutoTracking.Outcome.FAILED
-        picks() shouldBe listOf(AutoTracking.Pick(2, "5", hasFailed = true))
+        picks() shouldBe listOf(Pick(2, "5", hasFailed = true))
         // Nothing is left to try
         auto.run() shouldBe AutoTracking.Outcome.DONE
         auto.forgetFailed(1)
@@ -376,12 +376,12 @@ class AutoTrackingTest {
     @Test
     fun `an entry that is gone fails at once, one of a series that is gone is dropped`() = runBlocking<Unit> {
         coEvery { aniList.search(any()) } returns emptyList()
-        auto.track(1, listOf(AutoTracking.Pick(2, "5")))
+        auto.track(1, listOf(Pick(2, "5")))
         auto.run() shouldBe AutoTracking.Outcome.DONE
         picks().single().hasFailed shouldBe true
 
         manga = manga.copy(id = 2)
-        auto.track(1, listOf(AutoTracking.Pick(1, "6")))
+        auto.track(1, listOf(Pick(1, "6")))
         auto.run() shouldBe AutoTracking.Outcome.DONE
         picks().map { it.trackerId } shouldBe listOf(2L)
         linked.shouldBeEmpty()
@@ -391,9 +391,9 @@ class AutoTrackingTest {
     fun `one picked outside the library is linked, private and in place of another as the user said`() =
         runBlocking<Unit> {
             manga = manga.copy(favoriteAt = null)
-            auto.track(1, listOf(AutoTracking.Pick(2, "5", isPrivate = true), AutoTracking.Pick(1, "6")))
+            auto.track(1, listOf(Pick(2, "5", isPrivate = true), Pick(1, "6")))
             // Picked anew before the first was linked
-            auto.track(1, listOf(AutoTracking.Pick(1, "7", isChange = true)))
+            auto.track(1, listOf(Pick(1, "7", isChange = true)))
             auto.run() shouldBe AutoTracking.Outcome.DONE
             linked shouldBe listOf(2L to "id:5", 1L to "id:7")
             hidden shouldBe listOf(2L)

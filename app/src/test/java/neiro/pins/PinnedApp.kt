@@ -111,10 +111,9 @@ import neiro.series.SeriesSettings
 import neiro.track.AutoTracking
 import neiro.track.AutoTrackingWorker
 import neiro.track.ListEntry
-import neiro.track.MatchedLinks
-import neiro.track.ReadyChoices
 import neiro.track.ScanStore
 import neiro.track.TrackFinder
+import neiro.track.Tracking
 import neiro.track.TrackingAnswers
 import neiro.undo.ReadMarks
 import neiro.undo.tapMarkAsRead
@@ -371,7 +370,7 @@ internal class PinnedApp(
             GetLibraryManga(mangas),
             store,
         )
-        val matched = MatchedLinks(settings, data.db)
+        val parts = Tracking(data.db, data.edits, settings, store)
         val auto = AutoTracking(
             context = context,
             appScope = scope,
@@ -380,10 +379,10 @@ internal class PinnedApp(
             trackPreferences = tracking,
             finder = finder,
             said = said,
-            matched = matched,
+            matched = parts.matched,
             listEntry = ListEntry(tracks, getChapters, mockk { coEvery { await(any()) } returns emptyList() }),
-            store = ScanStore(data.db, data.edits),
-            choices = ReadyChoices(store),
+            store = parts.scans,
+            choices = parts.choices,
             preferenceStore = store,
         )
 

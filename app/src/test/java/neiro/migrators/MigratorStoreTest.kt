@@ -5,6 +5,7 @@ import app.cash.sqldelight.Query
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -14,7 +15,7 @@ import neiro.db.TestDatabase.Companion.APP_TRIGGERS
 import neiro.db.TestDatabase.Companion.APP_VERSIONS
 import neiro.downloads.DownloadIndex
 import neiro.readinglog.ReadingLog
-import neiro.track.SourceAsked
+import neiro.track.Tracking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -128,7 +129,7 @@ class MigratorStoreTest {
         t.exec("UPDATE manga SET remote_trackers = '{\"al\":\"5\"}' WHERE id = 3")
         t.exec("INSERT INTO neiro_source_asked VALUES (1), (2)")
         t.store().move(2, mapOf(1L to "/a", 2L to "/b"))
-        val asked = SourceAsked(t.db)
+        val asked = Tracking(t.db, t.edits, mockk(relaxed = true), mockk(relaxed = true)).sourceAsked
         asked.isAsked(1) shouldBe false
         asked.isAsked(2) shouldBe true
     }

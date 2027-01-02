@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
+import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
@@ -92,7 +93,7 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
     private fun yes(answers: Map<Long, Boolean>): Set<Long> = answers.filterValues { it }.keys
 
     /** Those the user is logged in to, without the ones that link by themselves. */
-    fun ownTrackers(): List<Tracker> = trackerManager.loggedInTrackers().filter { TrackFinder.trackerOf(it.id) != null }
+    fun ownTrackers(): List<Tracker> = trackerManager.loggedInTrackers().filter { siteOf(it.id) != null }
 
     /** He picked series himself where the question was, which is Ask first to that. */
     internal fun choseSeries() {

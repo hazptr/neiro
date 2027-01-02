@@ -12,7 +12,7 @@ import neiro.library.SeriesKey
 import neiro.readinglog.Sitting
 import neiro.series.SeriesSettings
 import neiro.series.StoredSet.encode
-import neiro.track.AutoTracking.Pick
+import neiro.track.Pick
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.track.model.Track

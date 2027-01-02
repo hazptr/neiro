@@ -9,6 +9,7 @@ says where code goes. [TESTING.md](TESTING.md) says what to run.
 
 - `app/`: the app: screens, reader, downloads, trackers, backups. Ours in `app/src/main/java/neiro/`
 - `neiro/series/`: our rules for series, chapters and downloaded files, without Android
+- `neiro/tracking/`: our rules and stores for tracking series, which know no screen, worker or tracker of the app
 - `neiro/testing/`: what our tests share
 - `neiro/device/`: the checks on a phone, and the source they read
 - `domain/`: models and use cases

@@ -40,6 +40,7 @@ import neiro.data.db.NeiroTables
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettingStore.OfLinked
 import neiro.series.SeriesSettingStore.Pin
+import neiro.track.MatchedLinks
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
@@ -498,7 +499,7 @@ class SeriesSettings internal constructor(
         const val CHAPTERS_LOCKED = "chapters_locked"
         const val PAGE_SHAPE = "page_shape"
         const val TRACKERS_UNLINKED = "trackers_unlinked"
-        const val TRACKERS_MATCHED = "trackers_matched"
+        const val TRACKERS_MATCHED = MatchedLinks.TRACKERS_MATCHED
         const val TRACKING_ASKED = "tracking_asked"
         const val TRACKING_SCORE = "tracking_score"
 
