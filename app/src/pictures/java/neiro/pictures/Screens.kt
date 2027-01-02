@@ -880,7 +880,6 @@ internal val pages: Set<String> = screens.keys.filter { it.startsWith("home") }.
 /** Those a phone on its side has little room for: what opens over a page, and the question with covers. */
 internal val turned =
     setOf(
-        "track-ask",
         "track-same",
         "track-same-long",
         "track-status",

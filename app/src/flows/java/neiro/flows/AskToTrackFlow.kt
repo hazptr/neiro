@@ -6,7 +6,7 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * Nothing is added by itself, as after Ask first in an older version: no series asks, over a restart too, and one tap
- * tracks it. Once new series are added by their source links, those with one go on both lists.
+ * tracks it. Once new series are added by their source links, those he has still wait for Add.
  */
 class AskToTrackFlow : Flow() {
     override val comics = listOf("Moby-Dick", "Carmilla", "Emma").mapIndexed { at, title ->
@@ -34,6 +34,10 @@ class AskToTrackFlow : Flow() {
         tap("Tracking")
         tap("Automatically track new series")
         tap("Source link")
+        // That is for new ones
+        clock.pass(10.minutes)
+        assertEquals(2, sites.sent.count { it.isNew })
+        tap("Add")
         until("on the lists") { sites.sent.count { it.isNew } == 6 }
         clock.pass(10.minutes)
         assertEquals(6, sites.sent.count { it.isNew })
