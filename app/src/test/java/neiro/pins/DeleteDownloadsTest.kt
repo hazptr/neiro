@@ -94,6 +94,22 @@ class DeleteDownloadsTest {
     }
 
     @Test
+    fun `a downloaded series leaves nothing once its chapters are deleted one by one`() = pinned {
+        source(OLD_SOURCE, "Northwind")
+        series(OLD, OLD_SOURCE, title = "What? A \"story\".")
+        chapter(11, OLD, 1) { copy(name = "Ch:1/ What?") }
+        chapter(12, OLD, 2) { copy(name = "Глава 2...", scanlators = listOf("A/B ", "C")) }
+        now.download(11, 12)
+        val folder = "/Northwind (EN)/What_ A _story_"
+        storage.names("/Northwind (EN)") shouldBe listOf(folder.substringAfterLast('/'))
+        storage.names(folder).toSet() shouldBe setOf("Ch_1_ What_", "A_B , C_Глава 2")
+        now.deleteFromSeries(OLD, 11)
+        storage.names(folder).size shouldBe 1
+        now.deleteFromSeries(OLD, 12)
+        storage.names("") shouldBe emptyList()
+    }
+
+    @Test
     fun `all go, and the source's folder stays while another series is in it`() = both(
         emptyList(),
         emptyList(),
