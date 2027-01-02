@@ -55,6 +55,9 @@ exports series asks `HiddenSeries`:** lists, search, duplicates, statistics, the
 - A new list on a tab needs our scroller, or `rememberBarList()` as its state, or the bars don't know where it ends.
 - Home knows nothing of chapters. `StandQueries` names the series that may have something to read, one too many rather than one
   too few, and only those are asked where the user is in them ([series.md](series.md#where-the-user-is)).
+- A series left on its first page is on Home after those the user is in (`HomeCandidate.isOpened`): any of the library, and the
+  one opened last.
+- Without series and sources the app opens on Browse, whatever it is set to open on (`FirstToBrowse`).
 - A suggestion on Home goes by the same checks as in `Discovery`: one added there goes into `KeptRow` too.
 
 ## Browse

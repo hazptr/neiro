@@ -51,6 +51,7 @@ import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
+import tachiyomi.source.local.LocalSource
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -114,6 +115,9 @@ class MissingSources(
 
     /** Those that are here, once they are loaded. */
     private val here: Flow<Set<Long>> = sourceManager.sources.map { all -> all.mapTo(HashSet()) { it.id } }
+
+    /** Whether there is any but the one for files on the phone. */
+    val hasSources: Flow<Boolean> = here.map { all -> all.any { it != LocalSource.ID } }
 
     val hasStores: Flow<Boolean> = stores.subscribe().map { it.isNotEmpty() }.distinctUntilChanged()
 

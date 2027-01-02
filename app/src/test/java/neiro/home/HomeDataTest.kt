@@ -274,6 +274,22 @@ class HomeDataTest {
     }
 
     @Test
+    fun `what was left on its first page comes after what the user is in`() = runBlocking<Unit> {
+        ready()
+        // The last one of the library, two others of it, and one only looked at in a source before those
+        (1L..4L).forEach { id ->
+            series(id, lastRead = id.toInt()) { if (id == 3L) it.copy(favoriteAt = null) else it }
+            test.exec("UPDATE chapter SET user_read = 0 WHERE manga_id = ?", id)
+            chapters(id, listOf(ReadMark(id * 100 + 1, ago(id.toInt()), 1_000))) { it.copy(read = false) }
+        }
+        content().reading.map { it.mangaId to it.chapterId } shouldBe listOf(1L to 101L, 2L to 201L, 4L to 401L)
+        content().reading.none { it.isUpToDate } shouldBe true
+        series(5, lastRead = 9)
+        test.db.mihonChanged("chapter")
+        content { it.complete && it.reading.size == 4 }.reading.ids() shouldBe listOf(5L, 1L, 2L, 4L)
+    }
+
+    @Test
     fun `an empty library is known to be empty`() = runBlocking<Unit> {
         ready()
         content() shouldBe HomeContent(complete = true)

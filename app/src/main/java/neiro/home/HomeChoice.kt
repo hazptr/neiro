@@ -21,6 +21,11 @@ data class HomeCandidate(
 ) {
     /** Whether there is a chapter to go on with. */
     val goesOn: Boolean get() = stand.kind == SeriesStand.Kind.MIDDLE
+
+    /** Whether the user had it open and left it on its first page. */
+    val isOpened: Boolean
+        get() = lastRead != null && stand.kind == SeriesStand.Kind.NOT_STARTED &&
+            stand.nothing != SeriesStand.Why.LOCKED
 }
 
 /** How long ago a series was last read: [count] of [unit]. */
