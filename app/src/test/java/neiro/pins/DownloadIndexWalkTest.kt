@@ -676,10 +676,12 @@ class DownloadIndexWalkTest {
                 }
                 if (row != null) shownOnce += file.content
                 if (truths[file.content] == null) {
-                    fitted.getOrPut(file.content, ::HashSet) += all.filter { id ->
+                    val fits = all.filter { id ->
                         folder(id) == file.folder &&
                             rows.getValue(id).any { file.name.withoutCbz in names(it) }
                     }
+                    // One only looked at doesn't count where a library series fits
+                    fitted.getOrPut(file.content, ::HashSet) += fits.filter(library::contains).ifEmpty { fits }
                 }
                 if (row != null && file.folder == folder(told.series)) found.getValue(told.series) += row.id
             }
