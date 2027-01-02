@@ -17,6 +17,7 @@ import neiro.data.db.NeiroDb
 import neiro.details.asGiven
 import neiro.details.sourceTitle
 import neiro.downloads.MigrationEnd
+import neiro.downloads.StoredFolders
 import neiro.explorer.DownloadsExplorerRoute
 import neiro.look.counted
 import neiro.migration.DownloadFiles
@@ -65,6 +66,7 @@ class LibraryMerger(
     private val downloadManager: DownloadManager,
     private val libraryPreferences: LibraryPreferences,
     private val downloadFiles: DownloadFiles,
+    private val folders: StoredFolders,
     private val messages: PillMessages,
     private val takesAlong: TakesAlong,
     private val db: NeiroDb,
@@ -110,7 +112,7 @@ class LibraryMerger(
     /** How many downloads the entries of [plan] have in folders other than the ones their keepers have in [target]. */
     private suspend fun leftBehind(plan: MigrationPlan, target: Source): Int {
         fun folder(manga: Manga, source: Source) =
-            downloadFiles.ref(source, manga.sourceTitle).let { it.source.lowercase() to it.series.lowercase() }
+            folders.ref(source, manga.sourceTitle).let { it.source.lowercase() to it.series.lowercase() }
         val leaving = plan.groups.flatMap { group ->
             val keeper = mangaRepository.getMangaById(group.keeperId)
             val going = group.members.map { mangaRepository.getMangaById(it) } + listOf(keeper).filter { group.moved }

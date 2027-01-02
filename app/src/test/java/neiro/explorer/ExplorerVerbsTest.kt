@@ -37,6 +37,7 @@ import neiro.downloads.MigratedRows
 import neiro.downloads.NotOnSource
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
+import neiro.downloads.StoredFolders
 import neiro.migration.DownloadFiles
 import neiro.migration.MoveDownloadsToTarget
 import neiro.pill.PillMessages
@@ -130,9 +131,11 @@ class ExplorerVerbsTest {
     private val targetPlace = Place(FolderRef("Moonrise (EN)", "Ember Peak"), t)
 
     private val files = mockk<DownloadFiles>(relaxed = true) {
-        every { fs } returns this@ExplorerVerbsTest.fs
         every { moves } returns this@ExplorerVerbsTest.moves
         coEvery { withFolders<Any?>(any(), any()) } coAnswers { secondArg<suspend () -> Any?>().invoke() }
+    }
+
+    private val folders = mockk<StoredFolders>(relaxed = true) {
         every { place(any()) } answers {
             val ref = firstArg<FolderRef>()
             val path = if (ref.isLocal) "/.local/${ref.series}" else "/${ref.source}/${ref.series}"
@@ -173,6 +176,7 @@ class ExplorerVerbsTest {
             getManga = mockk(relaxed = true),
             messages = PillMessages(),
             files = files,
+            folders = folders,
             ends = mockk(relaxed = true),
             chapterRepository = chapterRepository,
             sourceManager = sourceManager,
@@ -217,6 +221,8 @@ class ExplorerVerbsTest {
             chapterRepository = chapterRepository,
             db = fake.database.db,
             files = files,
+            folders = folders,
+            fs = fs,
             seriesFiles = SeriesFiles(
                 fake.provider,
                 fake.cache,
@@ -225,6 +231,7 @@ class ExplorerVerbsTest {
                     coEvery { stopAndRemove(any()) } returns emptyList()
                 },
                 fake.chapterFiles,
+                folders,
             ),
             migrate = migrate,
             storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },
@@ -720,7 +727,7 @@ class ExplorerVerbsTest {
 
         fake.folders.keys.shouldBeEmpty()
         raw.names(t) shouldBe listOf("Other_Thing.cbz")
-        verify(exactly = 0) { files.deleteFolder(any()) }
+        verify(exactly = 0) { folders.deleteFolder(any()) }
         messages.progress.value shouldBe null
         explorer.deleting.value.shouldBeEmpty()
         // Listed chapters keep their rows; the kept and the migrated row went with their files and records
@@ -730,7 +737,7 @@ class ExplorerVerbsTest {
 
     @Test
     fun `Delete of a whole series takes only the chapters it listed, and the hidden records once the folder goes`() {
-        coEvery { files.removeIfEmpty(any<FolderRef>()) } answers {
+        coEvery { folders.removeIfEmpty(any<FolderRef>()) } answers {
             if (raw.names(t).isEmpty() && fake.folders.isEmpty()) {
                 raw.root.children.remove("Moonrise (EN)")
                 fake.seriesFolderPresent = false
@@ -794,7 +801,7 @@ class ExplorerVerbsTest {
 
         runBlocking { explorer.delete(listOf(ExplorerSelection(series))) }
 
-        verify(exactly = 1) { files.deleteFolder(targetPlace.ref) }
+        verify(exactly = 1) { folders.deleteFolder(targetPlace.ref) }
         coVerify(exactly = 0) { fake.provider.findChapterDirs(any(), any<Manga>(), any()) }
         fake.folders.keys.shouldBeEmpty()
         raw.dir(t) shouldBe null

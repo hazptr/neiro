@@ -40,6 +40,7 @@ files neiro/downloads/KeptPageLoader.kt com.hippo.unifile.UniFile  # shows a kep
 files neiro/downloads/NotOnSource.kt com.hippo.unifile.UniFile  # kept chapters, goes with several sources per series
 files neiro/downloads/OwnDownloads.kt com.hippo.unifile.UniFile  # moves the downloads to the folder picked
 files neiro/downloads/SeriesFiles.kt com.hippo.unifile.UniFile  # the one to ask for a series' files
+files neiro/downloads/StoredFolders.kt com.hippo.unifile.UniFile  # finds and lists the folders
 files neiro/downloads/StorageWrites.kt com.hippo.unifile.UniFile  # makes the downloader's files and folders
 files neiro/oldmusic/OldMusicFiles.kt com.hippo.unifile.UniFile  # converts music of older versions
 files neiro/setup/OtherApps.kt com.hippo.unifile.UniFile  # the folder picker

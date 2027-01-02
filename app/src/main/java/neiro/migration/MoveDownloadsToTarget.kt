@@ -32,6 +32,7 @@ import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
 import neiro.downloads.SeriesRef
+import neiro.downloads.StoredFolders
 import neiro.downloads.folderKey
 import neiro.downloads.isCbz
 import neiro.downloads.ownFileName
@@ -326,6 +327,7 @@ class MoveDownloadsToTarget(
     private val getManga: GetManga,
     private val messages: PillMessages,
     private val files: DownloadFiles,
+    private val folders: StoredFolders,
     private val ends: MigrationEnds,
     private val chapterRepository: ChapterRepository,
     private val sourceManager: SourceManager,
@@ -420,9 +422,9 @@ class MoveDownloadsToTarget(
             var moved: Result<Unit>? = null
             try {
                 files.awaitSweep()
-                val folders =
-                    listOf(files.ref(currentSource, current.sourceTitle), files.ref(targetSource, target.sourceTitle))
-                files.withFolders(folders) {
+                val both =
+                    listOf(folders.ref(currentSource, current.sourceTitle), folders.ref(targetSource, target.sourceTitle))
+                files.withFolders(both) {
                     withContext(NonCancellable) {
                         moved = runCatching { move(planned, current, target, currentSource, targetSource, counts) }
                     }
@@ -468,10 +470,10 @@ class MoveDownloadsToTarget(
         // Whatever an interrupted earlier move left in either folder is put right first
         files.recover(oldPlace, targetPlace)
         val oldChapters = chapterRepository.getChapterByMangaId(current.id).sortedBy { it.sourceOrder }
-        val oldFiles = files.listed(oldDir) ?: throw IOException("Couldn't list ${oldPlace.ref}")
+        val oldFiles = folders.listed(oldDir) ?: throw IOException("Couldn't list ${oldPlace.ref}")
         val old = downloads(current, oldChapters, oldFiles.keys)
         if (old.isEmpty()) {
-            files.removeIfEmpty(targetPlace.ref)
+            folders.removeIfEmpty(targetPlace.ref)
             // What nobody knows the chapter of stays, and holds nothing back
             val count = provider.neiroIndex.count(provider.folderKey(current, currentSource), oldFiles.keys, current)
             if (oldFiles.isNotEmpty() && count == 0) return
@@ -488,7 +490,7 @@ class MoveDownloadsToTarget(
             language = currentSource.language,
             kept = NotOnSource.keptNow(current),
         )
-        val shared = files.fs.sameFolder(oldPlace.uri, targetPlace.uri)
+        val shared = folders.isSame(oldPlace, targetPlace)
         try {
             moveDownloads(
                 origin = origin,
@@ -499,11 +501,11 @@ class MoveDownloadsToTarget(
                 chapterState = planned.chapterState,
                 end = planned.end,
                 counts = counts,
-                resync = { files.refresh(oldDir to current, targetDir to target) },
+                resync = { folders.refresh(oldDir to current, targetDir to target) },
             )
         } finally {
-            if (!copy && !shared) files.removeIfEmpty(oldPlace.ref)
-            if (counts.placed == 0) files.removeIfEmpty(targetPlace.ref)
+            if (!copy && !shared) folders.removeIfEmpty(oldPlace.ref)
+            if (counts.placed == 0) folders.removeIfEmpty(targetPlace.ref)
         }
     }
 
@@ -539,13 +541,13 @@ class MoveDownloadsToTarget(
         resync: suspend () -> Unit,
     ): MovedDownloads {
         val oldPlace = origin.place
-        val shared = files.fs.sameFolder(oldPlace.uri, targetPlace.uri)
+        val shared = folders.isSame(oldPlace, targetPlace)
         val old = origin.downloads
         val targetChapters = chapterRepository.getChapterByMangaId(target.id)
         val targetNames = if (shared) {
             origin.names
         } else {
-            files.listedNames(targetPlace.uri) ?: throw IOException("Couldn't list ${targetPlace.ref}")
+            folders.listedNames(targetPlace.uri) ?: throw IOException("Couldn't list ${targetPlace.ref}")
         }
         val targetKept = NotOnSource.keptNow(target)
         val filesOf = NotOnSource.graph().chapterFiles.filesOf(target, targetNames)

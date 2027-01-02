@@ -29,6 +29,8 @@ import logcat.LogPriority
 import neiro.bgm.ChapterAudioSupport
 import neiro.downloads.DownloadLocation
 import neiro.downloads.FolderRequest
+import neiro.downloads.MoveFs
+import neiro.downloads.StoredFolders
 import neiro.explorer.DownloadsExplorer
 import neiro.library.HiddenSeries
 import neiro.migration.DownloadFiles
@@ -56,9 +58,11 @@ interface OldMusicGraph {
  */
 @Inject
 @SingleIn(AppScope::class)
-class OldMusic(
+class OldMusic internal constructor(
     private val context: Context,
     private val downloads: DownloadFiles,
+    private val folders: StoredFolders,
+    fs: MoveFs,
     private val storageManager: StorageManager,
     private val location: DownloadLocation,
     private val folderRequest: FolderRequest,
@@ -74,9 +78,9 @@ class OldMusic(
 
     private val work = OldMusicWork(
         file = File(context.filesDir, "neiro_old_music.json"),
-        fs = downloads.fs,
+        fs = fs,
         converter = MusicConverter(
-            downloads.fs,
+            fs,
             SafMusicFiles(context),
             xml,
             json,
@@ -85,7 +89,7 @@ class OldMusic(
                 downloads.withFolders(listOf(folder)) {
                     val isMoving = downloads.moves.openJournals().any { it.origin == folder || it.target == folder }
                     if (isMoving) {
-                        val _ = downloads.place(folder)?.let { downloads.recover(it) }
+                        val _ = folders.place(folder)?.let { downloads.recover(it) }
                     }
                     block()
                 }

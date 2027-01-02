@@ -162,7 +162,6 @@ fetches neiro/updates/UpdatesFeed.kt updatesGraph()
 fetches neiro/uploads/GroupListScreen.kt ChapterUploadsGraph
 files neiro/explorer/DownloadsExplorer.kt com.hippo.unifile.UniFile
 files neiro/match/MatchDownloads.kt com.hippo.unifile.UniFile
-files neiro/migration/DownloadFiles.kt com.hippo.unifile.UniFile
 files neiro/migration/MoveDownloadsToTarget.kt com.hippo.unifile.UniFile
 tables neiro/migrators/MigratorStore.kt neiro_source_asked
 tables neiro/series/SeriesDefaults.kt neiro_series_setting

@@ -631,6 +631,6 @@ class DeleteDownloadsTest {
         now.index.awaitIndex()
         now.downloads.deletePendingChapters()
         downloads() shouldBe Downloads(listOf(one, three), setOf(one, "Chapter 3"), listOf(11, 12, 13))
-        (now.files.fs.list(OLD_FOLDER) as Listing.Listed).nodes.size shouldBe 2
+        (now.fs.list(OLD_FOLDER) as Listing.Listed).nodes.size shouldBe 2
     }
 }

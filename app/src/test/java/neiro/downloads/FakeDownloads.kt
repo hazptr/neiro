@@ -405,7 +405,7 @@ class FakeDownloads {
         AndroidPreferenceStore(FakeSharedPreferences()),
     )
 
-    private val seriesFiles = SeriesFiles(provider, cache, mockk(), chapterFiles)
+    private val seriesFiles = SeriesFiles(provider, cache, mockk(), chapterFiles, mockk(relaxed = true))
 
     fun graph(downloadManager: DownloadManager, getManga: GetManga = mockk()) = object : NotOnSourceGraph {
         override val keptChapters = this@FakeDownloads.keptChapters

@@ -54,6 +54,7 @@ class MoveDownloadsToTargetTest {
         getManga = mockk { coEvery { await(any<Long>()) } returns null },
         messages = messages,
         files = files,
+        folders = mockk(relaxed = true),
         ends = ends,
         chapterRepository = mockk(relaxed = true),
         sourceManager = mockk(relaxed = true),

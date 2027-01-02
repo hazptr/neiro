@@ -73,25 +73,21 @@ import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
 import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadLocation
-import neiro.downloads.DownloadMoves
 import neiro.downloads.DownloadQueue
 import neiro.downloads.DownloadedOnly
 import neiro.downloads.FakeStorage
 import neiro.downloads.FolderListing
 import neiro.downloads.KeptChapters
 import neiro.downloads.Listing
-import neiro.downloads.MatchedRows
-import neiro.downloads.MigratedRows
 import neiro.downloads.NotOnSource
 import neiro.downloads.NotOnSourceGraph
 import neiro.downloads.SeriesFiles
+import neiro.downloads.StoredFolders
 import neiro.explorer.DownloadsExplorer
 import neiro.explorer.ExplorerSelection
 import neiro.home.SavedPages
 import neiro.library.HiddenSeries
-import neiro.migration.DbOpenJournals
 import neiro.migration.DownloadFiles
-import neiro.migration.LegacyLeftovers
 import neiro.migration.MigrateDownloadsPreferences
 import neiro.migration.MigrationEnds
 import neiro.migration.MoveDownloadsToTarget
@@ -312,7 +308,9 @@ internal class PinnedApp(
             neiroQueue = queueRules,
             chapterFiles = chapterFiles,
         )
-        val seriesFiles = SeriesFiles(provider, index, downloader, chapterFiles)
+        val fs = CheckedMoveFs(storage)
+        val folders = StoredFolders(context, provider, index, downloader, sourceManager, location, fs)
+        val seriesFiles = SeriesFiles(provider, index, downloader, chapterFiles, folders)
         val downloads = DownloadManager(
             context = context,
             provider = provider,
@@ -413,11 +411,11 @@ internal class PinnedApp(
             )
         private val ends = MigrationEnds(context, messages, takesAlong, getManga, data.db)
         val files = DownloadFiles(
-            context = context,
             provider = provider,
             downloadCache = index,
             downloadManager = downloads,
-            seriesFiles = seriesFiles,
+            folders = folders,
+            fs = fs,
             chapterFiles = chapterFiles,
             storageManager = storageManager,
             location = location,
@@ -429,23 +427,7 @@ internal class PinnedApp(
             ends = ends,
             locals = mockk(),
             scope = scope,
-        ).apply {
-            val fs = CheckedMoveFs(storage)
-            put("fs", fs)
-            val moves = DownloadMoves(
-                fs,
-                DbOpenJournals(data.db),
-                MigratedRows::addRows,
-                ends,
-                MatchedRows::match,
-                owners = { folder, named, gone ->
-                    provider.neiroIndex.change(DownloadIndex.folderKey(folder.source, folder.series), named, gone)
-                },
-                awaitSources = { val _ = sourceManager.getOnlineSources() },
-            )
-            put("moves", moves)
-            put("legacy", LegacyLeftovers(fs) { null })
-        }
+        )
         private val moveDownloads = MoveDownloadsToTarget(
             context = context,
             preferences = MigrateDownloadsPreferences(store),
@@ -456,6 +438,7 @@ internal class PinnedApp(
             getManga = getManga,
             messages = messages,
             files = files,
+            folders = folders,
             ends = ends,
             chapterRepository = chapters,
             sourceManager = sourceManager,
@@ -551,6 +534,7 @@ internal class PinnedApp(
             downloadManager = downloads,
             libraryPreferences = library,
             downloadFiles = files,
+            folders = folders,
             messages = messages,
             takesAlong = takesAlong,
             db = data.db,
@@ -576,6 +560,8 @@ internal class PinnedApp(
             chapterRepository = chapters,
             db = data.db,
             files = files,
+            folders = folders,
+            fs = fs,
             seriesFiles = seriesFiles,
             migrate = moveDownloads,
             storageManager = storageManager,
@@ -819,7 +805,3 @@ internal class PinnedApp(
         }
     }
 }
-
-/** Replaces the property [name], which the app makes itself. */
-private fun DownloadFiles.put(name: String, value: Any) =
-    DownloadFiles::class.java.getDeclaredField(name).apply { isAccessible = true }.set(this, value)

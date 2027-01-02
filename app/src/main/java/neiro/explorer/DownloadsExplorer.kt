@@ -41,10 +41,12 @@ import neiro.downloads.KeptDeletes
 import neiro.downloads.KeptRow
 import neiro.downloads.Known
 import neiro.downloads.Listing
+import neiro.downloads.MoveFs
 import neiro.downloads.NotOnSource
 import neiro.downloads.Outcome
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
+import neiro.downloads.StoredFolders
 import neiro.downloads.address
 import neiro.downloads.collisionKey
 import neiro.downloads.withoutCbz
@@ -115,7 +117,7 @@ data class ExplorerSelection(val series: ExplorerSeries, val chapters: List<Expl
  */
 @Inject
 @SingleIn(AppScope::class)
-class DownloadsExplorer(
+class DownloadsExplorer internal constructor(
     private val context: Context,
     private val provider: DownloadProvider,
     private val downloadCache: DownloadCache,
@@ -125,6 +127,8 @@ class DownloadsExplorer(
     private val chapterRepository: ChapterRepository,
     private val db: NeiroDb,
     private val files: DownloadFiles,
+    private val folders: StoredFolders,
+    private val fs: MoveFs,
     private val seriesFiles: SeriesFiles,
     private val migrate: MoveDownloadsToTarget,
     private val storageManager: StorageManager,
@@ -359,7 +363,7 @@ class DownloadsExplorer(
     suspend fun scan(): Boolean = withContext(Dispatchers.IO) {
         working.withLock {
             val root = location.root()?.uri?.toString() ?: return@withContext false
-            index.write(SizeIndex.scan(files.fs, root, index.read()) ?: return@withContext false)
+            index.write(SizeIndex.scan(fs, root, index.read()) ?: return@withContext false)
         }
         changed()
         true
@@ -372,8 +376,8 @@ class DownloadsExplorer(
     private fun refreshSizes(refs: Collection<FolderRef>) {
         val known = index.read()
         val listed = refs.mapNotNull { ref ->
-            val at = files.place(ref) ?: return@mapNotNull ref to null
-            SizeIndex.folder(files.fs, at.uri, ref, known?.of(ref))?.let { ref to it }
+            val at = folders.place(ref) ?: return@mapNotNull ref to null
+            SizeIndex.folder(fs, at.uri, ref, known?.of(ref))?.let { ref to it }
         }
         if (listed.isNotEmpty()) index.update { listed.fold(it) { sizes, (ref, folder) -> sizes.with(ref, folder) } }
     }
@@ -396,7 +400,7 @@ class DownloadsExplorer(
         val owners = ownersOf(selections)
         selections.forEach { selection ->
             val ref = selection.series.ref
-            val origin = files.place(ref)
+            val origin = folders.place(ref)
             if (origin == null) {
                 counts.failed += selection.items.size
                 return@forEach
@@ -448,8 +452,8 @@ class DownloadsExplorer(
                                     ?.let { chapterRepository.updateAll(it) }
                             },
                             resync = {
-                                files.refresh(targetDir to target)
-                                files.resyncFolder(ref)
+                                folders.refresh(targetDir to target)
+                                folders.resyncFolder(ref)
                             },
                         )
                         if (manga != null && keptGoing != null) {
@@ -460,8 +464,8 @@ class DownloadsExplorer(
                         logcat(LogPriority.ERROR, e) { "Failed to move the downloads of $ref" }
                         batch.failed = maxOf(batch.failed, selection.items.size - batch.placed)
                     } finally {
-                        files.removeIfEmpty(ref)
-                        if (batch.placed == 0) files.removeIfEmpty(targetPlace.ref)
+                        folders.removeIfEmpty(ref)
+                        if (batch.placed == 0) folders.removeIfEmpty(targetPlace.ref)
                     }
                 }
             }
@@ -483,7 +487,7 @@ class DownloadsExplorer(
         val owners = ownersOf(selections)
         selections.forEach { selection ->
             val ref = selection.series.ref
-            val origin = files.place(ref)
+            val origin = folders.place(ref)
             val localRoot = storageManager.getLocalSourceDirectory()
             if (origin == null || localRoot == null) {
                 failed += selection.items.size
@@ -506,7 +510,7 @@ class DownloadsExplorer(
                         files.recover(origin, local)
                         val entries = chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
                         val going = taken(selection, entries, owners)
-                        val taken = (files.fs.list(local.uri) as? Listing.Listed)?.nodes?.map { it.name }
+                        val taken = (fs.list(local.uri) as? Listing.Listed)?.nodes?.map { it.name }
                             ?: throw IOException("Couldn't list Local's $name")
                         val finals = ToLocalPlan.finals(going, taken)
                         val manga = selection.series.manga
@@ -531,7 +535,7 @@ class DownloadsExplorer(
                             series = null,
                             local = ToLocalPlan.end(name, finals, chapterOf),
                             onEach = { done, total -> messages.progress(MoveProgress(done, total, MoveKind.MOVE)) },
-                            resync = { files.resyncFolder(ref) },
+                            resync = { folders.resyncFolder(ref) },
                         )
                         batchPlaced = outcomes.count { it == Outcome.PLACED }
                         failed += outcomes.size - batchPlaced
@@ -549,9 +553,9 @@ class DownloadsExplorer(
                     } finally {
                         messages.progress(null)
                         placed += batchPlaced
-                        files.removeIfEmpty(ref)
+                        folders.removeIfEmpty(ref)
                         if (made && batchPlaced == 0) {
-                            if ((files.fs.list(local.uri) as? Listing.Listed)?.nodes?.isEmpty() ==
+                            if ((fs.list(local.uri) as? Listing.Listed)?.nodes?.isEmpty() ==
                                 true
                             ) {
                                 localDir.delete()
@@ -674,7 +678,7 @@ class DownloadsExplorer(
                     val whole = kept.files != null &&
                         present(ref)?.filterNot { selection.whole && it.endsWith(Downloader.TMP_DIR_SUFFIX) }
                             ?.let { it.isNotEmpty() && asked.containsAll(it) } == true
-                    if (!(whole && files.deleteFolder(ref))) {
+                    if (!(whole && folders.deleteFolder(ref))) {
                         if (manga != null && source != null && chapters.isNotEmpty()) {
                             isFound = kept.files != null
                             // Another file of a picked one's chapter wasn't
@@ -699,7 +703,7 @@ class DownloadsExplorer(
                 }
                 if (manga != null && source != null) {
                     seriesFiles.delete(manga, source, chapters, selection.whole, deleteFiles)
-                    if (chapters.isNotEmpty() && there?.any { it in asked } == true) files.resyncFolder(ref)
+                    if (chapters.isNotEmpty() && there?.any { it in asked } == true) folders.resyncFolder(ref)
                 } else {
                     val _ = deleteFiles(KeptDeletes())
                 }
@@ -708,8 +712,8 @@ class DownloadsExplorer(
                     ref.key,
                     remove = gone.map { it.file },
                 )
-                files.removeIfEmpty(ref)
-                if (selection.whole && manga != null && source != null && files.place(ref) == null) {
+                folders.removeIfEmpty(ref)
+                if (selection.whole && manga != null && source != null && folders.place(ref) == null) {
                     NotOnSource.onDownloadsDeleted(manga, NotOnSource.deletes(manga, source, chapters = null))
                 }
             }
@@ -799,21 +803,21 @@ class DownloadsExplorer(
         var isStored = false
         val isDone = verb {
             files.withFolders(listOf(ref)) {
-                val names = files.place(ref)?.let(::chapterEntries).orEmpty().toSet()
+                val names = folders.place(ref)?.let(::chapterEntries).orEmpty().toSet()
                 isStored = names.any { collisionKey(it) == collisionKey(entry.name) } && db.transaction {
                     // Nothing can change between the look and the answer
                     isRight(names).also { if (it) provider.neiroIndex.change(ref.key, listOf(entry)) }
                 }
                 // Has the lists look again
-                files.resyncFolder(ref)
+                folders.resyncFolder(ref)
             }
         }
         return isDone && isStored
     }
 
     /** The entries of the folder [ref] by [collisionKey]: none once it's gone, null when it couldn't be listed. */
-    private fun present(ref: FolderRef): Set<String>? = when (val at = files.fs.folder(ref)) {
-        is FolderAt.At -> (files.fs.list(at.uri) as? Listing.Listed)?.nodes?.mapTo(HashSet()) { collisionKey(it.name) }
+    private fun present(ref: FolderRef): Set<String>? = when (val at = fs.folder(ref)) {
+        is FolderAt.At -> (fs.list(at.uri) as? Listing.Listed)?.nodes?.mapTo(HashSet()) { collisionKey(it.name) }
         FolderAt.Missing -> emptySet()
         FolderAt.Failed -> null
     }
@@ -821,13 +825,13 @@ class DownloadsExplorer(
     /** Deletes [names] in the folder [ref], a few side by side. Call holding the folder's lock. */
     private suspend fun deleteByName(ref: FolderRef, names: List<String>, mark: (ExplorerEntry, Boolean) -> Unit) {
         if (names.isEmpty()) return
-        val at = files.place(ref) ?: return
+        val at = folders.place(ref) ?: return
         // An archive beside a folder of its name is one with it
         val keys = names.mapTo(HashSet(), ::collisionKey)
         files.moves.atOnce(chapterEntries(at)?.filter { collisionKey(it) in keys } ?: names) { name ->
-            mark(ExplorerEntry.of(ref, name), files.fs.delete(at.uri, name))
+            mark(ExplorerEntry.of(ref, name), fs.delete(at.uri, name))
         }
-        files.resyncFolder(ref)
+        folders.resyncFolder(ref)
     }
 
     /** "Deleted 1.2 GB" (or how many, when a size is unknown), and how many stayed. */
@@ -846,7 +850,7 @@ class DownloadsExplorer(
 
     /** The chapter entries (folders and cbz) of the folder at [place]; null when it couldn't be listed. */
     private fun chapterEntries(place: Place): List<String>? =
-        (files.fs.list(place.uri) as? Listing.Listed)?.nodes?.filter(SizeIndex::isChapter)?.map { it.name }
+        (fs.list(place.uri) as? Listing.Listed)?.nodes?.filter(SizeIndex::isChapter)?.map { it.name }
 
     /** The series' cover (its own, else the cached one) as Local's `cover.jpg` in [dir]. */
     private fun writeCover(manga: Manga, dir: UniFile) {

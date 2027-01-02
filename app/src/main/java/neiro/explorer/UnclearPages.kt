@@ -26,8 +26,8 @@ import mihon.data.cache.ChapterCache
 import neiro.details.sourceTitle
 import neiro.downloads.FilePages
 import neiro.downloads.PageThumb
+import neiro.downloads.StoredFolders
 import neiro.live.isSold
-import neiro.migration.DownloadFiles
 import neiro.network.Connection
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -158,7 +158,7 @@ internal class ShownPages(
 class UnclearPages(
     private val context: Context,
     private val provider: DownloadProvider,
-    private val files: DownloadFiles,
+    private val folders: StoredFolders,
     private val sourceManager: SourceManager,
     private val cache: ChapterCache,
 ) {
@@ -172,7 +172,7 @@ class UnclearPages(
         return ShownPages(
             FileReader {
                 val source = sourceManager.getOrStub(series.manga!!.source)
-                val folder = provider.findMangaDir(series.manga.sourceTitle, source)?.let(files::listed).orEmpty()
+                val folder = provider.findMangaDir(series.manga.sourceTitle, source)?.let(folders::listed).orEmpty()
                 (folder[chapter.file] ?: folder["${chapter.file}.cbz"])?.let { FilePages(context, it) }
             },
         )

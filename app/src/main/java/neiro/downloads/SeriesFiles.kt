@@ -30,6 +30,7 @@ class SeriesFiles(
     private val cache: DownloadCache,
     private val downloader: Downloader,
     private val chapterFiles: ChapterFiles,
+    private val folders: StoredFolders,
 ) {
     fun isDownloaded(manga: Manga, chapter: Chapter): Boolean = downloaded(manga, listOf(chapter)).isNotEmpty()
 
@@ -48,12 +49,6 @@ class SeriesFiles(
     /** As [isDownloaded], by a look at the storage. */
     suspend fun isStored(manga: Manga, chapter: Chapter, source: Source): Boolean =
         provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga, source) != null
-
-    /** Whether the queue is to download into the source folder [sourceDir], there into [seriesDir] unless null. */
-    internal fun isQueued(sourceDir: String, seriesDir: String?): Boolean = downloader.queueState.value.any {
-        provider.getSourceDirName(it.source).equals(sourceDir, ignoreCase = true) &&
-            (seriesDir == null || provider.getMangaDirName(it.manga.sourceTitle).equals(seriesDir, ignoreCase = true))
-    }
 
     /**
      * The download of [old], a chapter of [manga], is [new]'s from now on, and is named for it, with [isOwn] as only its
@@ -106,7 +101,7 @@ class SeriesFiles(
             deletes.files?.values?.flatten()?.filterNot(::remove)
         }
         if (dir?.listed()?.isEmpty() != true) return@withContext
-        if (isQueued(provider.getSourceDirName(source), provider.getMangaDirName(manga.sourceTitle))) return@withContext
+        if (folders.isQueued(provider.getSourceDirName(source), provider.getMangaDirName(manga.sourceTitle))) return@withContext
         val _ = dir?.delete()
         cache.removeManga(manga)
         removeIfEmpty(source)
@@ -190,7 +185,7 @@ class SeriesFiles(
         val dir = provider.findMangaDir(manga.sourceTitle, source) ?: return
         val sourceDir = provider.getSourceDirName(source)
         val seriesDir = provider.getMangaDirName(manga.sourceTitle)
-        val names = if (isAll && !isQueued(sourceDir, seriesDir)) {
+        val names = if (isAll && !folders.isQueued(sourceDir, seriesDir)) {
             null
         } else {
             // Another of the same name may still be downloaded
@@ -231,7 +226,7 @@ class SeriesFiles(
 
     private suspend fun removeIfEmpty(source: Source) {
         val dir = provider.findSourceDir(source)
-        if (dir?.listed()?.isEmpty() != true || isQueued(provider.getSourceDirName(source), null)) return
+        if (dir?.listed()?.isEmpty() != true || folders.isQueued(provider.getSourceDirName(source), null)) return
         val _ = dir.delete()
         cache.removeSource(source)
     }

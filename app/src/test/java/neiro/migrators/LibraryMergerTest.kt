@@ -50,7 +50,6 @@ class LibraryMergerTest {
     }
 
     private val downloadFiles = mockk<DownloadFiles>(relaxed = true) {
-        every { ref(any(), any()) } answers { FolderRef("${firstArg<Source>().id}", secondArg()) }
         coEvery { awaitIndex() } answers { indexed = true }
     }
 
@@ -75,6 +74,7 @@ class LibraryMergerTest {
         downloadManager = downloadManager,
         libraryPreferences = mockk(relaxed = true),
         downloadFiles = downloadFiles,
+        folders = mockk { every { ref(any(), any()) } answers { FolderRef("${firstArg<Source>().id}", secondArg()) } },
         messages = messages,
         takesAlong = mockk(relaxed = true),
         db = mockk(relaxed = true),
