@@ -25,7 +25,6 @@ import neiro.data.db.NeiroDb
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.network.networkChanges
-import neiro.series.SeriesSettings
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.source.local.LocalSource
@@ -38,7 +37,7 @@ class Untracked(
     context: Context,
     private val db: NeiroDb,
     logins: Logins,
-    seriesSettings: SeriesSettings,
+    wishes: Wishes,
     sourcePreferences: SourcePreferences,
     private val incognito: GetIncognitoState,
     said: TrackingAnswers,
@@ -54,7 +53,7 @@ class Untracked(
     /** How many they are. */
     val count: Flow<Int> = merge(
         db.followed("manga", "chapter", "manga_track"),
-        seriesSettings.changes(),
+        wishes.changes(),
         logins.changes,
         HiddenSeries.locked,
         incognito.subscribe(null),

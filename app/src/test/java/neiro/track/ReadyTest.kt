@@ -179,8 +179,8 @@ class ReadyTest {
     @Test
     fun `it goes where its row says, and stays private`() = runBlocking<Unit> {
         has(2)
-        world.finder.leaveOut(world.series.value.getValue(1), setOf(2))
-        world.finder.keepPrivate(world.series.value.getValue(2))
+        world.wishes.leaveOut(world.series.value.getValue(1), setOf(2))
+        world.wishes.keepPrivate(world.series.value.getValue(2))
         world.scanAll()
         val model = model()
         val page = model.until("ready") { it.ids(TrackTab.READY).size == 2 }
@@ -464,7 +464,7 @@ class ReadyTest {
         world.said.setMangaBaka(true)
         world.byId = { _, _ -> listOf(world.entry(aniList = 11, mal = 21)) }
         val first = world.series.value.getValue(1)
-        world.finder.leaveOutEverywhere(first)
+        world.wishes.leaveOutEverywhere(first)
         val model = scanned(picked(1, 2))
         model.until("ready") { it.ids(TrackTab.READY).size == 2 }
         world.said.setMangaBaka(false)
@@ -618,7 +618,7 @@ class ReadyTest {
         first.until("tracked") { it.tracked() == mapOf(1L to null) }
         first.undo(1)
         first.until("undone") { it.missed() == mapOf(1L to (Say.Why(NotTracked.REMOVED) to Act.TRACK)) }
-        world.finder.leaveOut(world.series.value.getValue(2), setOf(1, 2))
+        world.wishes.leaveOut(world.series.value.getValue(2), setOf(1, 2))
         listed() shouldBe emptyMap()
 
         val again = scanned(picked(1, 2, 3))

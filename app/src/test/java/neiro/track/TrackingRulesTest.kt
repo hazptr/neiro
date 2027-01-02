@@ -529,8 +529,8 @@ class TrackingRulesTest {
         world.has(world.manga(1), world.manga(2), world.manga(3, AniList to "5"), world.manga(4, MyAnimeList to "6"))
         auto.track(1, listOf(Pick(2, "9", isInLibrary = true)))
         auto.trackByIds(page(3))
-        auto.onMigrated(page(1), page(2))
-        auto.onMigrated(page(3), page(4))
+        auto.onMigrated(page(1), page(2), emptySet(), world.wishes.leftOut(page(2)))
+        auto.onMigrated(page(3), page(4), emptySet(), world.wishes.leftOut(page(4)))
         remove(1)
         remove(3)
         world.work() shouldBe AutoTracking.Outcome.DONE

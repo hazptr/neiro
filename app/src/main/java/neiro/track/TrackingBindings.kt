@@ -50,6 +50,9 @@ object TrackingBindings {
     fun providesReadyChoices(tracking: Tracking): ReadyChoices = tracking.choices
 
     @Provides
+    fun providesWishes(tracking: Tracking): Wishes = tracking.wishes
+
+    @Provides
     fun providesMatchedLinks(tracking: Tracking): MatchedLinks = tracking.matched
 
     @Provides

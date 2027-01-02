@@ -44,10 +44,9 @@ import neiro.details.asGiven
 import neiro.details.edited
 import neiro.details.sourceTitle
 import neiro.library.HiddenSeries
-import neiro.library.SeriesKey
 import neiro.network.networkChanges
+import neiro.series.FakeSeriesSettings
 import neiro.series.FakeSharedPreferences
-import neiro.series.SeriesSettings
 import neiro.trackers.MihonTracker
 import neiro.trackers.Tracker
 import neiro.trackers.siteOf
@@ -147,7 +146,6 @@ class TrackingWorld(
     var byName: suspend (String) -> List<CatalogEntry> = { emptyList() }
 
     val store = AndroidPreferenceStore(preferences)
-    private val settingsNow = MutableStateFlow<Map<Pair<SeriesKey, String>, String>>(emptyMap())
 
     private fun tracker(trackerId: Long, called: String): BaseTracker =
         mockedTracker<BaseTracker>(trackerId, called, DeletableTracker::class)
@@ -273,15 +271,7 @@ class TrackingWorld(
             base.db.transaction { dropLink(firstArg(), secondArg()) }
         }
     }
-    val settings = mockk<SeriesSettings> {
-        every { get(any(), any()) } answers { settingsNow.value[firstArg<SeriesKey>() to secondArg()] }
-        every { set(any(), any(), any()) } answers {
-            val slot = firstArg<SeriesKey>() to secondArg<String>()
-            val value = thirdArg<String?>()
-            settingsNow.value = if (value == null) settingsNow.value - slot else settingsNow.value + (slot to value)
-        }
-        every { changes() } answers { settingsNow.map { } }
-    }
+    val settings = FakeSeriesSettings()
     private val getIncognito = mockk<GetIncognitoState> {
         coEvery { await(any()) } answers { incognito.value }
         every { subscribe(any()) } returns incognito
@@ -330,7 +320,7 @@ class TrackingWorld(
         tracks = repository,
         trackerManager = trackerManager,
         logins = logins,
-        seriesSettings = settings,
+        wishes = parts.wishes,
         incognito = getIncognito,
         sourcePreferences = SourcePreferences(store),
         catalog = catalog,
@@ -338,6 +328,7 @@ class TrackingWorld(
         getLibrary = getLibrary,
         preferenceStore = store,
     )
+    val wishes = parts.wishes
     val matched = parts.matched
     val scans = parts.scans
     val choices = parts.choices
@@ -350,6 +341,7 @@ class TrackingWorld(
         finder = finder,
         logins = logins,
         said = said,
+        wishes = wishes,
         matched = matched,
         listEntry = listEntry,
         store = scans,
@@ -361,7 +353,7 @@ class TrackingWorld(
         coEvery { isKnown(any()) } returns true
     }
     val titles =
-        TitleLookup(context, getManga, finder, catalog, updateFromRemote, sourceAsked, settings, base.db, appScope)
+        TitleLookup(context, getManga, finder, catalog, updateFromRemote, sourceAsked, base.db, appScope)
     private val sourceManager = mockk<SourceManager> { coEvery { this@mockk.get(any()) } returns mockk() }
     val untracked = mockk<Untracked>(relaxed = true)
     val app = SeriesTrackings(
@@ -371,11 +363,11 @@ class TrackingWorld(
         getChapters = getChapters,
         getIncognito = getIncognito,
         logins = logins,
-        settings = settings,
         said = said,
         finder = finder,
         titles = titles,
         auto = auto,
+        wishes = wishes,
         matched = matched,
         changes = ListChanges(finder, getChapters),
         catalog = catalog,
@@ -418,6 +410,7 @@ class TrackingWorld(
         getManga = getManga,
         logins = logins,
         said = said,
+        wishes = wishes,
         finder = finder,
         sources = ScanSources(base.db, sourceManager, getManga, finder, parts.sourceAsked, updateFromRemote),
         titles = titles,

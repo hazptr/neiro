@@ -35,10 +35,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.chapters.ReadPlace
 import neiro.library.HiddenSeries
-import neiro.library.SeriesKey
 import neiro.network.AsksUser
-import neiro.series.SeriesSettings
-import neiro.series.StoredSet
 import neiro.story.StoryTrack
 import neiro.trackers.siteOf
 import tachiyomi.core.common.util.system.logcat
@@ -63,11 +60,11 @@ class SeriesTrackings(
     internal val getChapters: GetChaptersByMangaId,
     internal val getIncognito: GetIncognitoState,
     internal val logins: Logins,
-    internal val settings: SeriesSettings,
     internal val said: TrackingAnswers,
     internal val finder: TrackFinder,
     internal val titles: TitleLookup,
     internal val auto: AutoTracking,
+    internal val wishes: Wishes,
     internal val matched: MatchedLinks,
     internal val changes: ListChanges,
     internal val catalog: MangaBakaCatalog,
@@ -126,11 +123,11 @@ class SeriesTrackings(
         val to = picks.mapTo(HashSet()) { it.trackerId }
         val bySource = finder.bySource(manga, links) - to
         auto.unlink(manga, matched.among(manga, links) + bySource - to)
-        finder.letIn(manga, to)
+        wishes.letIn(manga, to)
         // Its source would have it there again
-        finder.leaveOut(manga, bySource)
-        finder.keepPrivate(manga, isPrivateElsewhere)
-        setAsked(manga, to.map(Long::toString))
+        wishes.leaveOut(manga, bySource)
+        wishes.keepPrivate(manga, isPrivateElsewhere)
+        wishes.setAsked(manga, to)
         auto.track(manga.id, picks)
         // One tracker's own entry leads to the others'
         if (!match.isFromCatalog && finder.asksCatalog) {
@@ -197,23 +194,17 @@ class SeriesTrackings(
             return picks
         }
         val to = picks.mapTo(HashSet()) { it.trackerId }
-        finder.letIn(manga, to)
-        if (isPrivate) finder.keepPrivate(manga)
-        setAsked(manga, to.map(Long::toString))
+        wishes.letIn(manga, to)
+        if (isPrivate) wishes.keepPrivate(manga)
+        wishes.setAsked(manga, to)
         return picks
     }
 
     /** As [SeriesTracking.noneOfThese], for [manga]. */
     internal suspend fun noneOfThese(manga: Manga) {
-        setAsked(manga, listOf(TitleLookup.NO_MATCH))
+        wishes.giveUp(manga)
         scans.noneOf(manga.id)
     }
-
-    internal fun setAsked(manga: Manga, what: List<String>) = settings.set(
-        SeriesKey.of(manga),
-        SeriesSettings.TRACKING_ASKED,
-        StoredSet.encode(titles.asked(manga) + what),
-    )
 
     private companion object {
         /** So many are on their way before more are gone through: what is, is tracked though the app is closed. */
@@ -239,7 +230,7 @@ class SeriesTracking internal constructor(
     val state: StateFlow<TrackState?> = mutableState.asStateFlow()
 
     /** The trackers whose link MangaBaka gave the id of, by their ids. */
-    val matched: Flow<Set<Long>> = combine(app.getTracks.subscribe(mangaId), app.settings.changes()) { tracks, _ ->
+    val matched: Flow<Set<Long>> = combine(app.getTracks.subscribe(mangaId), app.wishes.changes()) { tracks, _ ->
         app.getManga.await(mangaId)?.let { app.matched.among(it, tracks) }.orEmpty()
     }.distinctUntilChanged()
 
@@ -317,7 +308,7 @@ class SeriesTracking internal constructor(
             links,
             answers,
             hidden,
-            combine(tried.distinctUntilChanged(), app.settings.changes()) { _, _ -> },
+            combine(tried.distinctUntilChanged(), app.wishes.changes()) { _, _ -> },
         ) { _, _, _, _, _ -> }.conflate().map { basisNow() }.distinctUntilChanged()
     }
 
@@ -337,7 +328,7 @@ class SeriesTracking internal constructor(
             val points = tracks.find { it.trackerId == scored?.trackerId }?.let { link ->
                 val tracker = app.finder.loggedIn(link.trackerId) ?: return@let null
                 // As he picked it, as long as the tracker has the nearest to that
-                pickedScore(manga)?.takeIf { ListChanges.isScoredWith(tracker, link, it) }
+                app.wishes.score(manga)?.takeIf { ListChanges.isScoredWith(tracker, link, it) }
                     ?: tracker.get10PointScore(link).roundToInt()
             }
             return Basis.On(own, furthest, points, isWaiting = linked.isEmpty())
@@ -354,9 +345,9 @@ class SeriesTracking internal constructor(
         }
         val ids = trackers.mapValues { it.value.id }
         if (app.finder.isKnownById(manga)) return Basis.NotFound
-        if (app.finder.isQuiet(manga) || app.titles.isGivenUp(manga)) return Basis.Plain
+        if (app.finder.isQuiet(manga) || app.wishes.asked(manga).isGivenUp) return Basis.Plain
         // What he wants private isn't asked about with a button that makes it public
-        val isAskedAbout = SHOWN_ONCE !in app.titles.asked(manga) && !app.finder.isPrivate(manga)
+        val isAskedAbout = !app.wishes.asked(manga).wasShown && !app.finder.isPrivate(manga)
         val unasked = if (isAskedAbout) unasked(manga) else emptyMap()
         return Basis.Unnamed(manga.title, ids, unasked.values.mapTo(HashSet()) { it.id })
     }
@@ -368,9 +359,9 @@ class SeriesTracking internal constructor(
     private suspend fun unasked(manga: Manga): Map<MangaTracker, Tracker> {
         val about = app.said.askedAbout()
         if (about.isEmpty()) return emptyMap()
-        val asked = app.titles.asked(manga)
+        val asked = app.wishes.asked(manga)
         return app.finder.open(manga)
-            .filterValues { it.id in about && ("${it.id}" !in asked || it.id in askedHere.value) }
+            .filterValues { it.id in about && (it.id !in asked || it.id in askedHere.value) }
     }
 
     private suspend fun FlowCollector<TrackState>.show(basis: Basis, adding: Flow<Adding?>) {
@@ -501,7 +492,7 @@ class SeriesTracking internal constructor(
     /** He was asked about [trackers]: he isn't by itself again. */
     fun asked(trackers: Collection<Long>) {
         askedHere.update { it + trackers }
-        act { app.setAsked(it, trackers.map(Long::toString)) }
+        act { app.wishes.setAsked(it, trackers) }
     }
 
     /** Those of his trackers that [match] has the series on. */
@@ -538,9 +529,9 @@ class SeriesTracking internal constructor(
     fun trackOn(trackerId: Long, match: Match, isPrivate: Boolean = false) = act { manga ->
         val id = siteOf(trackerId)?.let { match.ids[it] } ?: return@act
         val isChange = app.finder.links(manga).any { it.trackerId == trackerId }
-        app.finder.letIn(manga, setOf(trackerId))
-        if (isPrivate) app.finder.keepPrivate(manga)
-        app.setAsked(manga, listOf("$trackerId"))
+        app.wishes.letIn(manga, setOf(trackerId))
+        if (isPrivate) app.wishes.keepPrivate(manga)
+        app.wishes.setAsked(manga, listOf(trackerId))
         val pick = Pick(
             trackerId = trackerId,
             id = id,
@@ -590,13 +581,9 @@ class SeriesTracking internal constructor(
         onLeft: (StringResource, List<String>) -> Unit,
         onRefused: (String, String) -> Unit = { _, _ -> },
     ) = act { manga ->
-        val picked = points.takeIf { it > 0 }?.toString()
-        app.settings.set(SeriesKey.of(manga), SeriesSettings.TRACKING_SCORE, picked)
+        app.wishes.setScore(manga, points.takeIf { it > 0 })
         say(app.changes.setScore(manga, points) { id, said -> onRefused(app.finder.nameOf(id), said) }, onLeft)
     }
-
-    private fun pickedScore(manga: Manga): Int? =
-        app.settings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_SCORE)?.toIntOrNull()
 
     private fun say(left: Map<StringResource, List<Long>>, onLeft: (StringResource, List<String>) -> Unit) =
         left.forEach { (what, ids) -> onLeft(what, ids.map(app.finder::nameOf)) }
@@ -614,9 +601,6 @@ class SeriesTracking internal constructor(
     }
 
     private companion object {
-        /** The popup for a match by its name was there, in 0.21.3.48 and 49, which didn't count for each tracker. */
-        const val SHOWN_ONCE = "shown"
-
         /** How long MangaBaka is waited for: it may want ten seconds to itself first. */
         val PATIENCE = 20.seconds
 

@@ -183,7 +183,7 @@ class LibraryScanTest {
         world.links.value += world.link(1, 1, 91)
         world.begun { auto.onUnlinked(1, 1) }
         world.links.value = world.links.value.filterNot { it.trackerId == 1L }
-        world.finder.leaveOut(page(2), setOf(2))
+        world.wishes.leaveOut(page(2), setOf(2))
         yes(2, 1)
         world.scanAll()
         world.read(1, 2, 3)
@@ -326,7 +326,7 @@ class LibraryScanTest {
         world.settings.set(
             SeriesKey.of(page(3)),
             SeriesSettings.TRACKING_ASKED,
-            StoredSet.encode(setOf(TitleLookup.NO_MATCH)),
+            StoredSet.encode(setOf("none")),
         )
         yes(2)
         world.scanAll()

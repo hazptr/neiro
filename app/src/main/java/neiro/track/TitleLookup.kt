@@ -20,11 +20,8 @@ import mihon.domain.source.interactor.UpdateMangaFromRemote
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.details.sourceTitle
-import neiro.library.SeriesKey
 import neiro.names.SeriesName
 import neiro.network.Connection
-import neiro.series.SeriesSettings
-import neiro.series.StoredSet
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
@@ -42,7 +39,6 @@ class TitleLookup(
     private val catalog: MangaBakaCatalog,
     private val updateFromRemote: UpdateMangaFromRemote,
     private val sourceAsked: SourceAsked,
-    private val seriesSettings: SeriesSettings,
     private val db: NeiroDb,
     @AppCoroutineScope private val appScope: CoroutineScope,
 ) {
@@ -170,18 +166,7 @@ class TitleLookup(
         }
     }
 
-    /** What the user was asked or said about [manga] before. */
-    fun asked(manga: Manga): Set<String> = seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
-        ?.let(StoredSet::decode)
-        .orEmpty()
-
-    /** Whether the user said of what was found for [manga] that it is none of it. */
-    fun isGivenUp(manga: Manga): Boolean = NO_MATCH in asked(manga)
-
     companion object {
-        /** Among what was [asked]: none of these. */
-        const val NO_MATCH = "none"
-
         /** It answers in half a second, and may want ten to itself first. */
         private val PATIENCE = 20.seconds
         private val KEPT = NeiroTables.TitleMatch.name

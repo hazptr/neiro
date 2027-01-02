@@ -27,9 +27,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import neiro.library.HiddenSeries
-import neiro.library.SeriesKey
+import neiro.series.FakeSeriesSettings
 import neiro.series.FakeSharedPreferences
-import neiro.series.SeriesSettings
 import neiro.trackers.MihonTracker
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -53,7 +52,7 @@ class AutoTrackingTest {
     )
     private var isRead = true
     private var tracked = emptyList<Track>()
-    private val settings = HashMap<SeriesKey, String?>()
+    private val settings = FakeSeriesSettings()
     private val linked = ArrayList<Pair<Long, String>>()
     private val hidden = ArrayList<Long>()
     private val changed = ArrayList<Long>()
@@ -89,18 +88,13 @@ class AutoTrackingTest {
     private val parts = Tracking(
         db = mockk(relaxed = true),
         edits = mockk(),
-        settings = mockk(relaxed = true),
+        settings = settings,
         preferences = store,
         trackers = loggedIn.map { MihonTracker(it, trackPreferences) },
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
     private val said = parts.answers.apply { setLibrary(listOf(2, 1), true) }
     private val context = mockk<Context>()
-    private val seriesSettings = mockk<SeriesSettings> {
-        every { get(any(), any()) } returns null
-        every { get(any(), SeriesSettings.TRACKERS_UNLINKED) } answers { settings[firstArg()] }
-        every { set(any(), SeriesSettings.TRACKERS_UNLINKED, any()) } answers { settings[firstArg()] = thirdArg() }
-    }
     private var isIncognito = false
 
     private val auto = AutoTracking(
@@ -115,7 +109,7 @@ class AutoTrackingTest {
             tracks = mockk { coEvery { getTracksByMangaId(any()) } answers { tracked } },
             trackerManager = trackerManager,
             logins = parts.logins,
-            seriesSettings = seriesSettings,
+            wishes = parts.wishes,
             incognito = mockk { coEvery { await(any()) } answers { isIncognito } },
             sourcePreferences = mockk(),
             catalog = catalog,
@@ -125,6 +119,7 @@ class AutoTrackingTest {
         ),
         logins = parts.logins,
         said = said,
+        wishes = parts.wishes,
         matched = mockk(relaxed = true),
         listEntry = mockk {
             coEvery { keepPrivacy(any(), any()) } just runs
@@ -328,7 +323,7 @@ class AutoTrackingTest {
         linked shouldBe listOf(1L to "id:6")
 
         auto.onUnlinked(1, 1)
-        settings.values.toSet() shouldBe setOf("[\"1\",\"2\",\"all\"]")
+        settings.all.values.toSet() shouldBe setOf("[\"1\",\"2\",\"all\"]")
         auto.onRead(1)
         starts(1)
     }

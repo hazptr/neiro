@@ -156,7 +156,7 @@ class ScanSourcesTest {
         tracks = tracks,
         trackerManager = trackerManager,
         logins = tracking.logins,
-        seriesSettings = settings,
+        wishes = tracking.wishes,
         incognito = incognito,
         sourcePreferences = sourcePreferences,
         catalog = mockk(relaxed = true),
@@ -168,7 +168,7 @@ class ScanSourcesTest {
         context = context,
         db = base.db,
         logins = tracking.logins,
-        seriesSettings = settings,
+        wishes = tracking.wishes,
         sourcePreferences = sourcePreferences,
         incognito = incognito,
         said = said,
@@ -189,6 +189,7 @@ class ScanSourcesTest {
         getManga = getManga,
         logins = parts.logins,
         said = said,
+        wishes = parts.wishes,
         finder = finder,
         sources = ScanSources(base.db, sourceManager, getManga, finder, sourceAsked, updateFromRemote),
         titles = titles(),
@@ -264,7 +265,7 @@ class ScanSourcesTest {
     }
 
     private fun titles() =
-        TitleLookup(context, getManga, finder, mockk(), updateFromRemote, sourceAsked, settings, base.db, scope)
+        TitleLookup(context, getManga, finder, mockk(), updateFromRemote, sourceAsked, base.db, scope)
 
     /** The user scans the library, for as long as it takes. */
     private suspend fun scanned(longest: Duration = 1.minutes): AutoTracking.Outcome {
@@ -287,7 +288,7 @@ class ScanSourcesTest {
         names(3)
         // One he tracks here, one he took off, one in a locked view, and one a library update got
         link(4, 2)
-        finder.leaveOutEverywhere(manga(5)!!)
+        tracking.wishes.leaveOutEverywhere(manga(5)!!)
         HiddenSeries.publish(emptySet(), locked = setOf(7))
         sourceAsked.add(8)
         answers[9] = { mapOf(MangaTracker.AniList to "5") }
@@ -403,7 +404,7 @@ class ScanSourcesTest {
             // Meanwhile a library update had one, and he took one off tracking
             val (had, off) = (1L..5L).filter { it != first.await() }
             sourceAsked.add(had)
-            finder.leaveOutEverywhere(manga(off)!!)
+            tracking.wishes.leaveOutEverywhere(manga(off)!!)
             scan.run(pace = Duration.ZERO) shouldBe AutoTracking.Outcome.DONE
             asked.size shouldBe 4
             asked.count { it == first.await() } shouldBe 2
@@ -419,7 +420,7 @@ class ScanSourcesTest {
         untracked.count.first() shouldBe 7
         names(3)
         link(4, 2)
-        finder.leaveOutEverywhere(manga(5)!!)
+        tracking.wishes.leaveOutEverywhere(manga(5)!!)
         HiddenSeries.publish(emptySet(), locked = setOf(7))
         base.exec("UPDATE manga SET user_favorite_at = NULL WHERE id = 8")
         untracked.count.first() shouldBe 3

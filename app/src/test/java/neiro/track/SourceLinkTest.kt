@@ -30,7 +30,7 @@ class SourceLinkTest {
         tracks = mockk { coEvery { getTracksByMangaId(1) } answers { links } },
         trackerManager = mockk(),
         logins = mockk(),
-        seriesSettings = mockk(),
+        wishes = mockk(),
         incognito = mockk(),
         sourcePreferences = mockk(),
         catalog = mockk(),

@@ -135,8 +135,8 @@ class CheckTest {
     fun `it goes where he didn't leave it out, and privately where he wants that`() = runBlocking<Unit> {
         val model = found(2)
         val (first, second) = listOf(1L, 2L).map { world.series.value.getValue(it) }
-        world.finder.leaveOut(first, setOf(1))
-        world.finder.keepPrivate(second)
+        world.wishes.leaveOut(first, setOf(1))
+        world.wishes.keepPrivate(second)
         model.answer(setOf(1, 2))
         world.work()
         model.until("tracked") { it.tracked().size == 2 }
@@ -209,7 +209,7 @@ class CheckTest {
     fun `one he took off everywhere stays off, also where he logs in later`() = runBlocking<Unit> {
         world.has(world.manga(1))
         val manga = world.series.value.getValue(1)
-        world.finder.leaveOutEverywhere(manga)
+        world.wishes.leaveOutEverywhere(manga)
         val match = Match.of(world.entry(aniList = 11))
         world.app.track(manga, match, isPrivate = false, only = emptyList(), isKept = true) shouldBe false
         world.loggedIn.value += world.shikimori
@@ -362,13 +362,13 @@ class CheckTest {
 
     @Test
     fun `nor one he left out meanwhile`() = runBlocking<Unit> {
-        val _ = afterLogin { world.finder.leaveOut(world.series.value.getValue(1), setOf(2)) }
+        val _ = afterLogin { world.wishes.leaveOut(world.series.value.getValue(1), setOf(2)) }
         world.tries.shouldBeEmpty()
     }
 
     @Test
     fun `one he wants private by the new login is private`() = runBlocking<Unit> {
-        val _ = afterLogin { world.finder.keepPrivate(world.series.value.getValue(1)) }
+        val _ = afterLogin { world.wishes.keepPrivate(world.series.value.getValue(1)) }
         world.links.value.map { it.remoteId to it.private } shouldContainExactly listOf(11L to true)
     }
 

@@ -59,7 +59,7 @@ class AskAndScanTest {
 
     /** As Skip did, whose answers are kept. */
     private suspend fun TestScope.skip(vararg trackers: Long) {
-        world.finder.leaveOut(world.series.value.getValue(1), trackers.toSet())
+        world.wishes.leaveOut(world.series.value.getValue(1), trackers.toSet())
         runCurrent()
     }
 

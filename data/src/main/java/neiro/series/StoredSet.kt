@@ -8,6 +8,9 @@ object StoredSet {
 
     fun decode(text: String): Set<String> = GroupListFormat.decode(text).toSet()
 
+    /** Null when it can't be read. */
+    fun decodeOrNull(text: String): Set<String>? = GroupListFormat.decodeOrNull(text)?.toSet()
+
     /** [old] and [new], as stored, joined. */
     fun union(old: String?, new: String): String = encode(old?.let(::decode).orEmpty() + decode(new))
 }

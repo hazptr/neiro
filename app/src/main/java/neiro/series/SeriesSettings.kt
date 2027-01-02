@@ -40,6 +40,7 @@ import neiro.data.db.NeiroTables
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettingStore.Pin
 import neiro.track.MatchedLinks
+import neiro.track.Wishes
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
@@ -143,8 +144,11 @@ class SeriesSettings internal constructor(
     }
 
     /** The value of [name] for [key], or null when the series has none. */
-    override fun get(key: SeriesKey, name: String): String? {
-        val slot = Slot(key, name)
+    override fun get(key: SeriesKey, name: String): String? = get(Slot(key, name), ::loaded)
+
+    override fun read(key: SeriesKey, name: String): String? = get(Slot(key, name), ::loadedOrThrow)
+
+    private fun get(slot: Slot, loaded: () -> Map<Slot, String>): String? {
         // Pending first: a write that completes in between is in the copy read after
         pending[slot]?.let { return it.value }
         return loaded()[slot]
@@ -305,14 +309,17 @@ class SeriesSettings internal constructor(
     }
 
     /** The copy; while it can't be loaded, logs and returns nothing, trying again at the next call. */
-    private fun loaded(): Map<Slot, String> {
-        saved?.let { return it }
-        return try {
-            runBlocking { load() }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Series settings: load failed" }
-            emptyMap()
-        }
+    private fun loaded(): Map<Slot, String> = try {
+        loadedOrThrow()
+    } catch (e: IllegalStateException) {
+        logcat(LogPriority.ERROR, e) { "Series settings: load failed" }
+        emptyMap()
+    }
+
+    private fun loadedOrThrow(): Map<Slot, String> = saved ?: try {
+        runBlocking { load() }
+    } catch (e: Exception) {
+        throw IllegalStateException("The series settings can't be read", e)
     }
 
     @IgnorableReturnValue
@@ -430,7 +437,7 @@ class SeriesSettings internal constructor(
             plan.rows.forEach { row ->
                 val value = if (row.name in SeriesSettingsImport.UNION) {
                     val old = db.queryOne(VALUE, row.key.source, row.key.url, row.name) { getString(0) }
-                    StoredSet.union(old, row.value)
+                    StoredSet.union(old?.let { SeriesSettingsImport.readStored(row.name, it) }, row.value)
                 } else {
                     row.value
                 }
@@ -493,10 +500,10 @@ class SeriesSettings internal constructor(
         const val CHAPTERS_FROM_PLACE = "chapters_from_place"
         const val CHAPTERS_LOCKED = "chapters_locked"
         const val PAGE_SHAPE = "page_shape"
-        const val TRACKERS_UNLINKED = "trackers_unlinked"
+        const val TRACKERS_UNLINKED = Wishes.TRACKERS_UNLINKED
         const val TRACKERS_MATCHED = MatchedLinks.TRACKERS_MATCHED
-        const val TRACKING_ASKED = "tracking_asked"
-        const val TRACKING_SCORE = "tracking_score"
+        const val TRACKING_ASKED = Wishes.TRACKING_ASKED
+        const val TRACKING_SCORE = Wishes.TRACKING_SCORE
 
         /** How long [allForBackup] waits for the queued writes. */
         val FLUSH_TIMEOUT = 30.seconds

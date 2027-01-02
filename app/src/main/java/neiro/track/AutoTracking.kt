@@ -38,7 +38,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.chapters.ReadPlace
-import neiro.track.TrackFinder.LeftOut
+import neiro.track.Wishes.LeftOut
 import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -74,6 +74,7 @@ class AutoTracking(
     private val finder: TrackFinder,
     private val logins: Logins,
     private val said: TrackingAnswers,
+    private val wishes: Wishes,
     private val matched: MatchedLinks,
     private val listEntry: ListEntry,
     private val store: ScanStore,
@@ -197,7 +198,7 @@ class AutoTracking(
             matched.remove(manga, setOf(trackerId))
             store.forget(mangaId, setOf(trackerId))
             if (finder.links(manga).any { it.trackerId != trackerId }) {
-                finder.leaveOut(manga, setOf(trackerId))
+                wishes.leaveOut(manga, setOf(trackerId))
             } else {
                 leaveOutEverywhere(manga)
             }
@@ -209,14 +210,8 @@ class AutoTracking(
      * [target] is [linked] on trackers and kept off others ([leftOut], as the two are now). With [ownLeftOut], what it was
      * kept off before, it keeps its own: nothing goes to a tracker it is on, has a pick for or was kept off.
      */
-    fun onMigrated(
-        current: Manga,
-        target: Manga,
-        linked: Set<Long> = emptySet(),
-        leftOut: LeftOut = LeftOut(),
-        ownLeftOut: LeftOut? = null,
-    ) {
-        fun LeftOut.has(trackerId: Long) = finder.tracker(trackerId)?.let { it in this } == true
+    fun onMigrated(current: Manga, target: Manga, linked: Set<Long>, leftOut: LeftOut, ownLeftOut: LeftOut? = null) {
+        fun LeftOut.has(trackerId: Long) = finder.tracker(trackerId)?.let { has(it) } == true
         val open = picked.get()[target.id].orEmpty().filterNot { it.hasFailed }.mapTo(HashSet()) { it.trackerId }
         val picks = picked.get()[current.id].orEmpty().filterNot { pick ->
             val id = pick.trackerId
@@ -316,9 +311,9 @@ class AutoTracking(
         isPrivate: Boolean = false,
         only: Set<Long>? = null,
     ) {
-        if (isEverywhere) finder.letIn(manga, only)
+        if (isEverywhere) wishes.letIn(manga, only)
         choices.settled(listOf(manga.id))
-        if (isPrivate) finder.keepPrivate(manga)
+        if (isPrivate) wishes.keepPrivate(manga)
         val line = InLine(
             expected = emptyList(),
             isByHand = true,
@@ -974,7 +969,7 @@ class AutoTracking(
     }
 
     private suspend fun leaveOutEverywhere(manga: Manga) {
-        finder.leaveOutEverywhere(manga)
+        wishes.leaveOutEverywhere(manga)
         store.removed(manga.id)
     }
 
@@ -984,7 +979,7 @@ class AutoTracking(
         if (left.isEmpty()) {
             leaveOutEverywhere(manga)
         } else {
-            finder.leaveOut(manga, (gone.map { it.trackerId } + pending).toSet())
+            wishes.leaveOut(manga, (gone.map { it.trackerId } + pending).toSet())
         }
         return gone
     }

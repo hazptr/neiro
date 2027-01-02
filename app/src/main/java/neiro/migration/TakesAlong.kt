@@ -14,7 +14,7 @@ import neiro.readinglog.ReadingLog
 import neiro.series.SeriesSettings
 import neiro.series.StoredSet
 import neiro.track.AutoTracking
-import neiro.track.TrackFinder.LeftOut
+import neiro.track.Wishes
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
@@ -43,6 +43,7 @@ class TakesAlong(
     private val readingLog: ReadingLog,
     private val lockedFilter: LockedFilterPreferences,
     private val autoTracking: AutoTracking,
+    private val wishes: Wishes,
     private val seriesSettings: SeriesSettings,
     private val getTracks: GetTracks,
     private val seriesEdits: SeriesEditStore,
@@ -114,30 +115,16 @@ class TakesAlong(
     }
 
     private suspend fun takeTracking(old: Manga, new: Manga, keepsOwn: Boolean) {
-        val from = SeriesKey.of(old)
-        val to = SeriesKey.of(new)
-        // Kept off a tracker, or private, on either side: so it stays
-        var ownLeftOut: String? = null
-        var leftOut: String? = null
-        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_UNLINKED) { own, its ->
-            ownLeftOut = own
-            both(own, its).also { leftOut = it }
-        }
-        // It names links, and a merge has those of both
-        seriesSettings.copy(from, to, SeriesSettings.TRACKERS_MATCHED) { own, its ->
-            if (keepsOwn) both(own, its) else its ?: own
-        }
-        // Asked about a tracker for either, he isn't asked again
-        seriesSettings.copy(from, to, SeriesSettings.TRACKING_ASKED, ::both)
-        seriesSettings.copy(from, to, SeriesSettings.TRACKING_SCORE) { own, its ->
-            if (keepsOwn) own ?: its else its ?: own
-        }
         val links = getTracks.await(new.id)
         val linked = links.mapTo(HashSet()) { it.trackerId }
-        val isLeftOut = LeftOut(leftOut, hasPrivateEntry = links.any { it.private })
+        val leftOut = wishes.takeAlong(old, new, keepsOwn, hasPrivateEntry = links.any { it.private })
+        // It names links, and a merge has those of both
+        seriesSettings.copy(SeriesKey.of(old), SeriesKey.of(new), SeriesSettings.TRACKERS_MATCHED) { own, its ->
+            if (keepsOwn) both(own, its) else its ?: own
+        }
         // Not in the database, and gone through at once: a series not in the library yet would be dropped
         db.afterCommit {
-            autoTracking.onMigrated(old, new, linked, isLeftOut, LeftOut(ownLeftOut).takeIf { keepsOwn })
+            autoTracking.onMigrated(old, new, linked, leftOut.now, leftOut.own.takeIf { keepsOwn })
         }
     }
 

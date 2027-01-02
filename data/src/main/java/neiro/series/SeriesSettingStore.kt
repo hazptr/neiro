@@ -7,12 +7,15 @@ import tachiyomi.domain.manga.model.Manga
 
 /**
  * Each series' own settings, by their names. What is set reads so at once and is stored in the background, and goes with
- * its series. Only [get], [set], [changes] and [copy] may be called inside a database transaction.
+ * its series. Only [get], [read], [set], [changes] and [copy] may be called inside a database transaction.
  */
 interface SeriesSettingStore {
 
     /** The value of [name] for [key], or null when the series has none. */
     fun get(key: SeriesKey, name: String): String?
+
+    /** [get] for what may not pass for unset: throws [IllegalStateException] while the settings can't be read. */
+    fun read(key: SeriesKey, name: String): String?
 
     /** Sets [name] of [key] to [value]; null removes it. Kept only while the series is in the database. */
     fun set(key: SeriesKey, name: String, value: String?)

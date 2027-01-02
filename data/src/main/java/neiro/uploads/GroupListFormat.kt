@@ -10,9 +10,12 @@ object GroupListFormat {
 
     fun encode(groups: List<String>): String = Json.encodeToString(serializer, groups)
 
-    fun decode(text: String): List<String> = try {
+    fun decode(text: String): List<String> = decodeOrNull(text).orEmpty()
+
+    /** Null when it can't be read. */
+    fun decodeOrNull(text: String): List<String>? = try {
         Json.decodeFromString(serializer, text)
     } catch (_: IllegalArgumentException) {
-        emptyList()
+        null
     }
 }

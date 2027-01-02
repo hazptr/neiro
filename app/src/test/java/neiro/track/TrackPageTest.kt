@@ -279,7 +279,7 @@ class TrackPageTest {
     fun `tracked again it only goes where he left it out, not where he logged in since`() = runBlocking<Unit> {
         world.has(world.manga(1, AniList to "11", MyAnimeList to "21"))
         world.said.setLibrary(listOf(2), false)
-        world.finder.leaveOut(world.series.value.getValue(1), setOf(2))
+        world.wishes.leaveOut(world.series.value.getValue(1), setOf(2))
         world.scanAll()
         val model = model()
         model.until("skipped") { it.missed()[1] == (why(NotTracked.SKIPPED) to Act.TRACK) }

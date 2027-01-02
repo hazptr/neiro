@@ -75,6 +75,7 @@ class LibraryScan(
     private val getManga: GetManga,
     private val logins: Logins,
     private val said: TrackingAnswers,
+    private val wishes: Wishes,
     private val finder: TrackFinder,
     private val sources: ScanSources,
     private val titles: TitleLookup,
@@ -524,7 +525,7 @@ class LibraryScan(
                     settle(manga.id, ScanResult.NOTHING)
 
                 // What it knows by the id it would only find again
-                on.isNotEmpty() || finder.isKnownById(manga) || titles.isGivenUp(manga) ->
+                on.isNotEmpty() || finder.isKnownById(manga) || wishes.asked(manga).isGivenUp ->
                     settle(manga.id, ScanResult.NOT_TRACKED, NotTracked.NO_MATCH)
 
                 finder.asksCatalog -> move(manga.id, ScanStep.TITLE)
@@ -570,7 +571,7 @@ class LibraryScan(
                         return settleClosed(manga)
 
                     // Its source named one meanwhile, or he said no to MangaBaka or to what it found
-                    finder.ready(manga).isNotEmpty() || !finder.asksCatalog || titles.isGivenUp(manga) ->
+                    finder.ready(manga).isNotEmpty() || !finder.asksCatalog || wishes.asked(manga).isGivenUp ->
                         return follow(id)
                 }
                 val known = titles.known(manga)

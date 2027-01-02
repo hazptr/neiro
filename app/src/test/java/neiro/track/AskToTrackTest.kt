@@ -266,7 +266,7 @@ class AskToTrackTest {
 
     @Test
     fun `a series he keeps private isn't asked about`() = test {
-        world.finder.keepPrivate(manga)
+        world.wishes.keepPrivate(manga)
         open() shouldBe null
     }
 }

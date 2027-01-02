@@ -293,7 +293,7 @@ class SeriesTrackingTest {
     fun `taken off one of his trackers only, the popup asks about the others`() = test {
         world.said.setLibrary(listOf(1, 2), true)
         world.loggedIn.value = listOf(world.aniList, world.mal)
-        world.finder.leaveOut(world.series.value.getValue(1), setOf(1))
+        world.wishes.leaveOut(world.series.value.getValue(1), setOf(1))
         world.byName = { listOf(world.entry(aniList = 5, mal = 6)) }
         open()
         asks().shouldBeInstanceOf<TrackPopup.Same>().trackerIds shouldBe listOf(2L)
