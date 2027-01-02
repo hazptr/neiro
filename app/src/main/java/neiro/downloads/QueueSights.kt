@@ -78,8 +78,8 @@ internal fun queuePage(downloads: List<Download>, failures: Map<Long, String?>, 
 }
 
 /** For Mihon's queue screen, in place of its sections. */
-fun queuePage(manager: DownloadManager): Flow<QueuePage> = combine(
-    LockedDownloads.queue(manager.queueState),
+fun queuePage(manager: DownloadManager, locked: LockedDownloads): Flow<QueuePage> = combine(
+    locked.queue,
     manager.downloadFailures,
     manager.queueStatus,
     ::queuePage,
@@ -91,12 +91,13 @@ fun queuePage(manager: DownloadManager): Flow<QueuePage> = combine(
 class QueueSights(
     val manager: DownloadManager,
     val queue: DownloadQueue,
+    locked: LockedDownloads,
     @AppCoroutineScope val scope: CoroutineScope,
 ) {
     @Immutable
     data class Now(val status: QueueStatus, val pending: Int, val failed: Int)
 
-    private val shown = LockedDownloads.queue(manager.queueState)
+    private val shown = locked.queue
 
     /** Without the hidden series; null until it is known. */
     val now: StateFlow<Now?> = combine(shown, queue.failures, manager.queueStatus) { downloads, failures, status ->
