@@ -467,9 +467,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   strings) and put back only ours, which is:
   - `neiro.network.checkDialog()`, the first line of `CloudflareChallengeDialog`: always true, so his dialog after it is
     unused. Shows nothing while the app is locked or not in front; the queue then refuses. It leaves out what a page
-    shows itself (`inPages`), and has only one message at the foot with Verify (`CheckMessage`) for the background and for
+    shows itself (`SiteChecks.pages`), and has only one message at the foot with Verify (`CheckMessage`) for the background and for
     what a page has no place for, whichever sites they are. It stays 5 s after a check that only ended with what needed it
     (`HeldChecks`): `isSettled` in the queue has the others, and `verifying` the sites Verify goes through.
+  - `neiro.network.SiteChecks`, the view model of the dialog and of each page with checks: of all that is drawn, it alone
+    knows the queue.
   - Pages that show a check themselves, by the host of their source (`pageChecks`): `SourceLoading` in place of the
     `LoadingScreen` in `BrowseSourceContent`, `ReaderCheck` after `ChapterLoading` in `ReaderActivity`, and
     `searchChecks` in `GlobalSearchContent` and `BrowseSearchContent`, whose loading rows go through its `Row`. For the
