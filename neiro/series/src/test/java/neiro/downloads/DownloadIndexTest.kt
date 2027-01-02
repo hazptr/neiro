@@ -90,6 +90,9 @@ class DownloadIndexTest {
         taken(FileEntry("One", address(1))) shouldBe listOf(true, true, true, true)
         taken(FileEntry("One", address(1, "/m/2"))) shouldBe listOf(false, false, false, false)
         taken(FileEntry("One", null, Known.NOBODY)) shouldBe listOf(true, true, false, false)
+        // That it may be its is no proof, that it may be another's counts
+        taken(FileEntry("One", null, Known.NOBODY, setOf(series))) shouldBe listOf(true, true, false, false)
+        taken(FileEntry("One", null, Known.NOBODY, setOf(other))) shouldBe listOf(false, false, false, false)
         // However it is known
         listOf(Known.NAME, Known.LEFT, Known.SAID).forEach { known ->
             fun unclear(vararg mayBe: SeriesKey) = FileEntry("One", null, known, mayBe.toSet())
@@ -116,7 +119,8 @@ class DownloadIndexTest {
             val mine = FileEntry("Mine", address(1))
             val others = FileEntry("Others", address(1, "/m/2"))
             val unclear = FileEntry("Unclear", null, Known.NAME, setOf(series, other))
-            index.change(folder, listOf(mine, others, unclear))
+            val notes = FileEntry("Notes", null, Known.NOBODY, setOf(series))
+            index.change(folder, listOf(mine, others, unclear, notes))
             val names = listOf("Mine", "Others", "Unclear", "New")
             val owners = setOf(series, other)
             fun taken(wanted: Wanted) = index.taken(folder, names, wanted, owners).files
@@ -124,6 +128,8 @@ class DownloadIndexTest {
             taken(Wanted.Picked(series, listOf("unclear.cbz"))) shouldBe listOf("Unclear")
             taken(Wanted.Picked(null, names)) shouldBe listOf("New")
             taken(Wanted.OfChapters(series, names)) shouldBe listOf("Mine", "New")
+            index.taken(folder, listOf("Notes"), Wanted.Picked(null, listOf("Notes")), owners).files shouldBe
+                listOf("Notes")
             // What it has got since is its own, and what nobody knows only where it was listed
             taken(Wanted.All(series, listOf("Unclear"))) shouldBe listOf("Mine")
             taken(Wanted.All(null, listOf("Mine"))) shouldBe emptyList()

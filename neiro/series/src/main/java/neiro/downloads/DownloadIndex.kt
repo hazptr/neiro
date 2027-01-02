@@ -383,15 +383,16 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
 
     /**
      * Whether the file [name] is surely [key]'s, so that what is done with all of a series may take it; [owners] are the
-     * series the folder may have files of. One nothing is known of is only where no other may have files. With null,
-     * whether it is surely none of the [owners]'.
+     * series the folder may have files of. One nothing is known of is only where no other may have files; that it may be
+     * [key]'s is no proof then, only that it may be another's counts. With null, whether it is surely none of the [owners]'.
      */
     private fun isSurely(name: String, key: SeriesKey?, owners: Set<SeriesKey>): Boolean {
         val entry = this[name]
         val of = entry?.series.orEmpty()
         return when {
+            entry == null || entry.known == Known.NOBODY -> key == null || (owners + series + of).all { it == key }
             of.isNotEmpty() -> if (key == null) of.none { it in owners } else of.all { it == key }
-            key == null -> entry?.isUnclear != true || owners.isEmpty()
+            key == null -> owners.isEmpty()
             else -> (owners + series).all { it == key }
         }
     }
@@ -401,8 +402,13 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
      * have files also what may be.
      */
     private fun isComing(name: String, key: SeriesKey, others: Set<SeriesKey>): Boolean {
-        val of = this[name]?.series.orEmpty()
-        return if (others.isEmpty()) of.isEmpty() || key in of else of.isNotEmpty() && of.all { it == key }
+        val entry = this[name]
+        val of = entry?.series.orEmpty()
+        return when {
+            others.isEmpty() -> of.isEmpty() || key in of
+            entry?.known == Known.NOBODY -> false
+            else -> of.isNotEmpty() && of.all { it == key }
+        }
     }
 
     /** See [DownloadIndex.taken]. */

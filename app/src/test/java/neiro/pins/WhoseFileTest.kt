@@ -1,8 +1,10 @@
 package neiro.pins
 
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import neiro.downloads.KeptRow
+import neiro.explorer.ExplorerSelection
 import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -92,5 +94,36 @@ class WhoseFileTest {
         now.deleteFromSeries(NEW, 21)
         now.index.rebuild()
         now.downloaded(OLD) shouldBe setOf(11L)
+    }
+
+    /** A left "Bonus" in a folder it shared with B, and came back to it. */
+    private suspend fun PinnedApp.leaveBonus() {
+        prepare()
+        series(NEW, OLD_SOURCE)
+        chapter(21, NEW, 5)
+        downloaded(OLD_FOLDER, "Chapter 1", "Bonus")
+        now.index.rebuild()
+        rename(OLD, "Lantern Bay")
+        rename(OLD, "Ember Peak")
+        storage.names(OLD_FOLDER) shouldContain "Bonus"
+    }
+
+    @Test
+    fun `a file left behind isn't for sure of who was there as its series came back`() = pinned {
+        leaveBonus()
+        now.deleteAllFromSeries(NEW)
+        storage.names(OLD_FOLDER) shouldContain "Bonus"
+        rename(NEW, "Tideway")
+        storage.names(OLD_FOLDER) shouldContain "Bonus"
+    }
+
+    @Test
+    fun `and can be deleted when it is picked itself`() = pinned {
+        leaveBonus()
+        now.explorer.scan()
+        val row = now.explorer.load(emptySet()).single { it.chapters.any { file -> file.file == "Bonus" } }
+        row.manga shouldBe null
+        now.explorer.delete(listOf(ExplorerSelection(row, row.chapters)))
+        storage.names(OLD_FOLDER) shouldNotContain "Bonus"
     }
 }
