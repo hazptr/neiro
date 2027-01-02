@@ -1,5 +1,6 @@
 package neiro.downloads
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
@@ -7,6 +8,7 @@ import neiro.data.db.NeiroSchema
 import neiro.db.TestDatabase
 import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
+import kotlin.random.Random
 
 class DownloadIndexTest {
 
@@ -97,6 +99,83 @@ class DownloadIndexTest {
             taken(unclear(other)) shouldBe listOf(false, false, false, false)
             taken(unclear()) shouldBe listOf(true, true, false, false)
         }
+    }
+
+    /** As the callers decided it until now: the series page, Manage downloads and a rename. */
+    private fun before(
+        files: FolderFiles,
+        names: List<String>,
+        wanted: Wanted,
+        asked: List<String>,
+        owners: Set<SeriesKey>,
+    ) = when (wanted) {
+        is Wanted.All if asked.isEmpty() -> {
+            val own = wanted.series!!
+            val taken = names.filter { files.isSurely(it, own, owners) }
+            taken to (taken.size == names.size && (owners + files.series).all { it == own })
+        }
+
+        is Wanted.All, is Wanted.Picked -> {
+            val isWhole = wanted is Wanted.All
+            val key = if (wanted is Wanted.All) wanted.series else (wanted as Wanted.Picked).series
+            names.filter { name ->
+                val of = files[name]?.chapter?.of
+                if (isWhole || key == null) {
+                    (name in asked || (key != null && of == key)) && files.isSurely(name, key, owners)
+                } else {
+                    name in asked && (of == null || of == key)
+                }
+            } to null
+        }
+
+        is Wanted.OfChapters -> names.filter { it in asked } to null
+
+        is Wanted.Leaving -> {
+            val others = files.series + owners - wanted.series
+            val isShared = (files.series + wanted.sharing).any { it != wanted.series }
+            names.filter { files.isComing(it, wanted.series, others) }.let { taken ->
+                taken to (!isShared && taken.size == names.size)
+            }
+        }
+    }
+
+    @Test
+    fun `what may be taken of a folder is as each caller had it`() = index { index ->
+        val all = listOf(series, other, SeriesKey(1, "/m/3"))
+        val random = Random(9)
+        fun some(of: List<SeriesKey>) = of.filterTo(HashSet()) { random.nextInt(3) == 0 }
+        repeat(20_000) {
+            val names = List(random.nextInt(1, 5)) { "File $it" }
+            val entries = names.mapNotNull { name ->
+                when (random.nextInt(5)) {
+                    0 -> null
+                    1 -> FileEntry(name, null, Known.NOBODY)
+                    2 -> FileEntry(name, null, Known.entries[random.nextInt(3)], some(all))
+                    else -> all.random(random).let { FileEntry(name, ChapterAddress(it.source, it.url, name)) }
+                }
+            }
+            val files = FolderFiles.NONE.with(emptyList(), entries, isGuess = false)
+            val owners = some(all)
+            val key = all.random(random).takeIf { random.nextInt(4) > 0 }
+            val asked = names.filter { random.nextBoolean() }
+            // The files of a chapter are found by the index: never another's, nor unclear
+            val found = asked.filter { files[it]?.chapter?.of == series || files.isOpen(it) }
+            listOfNotNull(
+                key?.let { Wanted.All(it) to emptyList() },
+                (Wanted.All(key, asked) to asked).takeIf { asked.isNotEmpty() },
+                Wanted.Picked(key, asked) to asked,
+                Wanted.OfChapters(series, found) to found,
+                key?.let { one -> Wanted.Leaving(one, owners.filterTo(HashSet()) { random.nextBoolean() }) to names },
+            ).forEach { (wanted, asked) ->
+                val (taken, isFolder) = before(files, names, wanted, asked, owners)
+                val now = files.taken(folder, names, wanted, owners)
+                withClue("$entries, $wanted, $owners") {
+                    now.files shouldBe taken
+                    isFolder?.let { now.isFolder shouldBe it }
+                }
+            }
+        }
+        index.folders() shouldBe emptySet()
     }
 
     @Test

@@ -107,6 +107,13 @@ class DownloadIndex(private val db: NeiroDb) {
     /** The entries of the folder [key] ([folderKey]). */
     fun folder(key: String): FolderFiles = folders[key] ?: FolderFiles.NONE
 
+    /**
+     * What [wanted] gets of [names], the files in [folder] ([folderKey]); [owners]: all series that may have files there, also
+     * those only looked at.
+     */
+    fun taken(folder: String, names: Collection<String>, wanted: Wanted, owners: Set<SeriesKey>): Taken =
+        folder(folder).taken(folder, names, wanted, owners)
+
     /** How many of [names], what is stored in [folder] ([folderKey]), are downloads of [manga], or may be. */
     fun count(folder: String?, names: Set<String>, manga: Manga): Int =
         folder(folder.orEmpty()).count(names, SeriesKey.of(manga))
@@ -381,6 +388,34 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
         return if (others.isEmpty()) of.isEmpty() || key in of else of.isNotEmpty() && of.all { it == key }
     }
 
+    /** See [DownloadIndex.taken]. */
+    internal fun taken(folder: String, names: Collection<String>, wanted: Wanted, owners: Set<SeriesKey>): Taken {
+        val files = names.filter { isTaken(it, wanted, owners) }
+        val others = when (wanted) {
+            is Wanted.All -> wanted.series?.let { owners + series - it }
+            is Wanted.Leaving -> wanted.sharing + series - wanted.series
+            is Wanted.Picked, is Wanted.OfChapters -> null
+        }
+        return Taken(folder, files, isFolder = files.size == names.size && others?.isEmpty() == true)
+    }
+
+    private fun isTaken(name: String, wanted: Wanted, owners: Set<SeriesKey>): Boolean {
+        val of = this[name]?.chapter?.of
+        return when (wanted) {
+            is Wanted.All -> {
+                val isMeant = wanted.keys == null || name.key in wanted.keys || (of != null && of == wanted.series)
+                isMeant && isSurely(name, wanted.series, owners)
+            }
+
+            is Wanted.Picked -> name.key in wanted.keys &&
+                if (wanted.series == null) isSurely(name, null, owners) else of == null || of == wanted.series
+
+            is Wanted.OfChapters -> name.key in wanted.keys && (of == wanted.series || isOpen(name))
+
+            is Wanted.Leaving -> isComing(name, wanted.series, series + owners - wanted.series)
+        }
+    }
+
     private fun stored(names: Set<String>): Stored = stored.takeIf { it.names === names } ?: run {
         val byKey = names.groupBy { it.key }
         Stored(names, byKey, byKey.keys.filterTo(HashSet(), ::isOpen)).also { stored = it }
@@ -436,7 +471,7 @@ private fun seriesIn(text: String): Set<SeriesKey> = Json.decodeFromString<List<
     .mapTo(HashSet()) { SeriesKey(it.substringBefore(' ').toLong(), it.substringAfter(' ')) }
 
 /** Names compare as shared storage does: case ignored, and a folder `X` and an archive `X.cbz` are one chapter. */
-private val String.key: String get() = withoutCbz.lowercase()
+internal val String.key: String get() = withoutCbz.lowercase()
 
 /** [this] without a `.cbz` extension, as the download index names an archive. */
 val String.withoutCbz: String get() = if (endsWith(".cbz", ignoreCase = true)) dropLast(".cbz".length) else this
