@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.manga.model.MangaTracker.AniList
 import tachiyomi.domain.manga.model.MangaTracker.Kitsu
+import tachiyomi.domain.manga.model.MangaTracker.MangaBaka
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
 import tachiyomi.domain.manga.model.MangaTracker.Shikimori
 import java.io.IOException
@@ -146,6 +147,98 @@ class LibraryScanTest {
         yes(2, 1)
         world.scanAll()
         results().tracked.single().trackers shouldBe mapOf(2L to OnTracker.TRACKED, 1L to OnTracker.MISSING)
+    }
+
+    /** Series linked by hand to MangaBaka's entries 91, 92 and so on, whose ids elsewhere are the same; no source names any. */
+    private fun linkedByHand(count: Long) {
+        world.loggedIn.value = listOf(world.aniList, world.mal)
+        world.bySource = { emptyMap() }
+        world.has(*(1..count).map { world.manga(it) }.toTypedArray())
+        world.links.value = (1..count).map { world.link(it, 11, 90 + it) }
+        world.byId = { _, id -> listOf(world.entry(aniList = id.toInt(), mal = id.toInt(), id = id.toLong())) }
+    }
+
+    @Test
+    fun `an entry he linked leads to the others, and undo takes back only those`() = runBlocking<Unit> {
+        linkedByHand(2)
+        yes(2, 1)
+        // One that is read doesn't wait for a scan
+        world.read(2)
+        world.work()
+        world.linked(2) shouldBe mapOf(11L to 92L, 2L to 92L, 1L to 92L)
+        world.linked(1) shouldBe mapOf(11L to 91L)
+
+        world.scanAll()
+        world.linked(1) shouldBe mapOf(11L to 91L, 2L to 91L, 1L to 91L)
+        results().tracked.map { it.series.id }.toSet() shouldBe setOf(1L, 2L)
+        world.scan.undo(1).shouldBeEmpty()
+        world.linked(1) shouldBe mapOf(11L to 91L)
+        world.listed shouldBe mapOf(2L to setOf(92L), 1L to setOf(92L))
+    }
+
+    @Test
+    fun `linked by hand it still stays off a tracker he took it off or skipped`() = runBlocking<Unit> {
+        linkedByHand(3)
+        world.links.value += world.link(1, 1, 91)
+        world.begun { auto.onUnlinked(1, 1) }
+        world.links.value = world.links.value.filterNot { it.trackerId == 1L }
+        auto.skip(page(2), setOf(2))
+        yes(2, 1)
+        world.scanAll()
+        world.read(1, 2, 3)
+        world.work()
+        world.linked(1) shouldBe mapOf(11L to 91L, 2L to 91L)
+        world.linked(2) shouldBe mapOf(11L to 92L, 1L to 92L)
+        world.linked(3) shouldBe mapOf(11L to 93L, 2L to 93L, 1L to 93L)
+    }
+
+    @Test
+    fun `linked by hand nothing is asked of it while it is locked or in incognito`() = runBlocking<Unit> {
+        linkedByHand(2)
+        yes(2, 1)
+        world.incognito.value = true
+        world.scanAll()
+        world.read(1, 2)
+        world.work()
+        world.asked.shouldBeEmpty()
+        world.incognito.value = false
+        HiddenSeries.publish(hidden = emptySet(), locked = setOf(1))
+        world.scanAll()
+        world.asked shouldContainExactly listOf("MangaBaka 92")
+        world.linked(1) shouldBe mapOf(11L to 91L)
+        world.linked(2) shouldBe mapOf(11L to 92L, 2L to 92L, 1L to 92L)
+    }
+
+    @Test
+    fun `linked by hand it goes nowhere where its ids are of two series`() = runBlocking<Unit> {
+        linkedByHand(3)
+        // The second is another one to its source, the third to MangaBaka
+        world.has(world.manga(2, MangaBaka to "82"))
+        world.links.value += world.link(3, 2, 83)
+        yes(2, 1)
+        repeat(2) {
+            world.scanAll()
+            world.read(1, 2, 3)
+            world.work()
+            world.reopen()
+        }
+        world.linked(1) shouldBe mapOf(11L to 91L, 2L to 91L, 1L to 91L)
+        world.linked(2) shouldBe mapOf(11L to 92L)
+        world.linked(3) shouldBe mapOf(11L to 93L, 2L to 83L)
+        // And that is known from then on
+        world.asked.sorted() shouldContainExactly listOf("AniList 83", "MangaBaka 91")
+        world.tries shouldContainExactlyInAnyOrder listOf(2L, 1L)
+    }
+
+    @Test
+    fun `linked only where MangaBaka doesn't know it, it leads nowhere and nothing is wrong`() = runBlocking<Unit> {
+        linkedByHand(1)
+        world.links.value = listOf(world.link(1, 5, 91))
+        yes(2, 1)
+        world.scanAll() shouldBe AutoTracking.Outcome.DONE
+        world.asked.shouldBeEmpty()
+        reasons().shouldBeEmpty()
+        world.linked(1) shouldBe mapOf(5L to 91L)
     }
 
     @Test

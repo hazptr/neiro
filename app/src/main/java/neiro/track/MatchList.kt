@@ -72,8 +72,8 @@ class MatchList internal constructor(
     }
 
     /** By a name MangaBaka may still have it, by its ids it doesn't. */
-    private fun isAloneOrAsked(manga: Manga, trackers: List<Long>) =
-        trackers.size == 1 || app.finder.named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
+    private suspend fun isAloneOrAsked(manga: Manga, trackers: List<Long>) =
+        trackers.size == 1 || app.finder.isKnownById(manga)
 
     /** Searches for [words] where it did last. */
     fun search(words: String) {

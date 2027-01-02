@@ -62,10 +62,10 @@ import kotlin.time.TimeSource
 
 /**
  * Links series to their entries on trackers without anyone waiting for it: what the user picked ([track]), series he
- * had tracked by the ids their source names ([trackByIds]), and, on the trackers he has the library tracked on
- * ([TrackingAnswers]), the started series of the library whose source names an id: those a scan is at ([LibraryScan]),
- * and later ones once read or once their source names another id. An entry already on the user's list stays as it is
- * ([ListEntry]). What he took off isn't put back, and what he didn't track himself is kept in [ScanStore].
+ * had tracked by their ids ([trackByIds]), and, on the trackers he has the library tracked on ([TrackingAnswers]), the
+ * started series of the library whose ids lead there ([SeriesIds]): those a scan is at ([LibraryScan]), and later ones
+ * once read or once their source names another id. An entry already on the user's list stays as it is ([ListEntry]).
+ * What he took off isn't put back, and what he didn't track himself is kept in [ScanStore].
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -736,7 +736,7 @@ class AutoTracking(
         var end: Fill? = null
         try {
             asks(null)
-            val ids = finder.ids(manga, unnamed, byLinked = line.isByHand)
+            val ids = finder.ids(manga, unnamed)
             unread.retainAll(ids.keys)
             for ((site, tracker) in others) {
                 ids[site]?.let { read(site, tracker, it, isMatched = true) }

@@ -27,6 +27,16 @@ is about to be written, never before, and never answered from what a row or the 
 What the user said about a series is in its settings, and so in backups: trackers it is kept off (`TRACKERS_UNLINKED`), what was
 asked (`TRACKING_ASKED`), the score the user picked (`TRACKING_SCORE`) and links found by the catalog (`TRACKERS_MATCHED`).
 
+## Which entry it is
+
+`SeriesIds` alone says which ids a series is known by: those its source names and those of the entries it is linked to. Either
+leads to the other trackers by MangaBaka, in a scan, on the Track page and while reading.
+
+- Where MangaBaka contradicts any of them (`SameSeries.differ`), nothing is added.
+- Where the source names another entry than the series is linked to, the source's ids don't count, and nothing is added by
+  itself. The link still leads on when the user tracks the series on its own page.
+- A match by title alone is no id: it waits for the user's check, and counts once he linked it.
+
 `PreviewSourceHooks.onDetails` tells of a new id a source names. An update without details still stores the source's ids
 (`SourceLink.keepIds`), or the series loses them.
 
