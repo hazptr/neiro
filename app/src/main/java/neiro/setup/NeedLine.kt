@@ -87,6 +87,12 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.io.File
 
+@Composable
+internal fun missingSources(): MissingSources {
+    val context = LocalContext.current
+    return remember { context.metroGraph<SetupGraph>().missingSources }
+}
+
 /** What there is to do now, the most pressing first. */
 @Composable
 internal fun currentNeeds(): List<Need> {

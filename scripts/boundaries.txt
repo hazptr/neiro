@@ -104,7 +104,6 @@ fetches neiro/settings/NeiroSettingsScreen.kt LibraryViews.instance
 fetches neiro/settings/NewSettings.kt Injekt.get<Application>()
 fetches neiro/settings/NewSettings.kt NewSettings.instance
 fetches neiro/settings/NewSettings.kt NewSettingsGraph
-fetches neiro/setup/MissingSources.kt SetupGraph
 fetches neiro/setup/NeedLine.kt AutoTrackingGraph
 fetches neiro/setup/NeedLine.kt OldMusicGraph
 fetches neiro/setup/NeedLine.kt SetupGraph
