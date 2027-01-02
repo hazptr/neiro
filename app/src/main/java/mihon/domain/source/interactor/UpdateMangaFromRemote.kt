@@ -18,6 +18,7 @@ import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
 import mihon.domain.source.models.RemoteMangaUpdate
 import neiro.details.asGiven
+import neiro.details.sourceTitle
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -87,7 +88,13 @@ class UpdateMangaFromRemote(
                         .also { neiro.track.SourceLink.keepIds(fetchedManga, it) }
                 }
                 val language = (remoteManga.language?.takeIf { it.isNotEmpty() } ?: source.language).lowercase()
-                awaitUpdateFromSource(manga, remoteManga, language, manualFetch)
+                awaitUpdateFromSource(
+                    localManga = manga,
+                    remoteManga = remoteManga,
+                    language = language,
+                    manualFetch = manualFetch,
+                    initialized = updateDetails || manga.initialized,
+                )
                 previewHooks.onDetails(manga)
                 val isAsGiven = !updateChapters && sourceChapters.await().map { it.url } == chapters.map { it.url }
                 if (isAsGiven) return@coroutineScope emptyList()
@@ -115,6 +122,7 @@ class UpdateMangaFromRemote(
         remoteManga: SManga,
         language: String,
         manualFetch: Boolean,
+        initialized: Boolean,
     ): Boolean {
         val remoteTitle = remoteManga.title
 
@@ -144,6 +152,11 @@ class UpdateMangaFromRemote(
         val thumbnailUrl = remoteManga.thumbnail_url?.takeIf { it.isNotEmpty() }
 
         if (title != null) neiro.migration.DownloadFolders.beforeRenaming(localManga, title)
+        val altTitles = remoteManga.altTitles
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != (title ?: localManga.sourceTitle) }
+            .distinct()
+
         val success = mangaRepository.updateRemote(
             MangaRemoteUpdate(
                 id = localManga.id,
@@ -154,7 +167,7 @@ class UpdateMangaFromRemote(
                 description = remoteManga.description,
                 genre = remoteManga.genres.ifEmpty { null },
                 thumbnailUrl = thumbnailUrl,
-                altTitles = remoteManga.altTitles,
+                altTitles = altTitles,
                 banner = remoteManga.banner?.takeIf { it.isNotEmpty() },
                 language = language,
                 contentRating = remoteManga.contentRating?.toDomain(),
@@ -167,7 +180,7 @@ class UpdateMangaFromRemote(
                 stats = remoteManga.stats.toDomain(),
                 status = MangaStatus.fromCode(remoteManga.status),
                 updateStrategy = remoteManga.update_strategy,
-                initialized = true,
+                initialized = initialized,
                 memo = remoteManga.memo,
             ),
         )

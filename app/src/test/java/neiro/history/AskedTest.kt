@@ -2,6 +2,7 @@ package neiro.history
 
 import eu.kanade.presentation.history.HistoryUiModel
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.history.model.HistoryWithRelations
@@ -17,7 +18,7 @@ class AskedTest {
             chapterId = id * 100,
             mangaId = id,
             title = title,
-            chapterNumber = 1.0,
+            chapterNumber = MangaOrdinal("1"),
             readAt = Instant.fromEpochMilliseconds(1_000 - id),
             readDuration = 0,
             coverData = MangaCover(id, 1, inLibrary, null, null),

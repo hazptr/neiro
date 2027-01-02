@@ -1,6 +1,7 @@
 package neiro.track
 
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +21,7 @@ class MatchedLinksTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val base = TestDatabase()
     private val settings = SeriesSettings(base.db, FakeSharedPreferences(), scope, { false })
-    private val links = MatchedLinks(settings, base.db)
+    private val links = Tracking(base.db, base.edits, settings, mockk(relaxed = true)).matched
 
     @AfterEach
     fun tearDown() {
@@ -30,9 +31,9 @@ class MatchedLinksTest {
 
     private suspend fun link(mangaId: Long, tracker: Long, remoteId: Long) = base.exec(
         """
-        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read, total_chapters,
-            status, score)
-        VALUES (?, ?, ?, '', '', 0, 0, 0, 0)
+        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_read_chapter,
+            total_chapters, last_read_volume, total_volumes, status, score)
+        VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0, 0)
         """.trimIndent(),
         mangaId,
         tracker,

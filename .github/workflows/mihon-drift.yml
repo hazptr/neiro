@@ -1,6 +1,7 @@
 name: Mihon drift
 # Test-merges Mihon's main branch into Neiro and lists the files that would conflict, so a conflict
-# shows up before the next Mihon release has to be merged. Nothing is pushed.
+# shows up before the next Mihon release has to be merged, and Mihon's commits in Neiro's own areas
+# (scripts/owned-areas.txt). Nothing is pushed.
 on:
   schedule:
     - cron: '17 6 * * 1'
@@ -33,7 +34,19 @@ jobs:
             echo "Neiro is **$behind** commits behind Mihon's main branch."
             echo
           } >> "$GITHUB_STEP_SUMMARY"
-          if git -c core.attributesFile="$PWD/scripts/keep-ours" -c merge.ours.driver=true merge --no-commit --no-ff mihon/main >/dev/null 2>&1; then
+          # What Mihon changed of what is Neiro's own by now has to be copied by hand
+          open=0
+          owned=$(scripts/owned-areas look mihon/main) || open=1
+          if [ -n "$owned" ]; then
+            printf 'Neiro'"'"'s own areas:\n\n```\n%s\n```\n\n' "$owned" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          git -c core.attributesFile="$PWD/scripts/keep-ours" -c merge.ours.driver=true -c merge.directoryRenames=false \
+            merge --no-commit --no-ff mihon/main >/dev/null 2>&1 || git rev-parse -q --verify MERGE_HEAD >/dev/null || [ "$behind" = 0 ]
+          scripts/owned-areas put-back
+          if [ "$open" = 1 ]; then
+            echo "::warning::Mihon changed what is Neiro's own by now; see the run summary"
+          fi
+          if [ -z "$(git diff --name-only --diff-filter=U)" ]; then
             echo "Merges cleanly." >> "$GITHUB_STEP_SUMMARY"
           else
             {

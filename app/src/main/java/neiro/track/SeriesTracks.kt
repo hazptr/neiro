@@ -3,6 +3,7 @@ package neiro.track
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import neiro.story.StoryTrack
+import neiro.trackers.siteOf
 import tachiyomi.domain.track.model.Track
 
 /** The trackers a series is on or about to be, as its page shows them. */
@@ -10,7 +11,7 @@ import tachiyomi.domain.track.model.Track
 class SeriesTracks(private val trackerManager: TrackerManager) {
 
     /** Those of the links [tracks] and of [picks], in their order in the settings. */
-    fun of(tracks: List<Track>, picks: List<AutoTracking.Pick>): List<StoryTrack> {
+    fun of(tracks: List<Track>, picks: List<Pick>): List<StoryTrack> {
         val linked = tracks.associateBy { it.trackerId }
         val picked = picks.filterNot { it.hasFailed }.mapTo(HashSet()) { it.trackerId }
         return trackerManager.loggedInTrackers().mapNotNull { tracker ->
@@ -18,9 +19,9 @@ class SeriesTracks(private val trackerManager: TrackerManager) {
             if (track == null && tracker.id !in picked) return@mapNotNull null
             StoryTrack(
                 trackerId = tracker.id,
-                site = TrackFinder.trackerOf(tracker.id),
+                site = siteOf(tracker.id),
                 status = track?.let { tracker.getStatus(it.status) },
-                place = track?.lastChapterRead,
+                place = track?.lastReadChapter,
                 score = track?.takeIf { it.score > 0 }?.let(tracker::displayScore),
             )
         }

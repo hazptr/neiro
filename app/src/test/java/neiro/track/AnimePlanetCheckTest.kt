@@ -9,7 +9,6 @@ import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.track.store.DelayedTrackingStore
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
-import eu.kanade.tachiyomi.data.track.timeZoneContext
 import eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeQueue
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import io.kotest.assertions.throwables.shouldThrow
@@ -45,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.domain.chapter.model.ReadingProgress
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
@@ -111,7 +111,6 @@ class AnimePlanetCheckTest {
         networkHelper = lazy { mockk { every { client } returns this@AnimePlanetCheckTest.client } },
         addTracks = lazy { mockk() },
         upsertTrack = lazy { mockk() },
-        timeZoneContext = timeZoneContext("Asia/Tokyo"),
     )
     private val tracker = AnimePlanet(dependencies, Json, checks).apply { saveCredentials("me", "abc1") }
 
@@ -153,7 +152,7 @@ class AnimePlanetCheckTest {
         last_chapter_read = 3.0
     }
 
-    private suspend fun read(chapter: Int) = trackChapter.await(context, 1, chapter.toDouble())
+    private suspend fun read(chapter: Int) = trackChapter.await(context, 1, ReadingProgress(null, chapter.toDouble()))
 
     /** What waited was started [once], and the queue also for each chapter that failed: [chapters] times in all. */
     private fun wentOn(once: Int, chapters: Int) {
@@ -168,7 +167,7 @@ class AnimePlanetCheckTest {
 
     /** What the worker for the queue does. */
     private suspend fun sendQueue() = queue.getItems().forEach {
-        trackChapter.await(context, 1, it.lastChapterRead.toDouble(), setupJobOnFailure = false)
+        trackChapter.await(context, 1, ReadingProgress(null, it.lastChapterRead), setupJobOnFailure = false)
     }
 
     @BeforeEach
@@ -193,7 +192,7 @@ class AnimePlanetCheckTest {
         read(4)
         tracker.isLoggedIn shouldBe true
         read(5)
-        queue.getItems().single().lastChapterRead shouldBe 5f
+        queue.getItems().single().lastChapterRead shouldBe 5.0
 
         isChecked = false
         tracker.signIn() shouldBe "me"

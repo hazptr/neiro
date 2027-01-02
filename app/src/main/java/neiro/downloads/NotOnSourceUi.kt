@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import neiro.chapters.chapterNumber
 import neiro.look.AlertDialog
 import neiro.preview.ChapterRow
 import neiro.story.ChapterWork

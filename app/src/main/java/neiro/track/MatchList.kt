@@ -1,6 +1,7 @@
 package neiro.track
 
 import android.content.Context
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,10 +16,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import neiro.details.sourceTitle
 import neiro.names.SearchByName
+import neiro.names.SeriesName
 import neiro.network.Connection
 import neiro.network.NetworkErrors
+import neiro.trackers.siteOf
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -68,8 +72,8 @@ class MatchList internal constructor(
     }
 
     /** By a name MangaBaka may still have it, by its ids it doesn't. */
-    private fun isAloneOrAsked(manga: Manga, trackers: List<Long>) =
-        trackers.size == 1 || app.finder.named(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }
+    private suspend fun isAloneOrAsked(manga: Manga, trackers: List<Long>) =
+        trackers.size == 1 || app.finder.isKnownById(manga)
 
     /** Searches for [words] where it did last. */
     fun search(words: String) {
@@ -102,7 +106,7 @@ class MatchList internal constructor(
         }
     }
 
-    /** What can be tracked, the comics of that name first and novels last. */
+    /** What can be tracked, the comics of that name first. */
     private suspend fun inCatalog(manga: Manga, words: String): List<Match> {
         val own = app.finder.own().keys
         val isByTitle = words == manga.title
@@ -118,7 +122,7 @@ class MatchList internal constructor(
     private suspend fun on(manga: Manga, trackerId: Long, words: String): List<Match> {
         val tracker = app.finder.loggedIn(trackerId) ?: return emptyList()
         val found = SearchByName.tracks(manga, words, tracker::search).distinctBy { it.remote_id }
-        return SameSeries.ordered(manga, found).map { Match.of(TrackFinder.trackerOf(trackerId)!!, it) }
+        return SameSeries.ordered(manga, found).map { Match.of(siteOf(trackerId)!!, it) }
     }
 
     companion object {
@@ -147,10 +151,52 @@ class MatchList internal constructor(
         private fun noAnswer(isUnreached: Boolean, connection: Connection) =
             Results.NoAnswer(isUnreached, isOffline = isUnreached && connection.isLost())
 
-        /** What the catalog [found] for [words]: the comics of that name first and novels last. */
-        internal fun ordered(words: String, found: List<MangaBakaCatalog.Entry>): List<Match> {
+        /** The comics the catalog [found] for [words], those of that name first. */
+        internal fun ordered(words: String, found: List<CatalogEntry>): List<Match> {
             val named = SameSeries.named(words, found).toSet()
-            return found.sortedWith(compareBy({ it !in named }, { "novel" in it.type })).map(Match::of)
+            return found.filterNot { isNovel(it.type) }.sortedBy { it !in named }.map(Match::of)
         }
     }
 }
+
+/** The comics [found] for [manga]'s own name: what has one of its names first, then its author's. */
+internal fun SameSeries.ordered(manga: Manga, found: List<TrackSearch>): List<TrackSearch> {
+    val series = Known(manga)
+    return found.filterNot { isNovel(it.publishing_type) }
+        .sortedWith(compareBy({ !series.hasName(it) }, { !series.hasAuthor(it) }))
+}
+
+private fun isNovel(type: String) = type.contains("novel", ignoreCase = true)
+
+private class Known(manga: Manga) {
+    private val names = SeriesName.all(manga).mapTo(HashSet(), SeriesName::key)
+    private val people = people(listOfNotNull(manga.author, manga.artist))
+
+    fun hasName(entry: TrackSearch) = SeriesName.key(entry.title) in names
+
+    fun hasAuthor(entry: TrackSearch) = people(entry.authors + entry.artists).any { it in people }
+}
+
+/** Who [credits] name, each written the same whatever the order of the names and the spelling of long vowels. */
+private fun people(credits: List<String>): Set<String> =
+    credits.flatMap { it.split(BETWEEN_PEOPLE) }.mapNotNullTo(HashSet()) { person ->
+        person.split(' ', '-', '.').map { SeriesName.key(it).replace(LONG_VOWEL, "$1") }
+            .filter { it.isNotBlank() }
+            .sorted()
+            .joinToString("")
+            .ifEmpty { null }
+    }
+
+private val BETWEEN_PEOPLE = Regex("""[,;/&、，]""")
+private val LONG_VOWEL = Regex("""([ou])[ou]""")
+
+internal fun Match.Companion.of(site: MangaTracker, entry: TrackSearch) = Match(
+    title = entry.title,
+    type = entry.publishing_type,
+    year = YEAR.find(entry.start_date)?.value?.toInt(),
+    cover = entry.cover_url,
+    ids = mapOf(site to TrackFinder.idOf(site, entry)),
+    isFromCatalog = false,
+)
+
+private val YEAR = Regex("""\d{4}""")

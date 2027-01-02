@@ -7,6 +7,8 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import neiro.downloads.KeptRow
 import neiro.library.SeriesKey
 import neiro.place.numberOrId
@@ -14,13 +16,16 @@ import neiro.uploads.ChapterCounts
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import neiro.uploads.PickUpload
+import neiro.uploads.SameChapter
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.history.model.HistoryUpdate
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.updates.model.UpdatesWithRelations
 import kotlin.random.Random
@@ -53,11 +58,11 @@ class SameListTest {
                 Chapter.create().copy(
                     mangaId = id,
                     url = "/$id/$n/$upload",
-                    number = if (oneIn(50)) null else written(n, upload),
+                    number = if (oneIn(50)) null else MangaOrdinal.parse(written(n, upload)),
                     name = if (oneIn(6)) "Chapter $n special 1" else "Chapter $n",
                     scanlators = groups.shuffled(random).take(listOf(0, 1, 1, 1, 1, 1, 2).random(random)),
                     language = listOf(null, "en", "en", "en", "fr", "es").random(random),
-                    volume = "${n / 10 + 1}".takeIf { oneIn(5) },
+                    volume = MangaOrdinal("${n / 10 + 1}").takeIf { oneIn(5) },
                     sourceOrder = (count - n) * 10L + upload,
                     read = isRead,
                     bookmark = oneIn(12),
@@ -91,6 +96,9 @@ class SameListTest {
         }
     }
 
+    private fun isLocked(chapter: Chapter) =
+        !chapter.read && chapter.lastPageRead == 0 && chapter.contentAccess == ContentAccess.Locked
+
     private suspend fun PinnedApp.updates(ids: Iterable<Long>): Set<Long> {
         val new = ids.flatMap { id ->
             val cover = now.manga(id).asMangaCover()
@@ -101,6 +109,72 @@ class SameListTest {
             }
         }
         return now.shown.updates(flowOf(new)).first().mapTo(HashSet()) { it.chapterId }
+    }
+
+    @Test
+    fun `a locked chapter is gone on with if it is there or begun, else in its other upload unless picked`() = pinned {
+        source(1, "Northwind")
+        series(1, 1, title = "Moonrise")
+        fun chapter(number: Int, group: String) = Chapter.create().copy(
+            mangaId = 1,
+            url = "/$number/$group",
+            number = MangaOrdinal("$number"),
+            name = "Chapter $number",
+            scanlators = listOf(group),
+            sourceOrder = 10L - number,
+            read = number == 1,
+        )
+        val (one, two, other, three) = now.chapters.updateFromRemote(
+            emptyList(),
+            listOf(chapter(1, "Alpha"), chapter(2, "Alpha"), chapter(2, "Beta"), chapter(3, "Alpha")),
+            emptyList(),
+        )
+        now.history.upsertHistory(HistoryUpdate(one.id, Instant.fromEpochMilliseconds(1), 60_000))
+        now.download(three.id)
+        val locked = setOf(two.id, three.id)
+        now.refresh(
+            mangaId = 1,
+            // A source lists the newest first
+            now.chaptersOf(1).sortedBy { it.sourceOrder }
+                .map { if (it.id in locked) it.copy(contentAccess = ContentAccess.Locked) else it },
+        )
+        now.chaptersOf(1).filter { it.contentAccess == ContentAccess.Locked }.map { it.id }.toSet() shouldBe locked
+        val manga = now.manga(1)
+        now.uploads.titleMode(manga).set(ChapterUploads.Mode.ONE_PER_CHAPTER.name)
+        now.settings.flush()
+        now.places.of(manga).ahead.map { it.id } shouldBe listOf(other.id, three.id)
+        PickUpload(now.uploads, now.chapters, now.scope)(manga, listOf(two, other), two)
+        now.settings.flush()
+        now.places.of(manga).ahead shouldBe emptyList()
+        // Begun
+        now.chapters.update(ChapterUpdate(two.id) { lastPageRead = 3 })
+        now.places.of(manga).ahead.map { it.id } shouldBe listOf(two.id, three.id)
+    }
+
+    @Test
+    fun `a chapter without a volume isn't passed over`() = pinned {
+        source(1, "Northwind")
+        series(1, 1, title = "Moonrise")
+        data.exec("UPDATE manga SET user_chapter_flags = ? WHERE id = 1", Manga.CHAPTER_SORTING_NUMBER)
+        fun chapter(number: Int, volume: String?) = Chapter.create().copy(
+            mangaId = 1,
+            url = "/$number",
+            volume = volume?.let(::MangaOrdinal),
+            number = MangaOrdinal("$number"),
+            sourceOrder = 10L - number,
+            read = number == 5,
+        )
+        val (five) = now.chapters.updateFromRemote(
+            emptyList(),
+            listOf(chapter(5, "1"), chapter(6, null), chapter(7, "2")),
+            emptyList(),
+        )
+        now.history.upsertHistory(HistoryUpdate(five.id, Instant.fromEpochMilliseconds(1), 60_000))
+        val manga = now.manga(1)
+        fun numbers(chapters: List<Chapter>) = chapters.map { "${it.number}" }
+        numbers(now.places.of(manga).ahead) shouldBe listOf("6", "7")
+        numbers(now.nextChapters.await(1, five.id)) shouldBe listOf("6", "7")
+        numbers(now.chaptersOf(1).applyFilters(manga, false, now.downloads)) shouldBe listOf("7", "6", "5")
     }
 
     @Test
@@ -117,9 +191,9 @@ class SameListTest {
             ids.forEach { id ->
                 val manga = now.manga(id)
                 val settings = now.lists.of(manga)
-                val sort = getChapterSort(manga, sortDescending = false)
-                fun list(of: List<Chapter>) = ChapterListFilter.apply(of, settings) { it }.sortedWith(sort)
                 val handed = now.chapters.getChapterByMangaId(id, applyScanlatorFilter = true)
+                val sort = getChapterSort(manga, handed, sortDescending = false)
+                fun list(of: List<Chapter>) = ChapterListFilter.apply(of, settings) { it }.sortedWith(sort)
                 val list = list(handed)
                 withClue("Series $id with $settings") {
                     handed.filter { it.id in updates }.sortedWith(sort) shouldBe list
@@ -144,11 +218,20 @@ class SameListTest {
                         counts
                     now.places.counts(manga) shouldBe counts
 
-                    // Home goes on from where the series stands, each number once
+                    // Home goes on from where the series stands, each number once, up to one without an upload that isn't locked
                     val place = now.places.of(manga)
                     val at = place.goesOn?.let(::numberOrId) ?: return@withClue
-                    val ahead = own.dropWhile { numberOrId(it) != at }.filter { !it.read }.map(::numberOrId).distinct()
-                    place.ahead.map(::numberOrId) shouldBe ahead
+                    val cells = SameChapter.cells(now.chaptersOf(id))
+
+                    // In All uploads they are rows of their own. One read in a hidden group is read
+                    fun isPicked(row: Chapter) = ChapterListFilter.picked(counted, settings, row.id)?.id == row.id
+                    fun otherUploads(row: Chapter) = listed.others(row.id).filter { it.read || !isPicked(row) } +
+                        cells.single { cell -> cell.any { it.id == row.id } }.filter { it.read || it in own }
+                            .sortedByDescending { it.read }
+                    val open = own.dropWhile { numberOrId(it) != at }
+                        .map { row -> if (isLocked(row)) otherUploads(row).firstOrNull { !isLocked(it) } else row }
+                        .takeWhile { it != null }.filterNotNull()
+                    place.ahead.map(::numberOrId) shouldBe open.filter { !it.read }.map(::numberOrId).distinct()
                 }
             }
         }

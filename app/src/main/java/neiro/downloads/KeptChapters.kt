@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import mihon.core.common.MangaOrdinal
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.library.SeriesKey
@@ -74,8 +75,8 @@ data class HiddenRow(
         url = url,
         name = name,
         scanlators = scanlators,
-        volume = volume,
-        number = number,
+        volume = volume?.let(MangaOrdinal::parse),
+        number = number?.let(MangaOrdinal::parse),
         language = language,
         sourceOrder = sourceOrder,
         read = read,
@@ -90,8 +91,8 @@ data class HiddenRow(
         fun of(chapter: Chapter) = HiddenRow(
             name = chapter.name,
             scanlators = chapter.scanlators,
-            volume = chapter.volume,
-            number = chapter.number,
+            volume = chapter.volume?.toString(),
+            number = chapter.number?.toString(),
             language = chapter.language,
             sourceOrder = chapter.sourceOrder,
             read = chapter.read,

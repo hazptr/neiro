@@ -153,7 +153,7 @@ internal fun LibraryCell(
                     val badges = item.badges
                     DownloadsBadge(badges.downloadCount)
                     UnreadBadge(badges.unreadCount)
-                    LanguageBadge(badges.isLocal, badges.sourceLanguage)
+                    LanguageBadge(badges.isLocal, badges.language)
                 }
             }
         }
@@ -303,7 +303,7 @@ private fun Facts(item: LibraryItem) {
                 Quiet(grouped(badges.downloadCount), style = MaterialTheme.typography.bodySmall)
             }
         }
-        val from = if (badges.isLocal) stringResource(MR.strings.label_local) else badges.sourceLanguage.uppercase()
+        val from = if (badges.isLocal) stringResource(MR.strings.label_local) else badges.language.uppercase()
         if (from.isNotEmpty()) Quiet(from, style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -37,7 +37,6 @@ class HikkaApi(
     private val client: OkHttpClient,
     interceptor: HikkaInterceptor,
     private val json: Json,
-    private val timeZoneContext: TimeZoneContext,
 ) {
     suspend fun getCurrentUser(): HKUser {
         return withContext(Dispatchers.IO) {
@@ -177,22 +176,23 @@ class HikkaApi(
             val url = "$BASE_API_URL/read/manga/$slug".toUri().buildUpon()
                 .build()
 
-            // Neiro: the request replaces the whole entry, so what isn't changed here goes back as it is there
+            // Neiro: the request replaces the whole entry, so the dates that aren't changed here go back as they are there.
+            // Asked before the entry is read, which makes what is there the known ones
             val isNewStart = dates.isNewStart(track)
             val isNewEnd = dates.isNewEnd(track)
-            val listed = getRead(track)
-            if (listed != null && !isNewStart) track.started_reading_date = listed.startDate.toTrackDate()
-            if (listed != null && !isNewEnd) track.finished_reading_date = listed.endDate.toTrackDate()
-            var rereads = listed?.rereads ?: 0
+            val read = getRead(track)
+            if (read != null && !isNewStart) track.started_reading_date = read.startDate.toTrackDate()
+            if (read != null && !isNewEnd) track.finished_reading_date = read.endDate.toTrackDate()
+            var rereads = read?.rereads ?: 0
             if (track.status == Hikka.REREADING && rereads == 0) {
                 rereads = 1
             }
 
-            val timeZone = timeZoneContext.currentTimeZone()
+            val timeZone = TimeZoneContext.System.currentTimeZone()
             val payload = buildJsonObject {
-                put("note", listed?.note)
+                put("note", read?.note.orEmpty())
                 put("chapters", track.last_chapter_read.toInt())
-                put("volumes", listed?.volumes ?: 0)
+                put("volumes", maxOf(read?.volumes ?: 0, track.last_volume_read.toInt()))
                 put("rereads", rereads)
                 put("score", track.score.toInt())
                 put("status", track.toApiStatus())

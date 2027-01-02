@@ -15,7 +15,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Mihon's writers of a series' download folder take its lock here, the one [DownloadFiles] moves take, so a move never
- * meets a download, delete or rename of the same folder half way. Each is one hook line in Mihon (see PORTING.md).
+ * meets a download, delete or rename of the same folder half way. Each is one hook line in Mihon (see docs/downloads.md).
  */
 object DownloadFolders {
 

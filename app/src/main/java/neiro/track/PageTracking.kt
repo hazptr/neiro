@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neiro.look.ListUnfolds
 import neiro.look.UnfoldSlot
+import neiro.trackers.siteOf
 
 /** What a tap beside the popup does: with [isAll] nothing but close it. */
 internal enum class TapBeside(val closes: Boolean, val isAll: Boolean) {
@@ -172,7 +173,7 @@ class PageTracking internal constructor(
 
     /** Those of the user's that [match] has the series on. */
     internal fun trackersOf(match: Match): List<Tracker> =
-        trackerManager.loggedInTrackers().filter { TrackFinder.trackerOf(it.id) in match.ids }
+        trackerManager.loggedInTrackers().filter { siteOf(it.id) in match.ids }
 
     internal fun namesOf(ids: List<Long>): List<String> = ids.mapNotNull { tracker(it)?.name }
 

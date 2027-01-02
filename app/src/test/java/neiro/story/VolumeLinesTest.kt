@@ -3,6 +3,7 @@ package neiro.story
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import neiro.place.SeriesStand
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -22,7 +23,12 @@ class VolumeLinesTest {
             } else {
                 val number = i + 1
                 val chapter = Chapter.create()
-                    .copy(id = number.toLong(), number = "$number", read = number <= read, volume = volume)
+                    .copy(
+                        id = number.toLong(),
+                        number = MangaOrdinal.parse("$number"),
+                        read = number <= read,
+                        volume = volume?.let(MangaOrdinal::parse),
+                    )
                 ChapterList.Item(chapter, Download.State.NOT_DOWNLOADED)
             }
         }

@@ -1,9 +1,11 @@
 package neiro.match
 
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
+import neiro.chapters.toChapterNumber
 import neiro.downloads.ChapterIdentity
 import neiro.uploads.ChapterUploads
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.chapter.model.toChapterNumber
 import kotlin.math.abs
 
 /** One migrated row's download going onto [target], a chapter the series lists. */
@@ -186,10 +188,8 @@ object DownloadMatcher {
      */
     private fun looksLike(old: Chapter, target: Chapter, targetWords: Set<String>): Boolean {
         if (isExtra(old.name) != isExtra(target.name)) return false
-        val oldNumber = old.number?.trim()?.lowercase()
-        val targetNumber = target.number?.trim()?.lowercase()
-        val lettered = listOf(oldNumber, targetNumber).any { it != null && it.lastOrNull()?.isLetter() == true }
-        if (lettered && oldNumber != targetNumber) return false
+        val isLettered = old.number?.part != null || target.number?.part != null
+        if (isLettered && old.number != target.number) return false
         val oldWords = words(old.name)
         return closeness(oldWords, targetWords) >= CLOSE ||
             ChapterIdentity.formatNumber(target.chapterNumber) in oldWords

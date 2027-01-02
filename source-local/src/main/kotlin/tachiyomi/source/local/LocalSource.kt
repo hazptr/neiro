@@ -62,7 +62,6 @@ class LocalSource(
     private val coverManager: LocalCoverManager,
     private val json: Json,
     private val xml: XML,
-    private val timeZoneContext: TimeZoneContext,
 ) : Source, UnmeteredSource {
 
     @Suppress("PrivatePropertyName")
@@ -271,10 +270,13 @@ class LocalSource(
 
         comicInfo.title?.let { chapter.name = it.value }
         comicInfo.number?.value?.let { chapter.number = it.trim() }
-        comicInfo.volume?.value?.let { chapter.volume = it.trim() }
+        (comicInfo.exactVolume?.value ?: comicInfo.volume?.value)?.let { chapter.volume = it.trim() }
         comicInfo.languageISO?.value?.trim()?.takeIf { it.isNotEmpty() }?.let { chapter.language = it }
         comicInfo.translator?.let { chapter.scanlators = it.toScanlators() }
         chapter.hasMusic = comicInfo.music != null
+        comicInfo.chapterStats?.let { chapter.stats = SChapter.Stats(it.views, it.likes) }
+        comicInfo.note?.let { chapter.note = it.value }
+        comicInfo.chapterThumbnail?.let { chapter.thumbnail = SChapter.Thumbnail(it.url, it.aspectRatio) }
 
         // only bother with partial dates if the year is not null, abandon date parsing otherwise
         val year = comicInfo.year?.value?.takeIf { it > 0 }?.toString()?.padStart(4, '0') ?: return
@@ -282,7 +284,7 @@ class LocalSource(
         val day = (comicInfo.day?.value?.coerceIn(1, 31) ?: 1).toString().padStart(2, '0')
 
         val dateInstant = try {
-            LocalDate.parse("$year-$month-$day").atStartOfDayIn(timeZoneContext.currentTimeZone())
+            LocalDate.parse("$year-$month-$day").atStartOfDayIn(TimeZoneContext.System.currentTimeZone())
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             null
@@ -310,7 +312,7 @@ class LocalSource(
                         val format = Format.valueOf(chapterFile)
                         if (format is Format.Epub) {
                             format.file.epubReader(context).use { epub ->
-                                epub.fillMetadata(manga, this, timeZoneContext.currentTimeZone())
+                                epub.fillMetadata(manga, this, TimeZoneContext.System.currentTimeZone())
                             }
                         } else {
                             val _ = getComicInfoForChapter(chapterFile) { stream ->

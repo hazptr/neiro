@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import neiro.chapters.ChapterSettings
+import neiro.chapters.ReadPlace
+import neiro.chapters.chapterNumber
 import neiro.chapters.sortGroupRows
 import neiro.chapters.usualGroup
 import neiro.downloads.KeptRow
@@ -16,7 +19,6 @@ import neiro.preview.ChapterLanguage
 import neiro.preview.ChapterLanguageFilter
 import neiro.preview.ChapterLanguages
 import neiro.preview.languageName
-import neiro.track.ListEntry
 import neiro.uploads.GroupFacts
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -34,13 +36,14 @@ internal data class ChapterInput(
 ) {
     companion object {
         /** What [rememberChapterWork] will ask for first, before there is a page. */
-        fun of(context: Context, state: MangaViewModel.State.Success, stand: SeriesStand?) = ChapterInput(
-            state = state,
-            stand = stand,
-            kept = NotOnSource.kept(state.manga),
-            fromPlace = ChapterOrderPreferences.instance.isFromPlace(state.manga),
-            locale = context.resources.configuration.locales[0] ?: Locale.getDefault(),
-        )
+        fun of(context: Context, settings: ChapterSettings, state: MangaViewModel.State.Success, stand: SeriesStand?) =
+            ChapterInput(
+                state = state,
+                stand = stand,
+                kept = NotOnSource.kept(state.manga),
+                fromPlace = settings.isFromPlace(state.manga),
+                locale = context.resources.configuration.locales[0] ?: Locale.getDefault(),
+            )
     }
 }
 
@@ -86,7 +89,7 @@ class ChapterWork internal constructor(internal val input: ChapterInput, facts: 
     internal val read: Int
 
     /** Where reading is by the chapters' numbers, and the last one read. */
-    internal val place: Double = ListEntry.placeOf(uploads)
+    internal val place: Double = ReadPlace.of(uploads)
     internal val last: Double? = uploads.maxOfOrNull { if (it.read) it.chapterNumber else 0.0 }
 
     /** How many downloaded ones the filters hide. */

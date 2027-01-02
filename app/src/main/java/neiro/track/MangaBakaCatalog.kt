@@ -13,11 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.okio.decodeFromBufferedSource
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.HttpUrl
@@ -52,25 +50,32 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
     /** How long it wants to be left alone. */
     val restsFor: Duration get() = (-restsUntil.elapsedNow()).coerceAtLeast(Duration.ZERO)
 
-    /** The entries it finds for [words]. */
-    suspend fun search(words: String): List<Entry> {
-        val url = url("series/search").addQueryParameter("q", words).addQueryParameter("limit", "$MOST").build()
+    /** The entries it finds for [words], without novels. */
+    suspend fun search(words: String): List<CatalogEntry> {
+        val url = url("series/search").addQueryParameter("q", words).addQueryParameter("type_not", "novel")
+            .addQueryParameter("limit", "$MOST").build()
         return get(url, Search.serializer(), searchClient)?.data.orEmpty()
     }
 
     /** The entries with [id] on [tracker]. */
-    suspend fun byId(tracker: MangaTracker, id: String): List<Entry> {
+    suspend fun byId(tracker: MangaTracker, id: String): List<CatalogEntry> {
         if (tracker == MangaTracker.MangaBaka) {
             val entry = single(id) ?: return emptyList()
             // A double goes on as the entry it was merged into
             return listOfNotNull(entry.mergedWith?.let { single("$it") } ?: entry)
         }
-        val path = Site.entries.find { it.tracker == tracker }?.path ?: return emptyList()
-        val theirs = if (tracker == MangaTracker.MangaUpdates) id.toLongOrNull()?.toString(BASE_36) ?: id else id
+        val path = CatalogSite.entries.find { it.tracker == tracker }?.path ?: return emptyList()
+        val theirs = if (tracker ==
+            MangaTracker.MangaUpdates
+        ) {
+            id.toLongOrNull()?.toString(CatalogSite.BASE_36) ?: id
+        } else {
+            id
+        }
         return get(url("source/$path").addPathSegment(theirs).build(), ById.serializer())?.data?.series.orEmpty()
     }
 
-    private suspend fun single(id: String): Entry? =
+    private suspend fun single(id: String): CatalogEntry? =
         get(url("series").addPathSegment(id).build(), Single.serializer())?.data
 
     /** All it says of the series [id], null when it doesn't know it. */
@@ -118,90 +123,35 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
         delay(left)
     }
 
-    /** The trackers it has ids for, as it names them in requests ([path]) and in answers ([key]). */
-    private enum class Site(val tracker: MangaTracker, val path: String?, val key: String) {
-        AniList(MangaTracker.AniList, "anilist", "anilist"),
-        AnimePlanet(MangaTracker.AnimePlanet, "anime-planet", "anime_planet"),
-        Kitsu(MangaTracker.Kitsu, "kitsu", "kitsu"),
-        MangaUpdates(MangaTracker.MangaUpdates, "manga-updates", "manga_updates"),
-        MyAnimeList(MangaTracker.MyAnimeList, "my-anime-list", "my_anime_list"),
-        Shikimori(MangaTracker.Shikimori, null, "shikimori"),
-    }
-
     @Serializable
     private class ById(val data: Series)
 
     @Serializable
-    private class Series(val series: List<Entry>)
+    private class Series(val series: List<CatalogEntry>)
 
     @Serializable
-    private class Single(val data: Entry)
+    private class Single(val data: CatalogEntry)
 
     @Serializable
-    private class Search(val data: List<Entry>)
-
-    @Serializable
-    data class Entry(
-        val id: Long,
-        val type: String,
-        @SerialName("merged_with") val mergedWith: Long? = null,
-        val source: Map<String, SourceId?> = emptyMap(),
-        val title: String? = null,
-        @SerialName("native_title") val nativeTitle: String? = null,
-        @SerialName("romanized_title") val romanizedTitle: String? = null,
-        @SerialName("secondary_titles") val secondaryTitles: Map<String, List<Title>?>? = null,
-        val titles: List<Title>? = null,
-        val year: Int? = null,
-        val cover: Cover? = null,
-    ) {
-        /** All it is called. */
-        val names: List<String>
-            get() = listOfNotNull(title, nativeTitle, romanizedTitle) +
-                secondaryTitles.orEmpty().values.flatMap { it.orEmpty() }.mapNotNull { it.title } +
-                titles.orEmpty().mapNotNull { it.title }
-
-        /** Its id on each tracker that has it. */
-        val ids: Map<MangaTracker, String>
-            get() = buildMap {
-                put(MangaTracker.MangaBaka, "$id")
-                Site.entries.forEach { site ->
-                    val id = source[site.key]?.id?.content ?: return@forEach
-                    put(site.tracker, if (site == Site.MangaUpdates) "${id.toLong(BASE_36)}" else id)
-                }
-            }
-    }
-
-    @Serializable
-    data class SourceId(val id: JsonPrimitive? = null)
-
-    @Serializable
-    data class Title(val title: String? = null)
-
-    /** Its picture in several heights. */
-    @Serializable
-    data class Cover(val x150: Sizes? = null) {
-        @Serializable
-        data class Sizes(val x2: String? = null)
-    }
+    private class Search(val data: List<CatalogEntry>)
 
     companion object {
         /** The trackers it can be asked by the ids of. */
         val ASKED_BY: Set<MangaTracker> =
-            Site.entries.filter { it.path != null }.mapTo(HashSet()) { it.tracker } + MangaTracker.MangaBaka
+            CatalogSite.entries.filter { it.path != null }.mapTo(HashSet()) { it.tracker } + MangaTracker.MangaBaka
 
         /** The trackers whose ids it knows. */
-        val TRACKERS: Set<MangaTracker> = Site.entries.mapTo(HashSet()) { it.tracker } + MangaTracker.MangaBaka
+        val TRACKERS: Set<MangaTracker> = CatalogSite.entries.mapTo(HashSet()) { it.tracker } + MangaTracker.MangaBaka
 
         /**
-         * [id], as a source names it on [tracker], in the form [Entry.ids] has: MangaUpdates' links have it in base 36.
+         * [id], as a source names it on [tracker], in the form [CatalogEntry.ids] has: MangaUpdates' links have it in base 36.
          */
         fun idOn(tracker: MangaTracker, id: String): String = if (tracker == MangaTracker.MangaUpdates) {
-            (id.toLongOrNull() ?: id.toLongOrNull(BASE_36))?.toString() ?: id
+            (id.toLongOrNull() ?: id.toLongOrNull(CatalogSite.BASE_36))?.toString() ?: id
         } else {
             id
         }
 
-        private const val BASE_36 = 36
         private const val MOST = 20
         private const val TOO_MANY_REQUESTS = 429
         private val REST = 10.seconds
@@ -209,6 +159,3 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
         private const val USER_AGENT = "Neiro/${BuildConfig.VERSION_NAME} (https://github.com/hazptr/neiro)"
     }
 }
-
-/** Its name, whatever the language. */
-internal const val MANGABAKA = "MangaBaka"

@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import mihon.app.di.appGraph
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -57,14 +58,15 @@ class LongStripAheadTest {
     /** The chapters whose list of pages was asked for. */
     private val lists = mutableListOf<Long>()
 
-    private fun chapter(id: Long) = ReaderChapter(Chapter.create().copy(id = id, number = "$id")).also {
-        it.pageLoader = mockk<HttpPageLoader>(relaxed = true) {
-            coEvery { loadPage(any()) } coAnswers {
-                asked += id to firstArg<ReaderPage>().index
-                awaitCancellation()
+    private fun chapter(id: Long) =
+        ReaderChapter(Chapter.create().copy(id = id, number = MangaOrdinal.parse("$id"))).also {
+            it.pageLoader = mockk<HttpPageLoader>(relaxed = true) {
+                coEvery { loadPage(any()) } coAnswers {
+                    asked += id to firstArg<ReaderPage>().index
+                    awaitCancellation()
+                }
             }
         }
-    }
 
     private fun ReaderChapter.load() {
         state = ReaderChapter.State.Loaded(List(14) { index -> ReaderPage(index).also { it.chapter = this } })

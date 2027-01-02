@@ -44,7 +44,7 @@ class TrackingRulesTest {
 
     private fun page(id: Long = 1) = world.series.value.getValue(id)
 
-    private fun pick(id: Long, vararg picks: AutoTracking.Pick) = runBlocking {
+    private fun pick(id: Long, vararg picks: Pick) = runBlocking {
         auto.track(id, picks.toList())
         world.work()
     }
@@ -183,17 +183,17 @@ class TrackingRulesTest {
     fun `a pick that is refused is tried once and told of in the tracker's words`() = runBlocking<Unit> {
         world.has(world.manga(1))
         world.refusing[2] = { Refused("Too many chapters") }
-        pick(1, AutoTracking.Pick(2, "5"))
+        pick(1, Pick(2, "5"))
         failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.Said("Too many chapters") to listOf(2L))
         world.work() shouldBe AutoTracking.Outcome.DONE
         world.tries shouldBe listOf(2L)
 
         // Without words, and where it only couldn't be reached
         world.refusing[2] = { Refused(null) }
-        pick(1, AutoTracking.Pick(2, "5"))
+        pick(1, Pick(2, "5"))
         failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.NotTracked to listOf(2L))
         world.refusing[2] = { IOException() }
-        auto.track(1, listOf(AutoTracking.Pick(2, "5")))
+        auto.track(1, listOf(Pick(2, "5")))
         world.work() shouldBe AutoTracking.Outcome.LATER
         failuresOf(auto.picks(1).first()) shouldBe emptyMap()
     }
@@ -272,9 +272,9 @@ class TrackingRulesTest {
             world.loggedOut += 2
             IOException()
         }
-        pick(1, AutoTracking.Pick(2, "5"))
+        pick(1, Pick(2, "5"))
         failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.LoggedOut to listOf(2L))
-        pick(1, AutoTracking.Pick(2, "6"))
+        pick(1, Pick(2, "6"))
         failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.LoggedOut to listOf(2L))
         world.tries shouldBe listOf(2L)
         auto.awaitsLogin.first().shouldBeEmpty()
@@ -327,7 +327,7 @@ class TrackingRulesTest {
         world.has(*(1L..3).map { world.manga(it, AniList to "1$it") }.toTypedArray())
         (1L..3).forEach {
             auto.open(it)
-            pick(it, AutoTracking.Pick(2, "1$it"))
+            pick(it, Pick(2, "1$it"))
         }
         world.readTo[1] = 12.0
         world.onList(2, 11) { last_chapter_read = 12.0 }
@@ -342,7 +342,7 @@ class TrackingRulesTest {
         world.logIn(world.aniList, "one")
         world.has(world.manga(1))
         auto.open(1)
-        pick(1, AutoTracking.Pick(2, "11"))
+        pick(1, Pick(2, "11"))
         world.logIn(world.aniList, "two")
         auto.undo(page()) shouldBe listOf(2L)
         world.linked().shouldBeEmpty()
@@ -354,7 +354,7 @@ class TrackingRulesTest {
         world.logIn(world.aniList, "one")
         world.has(world.manga(1))
         world.broken += 2
-        pick(1, AutoTracking.Pick(2, "11"))
+        pick(1, Pick(2, "11"))
         world.broken.clear()
         world.logIn(world.aniList, "two")
         world.work() shouldBe AutoTracking.Outcome.DONE
@@ -447,9 +447,9 @@ class TrackingRulesTest {
         world.has(world.manga(1))
         world.onList(2, 9)
         auto.open(1)
-        pick(1, AutoTracking.Pick(2, "5"))
+        pick(1, Pick(2, "5"))
         auto.unlink(page(), setOf(2))
-        pick(1, AutoTracking.Pick(2, "9"))
+        pick(1, Pick(2, "9"))
         auto.undo(page())
         world.linked().shouldBeEmpty()
         world.listed shouldBe mapOf(2L to setOf(5L, 9L))
@@ -460,9 +460,9 @@ class TrackingRulesTest {
         world.has(world.manga(1))
         world.onList(2, 9)
         auto.open(1)
-        pick(1, AutoTracking.Pick(2, "5"))
+        pick(1, Pick(2, "5"))
         auto.canUndo(1).first().shouldBeTrue()
-        auto.track(1, listOf(AutoTracking.Pick(2, "9", isChange = true)))
+        auto.track(1, listOf(Pick(2, "9", isChange = true)))
         auto.canUndo(1).first().shouldBeFalse()
         world.work()
         auto.canUndo(1).first().shouldBeFalse()
@@ -473,7 +473,7 @@ class TrackingRulesTest {
         // Nor on the next visit, while it waits
         auto.close(1)
         auto.open(1)
-        auto.track(1, listOf(AutoTracking.Pick(2, "5", isChange = true)))
+        auto.track(1, listOf(Pick(2, "5", isChange = true)))
         auto.close(1)
         auto.open(1)
         auto.canUndo(1).first().shouldBeFalse()
@@ -527,7 +527,7 @@ class TrackingRulesTest {
         world.said.setMangaBaka(false)
         world.loggedIn.value = listOf(world.aniList, world.mal)
         world.has(world.manga(1), world.manga(2), world.manga(3, AniList to "5"), world.manga(4, MyAnimeList to "6"))
-        auto.track(1, listOf(AutoTracking.Pick(2, "9", isInLibrary = true)))
+        auto.track(1, listOf(Pick(2, "9", isInLibrary = true)))
         auto.trackByIds(page(3))
         auto.onMigrated(page(1), page(2))
         auto.onMigrated(page(3), page(4))
@@ -541,7 +541,7 @@ class TrackingRulesTest {
     @Test
     fun `what waits is dropped when the series leaves the library`() = runBlocking<Unit> {
         world.has(world.manga(1), world.manga(2, AniList to "5"))
-        auto.track(1, listOf(AutoTracking.Pick(2, "9", isInLibrary = true)))
+        auto.track(1, listOf(Pick(2, "9", isInLibrary = true)))
         auto.trackByIds(page(2))
         remove(1)
         remove(2)

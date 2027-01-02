@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import mihon.core.common.MangaOrdinal
 import neiro.look.Item
 import neiro.look.Layout
 import neiro.look.ListUnfolds
@@ -16,7 +17,12 @@ import tachiyomi.domain.chapter.model.Chapter
 
 /** Twenty chapters of which ten are read, each row 100 high, after two items; the screen is 1000 high. */
 class StoryUnfoldsTest {
-    private fun chapter(id: Int) = Chapter.create().copy(id = id.toLong(), number = id.toString(), read = id <= 10)
+    private fun chapter(id: Int) = Chapter.create().copy(
+        id = id.toLong(),
+        number = MangaOrdinal.parse(id.toString()),
+        read =
+        id <= 10,
+    )
 
     private fun list(open: Boolean) = StoryList.of(
         (1..20).map { ChapterList.Item(chapter(it), Download.State.NOT_DOWNLOADED) },

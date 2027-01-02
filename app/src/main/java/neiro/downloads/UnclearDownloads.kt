@@ -7,6 +7,8 @@ import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.data.db.NeiroDb
 import neiro.details.sourceTitle
 import neiro.migration.DownloadFiles

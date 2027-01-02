@@ -12,7 +12,6 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
-import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -42,7 +41,7 @@ class KeptChaptersTest {
     private class World(val t: TestDatabase) {
         val store = KeptChapters(t.db)
         val chapters = ChapterRepositoryImpl(t.database)
-        val mangas = MangaRepositoryImpl(t.database, TimeZoneContext.System, t.edits)
+        val mangas = MangaRepositoryImpl(t.database, t.edits)
 
         suspend fun series(id: Long, url: String = "/m/$id", favorite: Boolean = true): Manga {
             t.manga(id, url, favorite = favorite)

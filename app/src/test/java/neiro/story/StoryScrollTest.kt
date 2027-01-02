@@ -3,6 +3,7 @@ package neiro.story
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import neiro.place.SeriesStand
 import neiro.place.SeriesStand.Kind
 import org.junit.jupiter.api.Test
@@ -11,7 +12,7 @@ import tachiyomi.domain.chapter.model.Chapter
 class StoryScrollTest {
 
     private fun chapter(id: Int, number: String? = id.toString(), name: String = "", read: Boolean = id < 4) =
-        Chapter.create().copy(id = id.toLong(), number = number, name = name, read = read)
+        Chapter.create().copy(id = id.toLong(), number = number?.let(MangaOrdinal::parse), name = name, read = read)
 
     private fun row(chapter: Chapter): ChapterList = ChapterList.Item(chapter, Download.State.NOT_DOWNLOADED)
 

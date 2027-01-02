@@ -85,7 +85,7 @@ class TrackerDetailsTest {
     }
 
     private suspend fun ask(tracker: Long, url: String = "") =
-        details.of(Track(1, 1, tracker, 5, null, "", 0.0, 0, 0, 0.0, url, null, null, false))
+        details.of(Track(1, 1, tracker, 5, null, "", 0.0, 0.0, 0, 0, 0, 0.0, url, null, null, false))
 
     @Test
     fun `each is asked at its own site`() = runBlocking<Unit> {

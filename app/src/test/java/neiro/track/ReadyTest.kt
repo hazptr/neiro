@@ -320,7 +320,8 @@ class ReadyTest {
                 TrackTo(off = setOf(1), isPrivate = true)
             back.ticked() shouldContainExactly listOf(2L, 3L)
             // Android ended the app
-            ReadyChoices(world.store).now.value shouldBe back.choices.value
+            world.parts().choices.now.value shouldBe
+                back.choices.value
 
             // One that begins by itself changes nothing
             world.said.setLibrary(listOf(1, 2), false)
@@ -416,7 +417,7 @@ class ReadyTest {
     @Test
     fun `what can't be read any more is private and unticked`() = runBlocking<Unit> {
         world.preferences.edit().putString(Preference.appStateKey("neiro_tracking_choices"), "{").commit()
-        val choices = ReadyChoices(world.store)
+        val choices = world.parts().choices
         val row = TrackItem.Row(ScannedSeries(1, "1", MangaCover(1, 9, true, null, null)))
         choices.now.value.to.isPrivate shouldBe true
         row.isTicked(choices.now.value) shouldBe false
@@ -595,6 +596,25 @@ class ReadyTest {
         world.links.value.map { Triple(it.mangaId, it.trackerId, it.private) } shouldContainExactly
             listOf(Triple(1L, 2L, true))
         world.finder.isPrivate(world.series.value.getValue(1)) shouldBe true
+    }
+
+    @Test
+    fun `a category linked by hand on one tracker is ready on the others, and stays private`() = runBlocking<Unit> {
+        world.has(world.manga(1), world.manga(2))
+        world.categories += mapOf(1L to listOf(7L), 2L to listOf(7L))
+        world.links.value = listOf(world.link(1, 11, 91), world.link(2, 11, 92, isPrivate = true))
+        world.storeLinks()
+        world.said.setMangaBaka(true)
+        world.byId = { _, id -> listOf(world.entry(aniList = id.toInt(), mal = id.toInt(), id = id.toLong())) }
+        val model = scanned(TrackScope.Category(7))
+        model.until("ready") { it.ids(TrackTab.READY).size == 2 }.rows(TrackTab.READY)
+            .associate { it.series.id to it.on.keys } shouldBe mapOf(1L to setOf(1L, 2L), 2L to setOf(2L))
+        world.tries.shouldBeEmpty()
+        model.trackReady(setOf(1, 2))
+        world.work()
+        listed() shouldBe mapOf(1L to setOf(91L), 2L to setOf(91L, 92L))
+        world.links.value.filter { it.private }.map { it.mangaId to it.trackerId }.toSet() shouldBe
+            setOf(2L to 11L, 2L to 2L)
     }
 
     // What he left out
@@ -799,7 +819,7 @@ class ReadyTest {
         val model = scanned(picked(1))
         model.until("ready") { it.ids(TrackTab.READY) == listOf(1L) }
         mockkObject(world.finder)
-        coEvery { world.finder.ids(any(), any(), any()) } throws IOException()
+        coEvery { world.finder.ids(any(), any()) } throws IOException()
         model.trackReady(setOf(1))
         model.until("ready again") { it.ids(TrackTab.READY) == listOf(1L) && it.tracked().isEmpty() }
         world.work()

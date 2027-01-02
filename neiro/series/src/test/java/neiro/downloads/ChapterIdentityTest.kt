@@ -2,6 +2,7 @@ package neiro.downloads
 
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 
@@ -18,8 +19,8 @@ class ChapterIdentityTest {
         id = id,
         url = "/c/$id",
         name = name,
-        number = number,
-        volume = volume,
+        number = number?.let(MangaOrdinal::parse),
+        volume = volume?.let(MangaOrdinal::parse),
         language = language,
         scanlators = groups.toList(),
     )
@@ -76,7 +77,7 @@ class ChapterIdentityTest {
     @Test
     fun `chapters without a number are never the same`() {
         pairs(listOf(chapter(1, null, "Alpha")), listOf(chapter(-1, null, "Alpha"))).shouldBeEmpty()
-        pairs(listOf(chapter(2, Chapter.NAN, "Alpha")), listOf(chapter(-2, Chapter.NAN, "Alpha"))).shouldBeEmpty()
+        pairs(listOf(chapter(2, "nan", "Alpha")), listOf(chapter(-2, "nan", "Alpha"))).shouldBeEmpty()
     }
 
     @Test

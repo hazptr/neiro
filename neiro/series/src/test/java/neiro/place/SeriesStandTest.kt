@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import neiro.place.SeriesStand.Kind
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
+import kotlin.time.Instant
 
 class SeriesStandTest {
 
@@ -34,6 +35,13 @@ class SeriesStandTest {
     }
 
     @Test
+    fun `read up to a locked chapter it is up to date, also when no more come`() {
+        val opens = Instant.fromEpochMilliseconds(5)
+        val stand = SeriesStand.of(Place(anchor = first, first = first, lock = Lock(opens)), complete = true)
+        stand shouldBe SeriesStand(Kind.UP_TO_DATE, first, SeriesStand.LAST, first, opens = opens)
+    }
+
+    @Test
     fun `nothing read is not started, no chapters is empty`() {
         SeriesStand.of(Place(first = chapter(1)), complete = false) shouldBe
             SeriesStand(Kind.NOT_STARTED, chapter(1), 0, chapter(1))
@@ -43,7 +51,8 @@ class SeriesStandTest {
     @Test
     fun `read in with every chapter hidden it is neither up to date nor finished`() {
         val all = listOf(first, chapter(2))
-        val place = Place.of(shown = emptyList(), all = all, marks = listOf(ReadMark(1, at = 1, duration = 60_000)))
+        val marks = listOf(ReadMark(1, at = 1, duration = 60_000))
+        val place = Place.of(shown = emptyList(), all = all, marks, now = Instant.DISTANT_PAST, held = emptySet())
         place.anchor shouldBe first
         SeriesStand.of(place, complete = false) shouldBe SeriesStand(Kind.EMPTY)
         SeriesStand.of(place, complete = true) shouldBe SeriesStand(Kind.EMPTY)

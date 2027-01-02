@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterStats
@@ -89,8 +90,8 @@ class LegacyPreviewTest {
         val chapter = Chapter.create().copy(id = 3, number = null, volume = null, language = "en")
         fillFromLegacy(chapter, chapterMeta, fallbackLanguage = "en", mangaLanguage = "es-419") shouldBe
             chapter.copy(
-                number = "12.5",
-                volume = "2",
+                number = MangaOrdinal.parse("12.5"),
+                volume = MangaOrdinal.parse("2"),
                 scanlators = listOf("Relay Scans", "Night Owls"),
                 language = "es-419",
                 contentAccess = ContentAccess.Scheduled(Instant.fromEpochMilliseconds(2000)),
@@ -105,8 +106,8 @@ class LegacyPreviewTest {
     fun `Mihon's own chapter values win, and the language follows the series'`() {
         val chapter = Chapter.create().copy(
             id = 3,
-            number = "12",
-            volume = "1",
+            number = MangaOrdinal.parse("12"),
+            volume = MangaOrdinal.parse("1"),
             scanlators = listOf("Mihon Group"),
             language = "fr",
             contentAccess = ContentAccess.Locked,
@@ -130,18 +131,21 @@ class LegacyPreviewTest {
     fun `what Mihon's migration made of the old columns counts as empty`() {
         val legacy = LegacyChapterMeta(number = "12.3456", scanlators = listOf("Relay Scans", "Night Owls"))
         // Migration 22: the float number rounded to 3 decimals, the joined groups as one
-        val migrated = Chapter.create().copy(number = "12.346", scanlators = listOf("Relay Scans, Night Owls"))
+        val migrated = Chapter.create().copy(
+            number = MangaOrdinal.parse("12.346"),
+            scanlators = listOf("Relay Scans, Night Owls"),
+        )
         fillFromLegacy(migrated, legacy, fallbackLanguage = null, mangaLanguage = null) shouldBe migrated.copy(
-            number = "12.3456",
+            number = MangaOrdinal.parse("12.3456"),
             scanlators = listOf("Relay Scans", "Night Owls"),
         )
-        // A whole number loses its decimals, a letter its own
-        LegacyChapterMeta(number = "7.0").numberOver("7") shouldBe "7.0"
-        LegacyChapterMeta(number = "7a").numberOver("7") shouldBe "7a"
+        // A letter is lost there
+        LegacyChapterMeta(number = "7.0").numberOver(MangaOrdinal("7")).toString() shouldBe "7"
+        LegacyChapterMeta(number = "7a").numberOver(MangaOrdinal("7")).toString() shouldBe "7a"
         // Anything else is Mihon's own
-        legacy.numberOver("13") shouldBe "13"
+        legacy.numberOver(MangaOrdinal("13")).toString() shouldBe "13"
         legacy.scanlatorsOver(listOf("Night Owls")) shouldBe listOf("Night Owls")
-        LegacyChapterMeta(number = "nan").numberOver("12") shouldBe "12"
+        LegacyChapterMeta(number = "nan").numberOver(MangaOrdinal("12")).toString() shouldBe "12"
         LegacyChapterMeta().scanlatorsOver(emptyList()) shouldBe emptyList()
         // Restoring an older backup alike
         val backup = BackupChapter(
@@ -196,8 +200,8 @@ class LegacyPreviewTest {
         manga.stats shouldBe MangaStats(views = 5, followers = 0)
 
         val first = restored.chapters[0].toChapterImpl()
-        first.number shouldBe "12.5"
-        first.volume shouldBe "2"
+        first.number shouldBe MangaOrdinal.parse("12.5")
+        first.volume shouldBe MangaOrdinal.parse("2")
         first.scanlators shouldBe listOf("Relay Scans", "Night Owls")
         first.language shouldBe "es-419"
         first.contentAccess shouldBe ContentAccess.Scheduled(Instant.fromEpochMilliseconds(2000))

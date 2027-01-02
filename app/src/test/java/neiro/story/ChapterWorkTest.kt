@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import mihon.core.common.MangaOrdinal
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import org.junit.jupiter.api.Test
@@ -25,7 +26,7 @@ class ChapterWorkTest {
         Chapter.create().copy(
             id = it + 1L,
             url = "/$it",
-            number = "${it + 1}",
+            number = MangaOrdinal.parse("${it + 1}"),
             scanlators = listOf("Group"),
             read =
             it < read,

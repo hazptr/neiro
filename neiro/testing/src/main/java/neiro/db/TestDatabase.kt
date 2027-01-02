@@ -234,14 +234,14 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
          * migrating; with Neiro's setup in `onOpen` when [hooked]. A new [file] gets the schema the app had then.
          */
         fun mihon22(file: File, hooked: Boolean): TestDatabase {
-            if (!file.exists()) {
-                BundledSQLiteDriver().open(file.path).apply {
-                    MIHON_22.forEach { execSQL(it) }
-                    execSQL("PRAGMA user_version = 22")
-                    close()
-                }
-            }
+            if (!file.exists()) dump("mihon-schema-22.sql", version = 22, file)
             return TestDatabase(driver(file, hooked, AtVersion(22)))
+        }
+
+        /** The library of 0.21.3.50 and Next 24 in a new [file], opened as it is: nothing migrated or set up. */
+        fun next24(file: File): TestDatabase {
+            dump("next-24.sql", version = 25, file)
+            return TestDatabase(driver(file, hooked = false, AtVersion(25)))
         }
 
         /** The [file] of [mihon22] brought to Mihon's schema version 23 and set up by Neiro, as Next 19 left it. */
@@ -254,21 +254,23 @@ class TestDatabase private constructor(val driver: SqlDriver) : AutoCloseable {
         fun migrated(file: File, statements: List<String>): TestDatabase =
             TestDatabase(driver(file, hooked = true, Migration(Database.Schema.version + 1, statements)))
 
-        /** The statements of the schema dump: each ends its line with `;`, a trigger with a line `END;`. */
-        private val MIHON_22: List<String> by lazy {
-            val dump = TestDatabase::class.java.getResource("mihon-schema-22.sql")!!.readText()
-            buildList {
-                var statement = StringBuilder()
-                dump.lineSequence().filterNot { it.startsWith("--") }.forEach { line ->
+        /** The dump [name] in a new [file]. Each statement ends its line with `;`, a trigger with a line `END;`. */
+        private fun dump(name: String, version: Int, file: File) {
+            val connection = BundledSQLiteDriver().open(file.path)
+            var statement = StringBuilder()
+            TestDatabase::class.java.getResource(name)!!.readText().trimEnd().lineSequence()
+                .filterNot { it.startsWith("--") }
+                .forEach { line ->
                     statement.appendLine(line)
                     val trigger = statement.startsWith("CREATE TRIGGER")
                     if (if (trigger) line == "END;" else line.endsWith(";")) {
-                        add(statement.toString())
+                        connection.execSQL(statement.toString())
                         statement = StringBuilder()
                     }
                 }
-                check(statement.isBlank())
-            }
+            check(statement.isBlank())
+            connection.execSQL("PRAGMA user_version = $version")
+            connection.close()
         }
     }
 

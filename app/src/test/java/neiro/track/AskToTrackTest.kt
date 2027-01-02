@@ -21,7 +21,7 @@ import kotlinx.coroutines.test.testTimeSource
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker
@@ -85,7 +85,7 @@ class AskToTrackTest {
     private fun TestScope.isAsked(): Boolean = openAgain() != null
 
     private fun askedAbout(): Set<String> = world.settings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
-        ?.let(SeriesSettingsImport::decodeSet).orEmpty()
+        ?.let(StoredSet::decode).orEmpty()
 
     private val both = arrayOf(AniList to "5", MyAnimeList to "6")
 
@@ -222,7 +222,7 @@ class AskToTrackTest {
         world.settings.set(
             SeriesKey.of(manga),
             SeriesSettings.TRACKING_ASKED,
-            SeriesSettingsImport.encodeSet(setOf("shown")),
+            StoredSet.encode(setOf("shown")),
         )
         world.byName = { listOf(world.entry(aniList = 5)) }
         open() shouldBe null

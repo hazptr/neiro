@@ -10,6 +10,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import mihon.core.common.MangaOrdinal
 import neiro.place.Place
 import neiro.place.PlaceReader
 import org.junit.jupiter.api.Test
@@ -20,7 +21,9 @@ import tachiyomi.domain.manga.model.Manga
 class SeriesDownloadsTest {
 
     private val manga = Manga.create().copy(id = 1)
-    private val chapters = (1L..9L).map { Chapter.create().copy(id = it, mangaId = 1, number = "$it") }
+    private val chapters = (1L..9L).map {
+        Chapter.create().copy(id = it, mangaId = 1, number = MangaOrdinal.parse("$it"))
+    }
 
     private val manager = mockk<DownloadManager>(relaxed = true) {
         every { getQueuedDownloadsByChapterId() } returns emptyMap()
@@ -29,7 +32,7 @@ class SeriesDownloadsTest {
 
     /** The series stands at chapter 4. */
     private val places = mockk<PlaceReader> {
-        coEvery { of(any(), any(), any()) } returns Place(next = chapters[3], ahead = chapters.drop(3))
+        coEvery { of(any(), any(), any(), any()) } returns Place(next = chapters[3], ahead = chapters.drop(3))
     }
     private val downloads = SeriesDownloads(manager, places, mockk(), mockk(), mockk())
 
@@ -61,7 +64,8 @@ class SeriesDownloadsTest {
     @Test
     fun `locked chapters don't count as next ones`() = runBlocking<Unit> {
         val withLocked = chapters.map { if (it.id in 6L..7L) it.copy(contentAccess = ContentAccess.Locked) else it }
-        coEvery { places.of(any(), any(), any()) } returns Place(next = withLocked[3], ahead = withLocked.drop(3))
+        coEvery { places.of(any(), any(), any(), any()) } returns
+            Place(next = withLocked[3], ahead = withLocked.drop(3))
         downloads.start(manga, DownloadAction.NEXT_5_CHAPTERS)
         coVerify { manager.downloadChapters(manga, listOf(4L, 8, 9).map { chapters[it.toInt() - 1] }, any(), any()) }
     }

@@ -1,6 +1,7 @@
 package neiro.uploads
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import neiro.uploads.ChapterListFilter.Settings
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -10,7 +11,7 @@ class ChapterListFilterTest {
     private fun chapter(id: Long, number: Double, language: String, group: String, url: String = "/c/$id") =
         Chapter.create().copy(
             id = id,
-            number = number.toString(),
+            number = MangaOrdinal.parse(number.toString()),
             language = language,
             scanlators = listOf(group),
             url = url,
@@ -145,10 +146,10 @@ class ChapterListFilterTest {
     fun `with its language hidden the last read chapter alone doesn't make a series up to date`() {
         val all = List(3) { chapter(it + 1L, it + 1.0, "en", "A").copy(read = it == 0) }
         val hidden = settings(hidden = setOf("en"))
-        ChapterListFilter.readThrough(all, hidden, keepId = 1) shouldBe emptyList()
+        ChapterListFilter.readThrough(all, hidden, keepId = 1) { false } shouldBe emptyList()
         // One that is halfway can still be gone on with
-        ChapterListFilter.readThrough(all, hidden, keepId = 2) shouldBe listOf(all[1])
+        ChapterListFilter.readThrough(all, hidden, keepId = 2) { false } shouldBe listOf(all[1])
         val more = all + chapter(4, 4.0, "fr", "A")
-        ChapterListFilter.readThrough(more, hidden, keepId = 1) shouldBe listOf(more[0], more[3])
+        ChapterListFilter.readThrough(more, hidden, keepId = 1) { false } shouldBe listOf(more[0], more[3])
     }
 }

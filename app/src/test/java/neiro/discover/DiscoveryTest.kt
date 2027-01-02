@@ -153,9 +153,9 @@ class DiscoveryTest {
         val same = title(103).copy(trackers = mapOf(MangaTracker.AniList to "12"))
         val _ = test.exec(
             """
-            INSERT INTO manga_track(manga_id, tracker_id, remote_id, library_id, title, last_chapter_read, total_chapters,
-                status, score, remote_url, start_date, finish_date, private)
-            VALUES (2, 1, 34, NULL, '', 0, 0, 0, 0, '', 0, 0, 0)
+            INSERT INTO manga_track(manga_id, tracker_id, remote_id, library_id, title, last_read_chapter,
+                total_chapters, last_read_volume, total_volumes, status, score, remote_url, start_date, finish_date, private)
+            VALUES (2, 1, 34, NULL, '', 0, 0, 0, 0, 0, 0, '', 0, 0, 0)
             """,
         )
         val tracked = title(105).copy(trackers = mapOf(MangaTracker.MyAnimeList to "34"))

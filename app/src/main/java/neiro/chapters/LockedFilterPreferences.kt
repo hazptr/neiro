@@ -7,9 +7,9 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import neiro.library.SeriesKey
+import neiro.series.SeriesSettingStore
+import neiro.series.SeriesSettingStore.Pin
 import neiro.series.SeriesSettings
-import neiro.series.setChoiceAsDefault
-import neiro.uploads.SeriesLists
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.TriState
@@ -24,11 +24,11 @@ import tachiyomi.domain.manga.model.Manga
 @SingleIn(AppScope::class)
 class LockedFilterPreferences internal constructor(
     private val preferences: SharedPreferences,
-    private val seriesSettings: SeriesSettings,
+    private val seriesSettings: SeriesSettingStore,
 ) {
 
     @Inject
-    constructor(context: Context, seriesSettings: SeriesSettings) : this(
+    constructor(context: Context, seriesSettings: SeriesSettingStore) : this(
         PreferenceManager.getDefaultSharedPreferences(context),
         seriesSettings,
     )
@@ -58,16 +58,16 @@ class LockedFilterPreferences internal constructor(
     suspend fun copy(current: Manga, target: Manga) =
         seriesSettings.copy(SeriesKey.of(current), SeriesKey.of(target), SeriesSettings.CHAPTERS_LOCKED)
 
-    /** The chapter settings' "Set as default", as [setChoiceAsDefault] does it. */
+    /** The chapter settings' "Set as default", as [SeriesSettingStore.changeDefault] does it. */
     suspend fun setAsDefault(manga: Manga, applyToExisting: Boolean) {
         val old = byDefault.get()
         val new = filter(manga).value
-        seriesSettings.setChoiceAsDefault(
+        seriesSettings.changeDefault(
             manga,
             SeriesSettings.CHAPTERS_LOCKED,
             applyToExisting,
-            pin = old.takeIf { it != new },
-            newDefault = new,
+            pins = listOfNotNull(old.takeIf { it != new }?.let(::Pin)),
+            following = new,
             commitDefault = { preferences.edit().putString(DEFAULT_KEY, new).commit() },
             restoreDefault = { byDefault.set(old) },
         )
@@ -92,8 +92,5 @@ class LockedFilterPreferences internal constructor(
 
         private fun filterOf(value: String): TriState = TriState.entries.firstOrNull { it.value == value }
             ?: TriState.DISABLED
-
-        /** For Mihon code without a context. */
-        val instance: LockedFilterPreferences get() = SeriesLists.graph.lockedFilterPreferences
     }
 }

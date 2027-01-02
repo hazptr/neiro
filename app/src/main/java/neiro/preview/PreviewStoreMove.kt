@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
+import mihon.core.common.MangaOrdinal
 import neiro.data.db.NeiroDb
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.ChapterStatsColumnAdapter
@@ -241,8 +242,8 @@ private val MANGA_COLUMNS = listOf<Column<Manga>>(
 
 private val CHAPTER_COLUMNS = listOf<Column<Chapter>>(
     Column("remote_scanlators", true) { StringListColumnAdapter.encode(it.scanlators) },
-    Column("remote_volume", true) { it.volume },
-    Column("remote_number", true) { it.number },
+    Column("remote_volume", true) { it.volume?.toString() },
+    Column("remote_number", true) { it.number?.toString() },
     Column("remote_language", true) { it.language },
     Column("remote_content_access", false) { it.contentAccess.code.toLong() },
     Column("remote_unlock_at", false) {
@@ -281,8 +282,8 @@ private fun Map<String, Any?>.toChapter(id: Long, mangaId: Long) = Chapter.creat
     id = id,
     mangaId = mangaId,
     scanlators = StringListColumnAdapter.decode(get("remote_scanlators") as String),
-    volume = get("remote_volume") as String?,
-    number = get("remote_number") as String?,
+    volume = (get("remote_volume") as String?)?.let(MangaOrdinal::parse),
+    number = (get("remote_number") as String?)?.let(MangaOrdinal::parse),
     language = get("remote_language") as String?,
     contentAccess = ContentAccess.of(
         (get("remote_content_access") as Long).toInt(),

@@ -37,7 +37,7 @@ android {
     defaultConfig {
         applicationId = "app.mihon"
 
-        versionCode = 41
+        versionCode = 42
         versionName = "0.21.3"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
@@ -511,6 +511,7 @@ dependencies {
     // SQLDelight's runtime types (SqlDriver, SqlCursor) for Neiro's code in app
     implementation(libs.sqldelight.coroutines)
     implementation(projects.neiro.series)
+    implementation(projects.neiro.tracking)
     testImplementation(projects.neiro.testing)
 }
 
@@ -600,6 +601,7 @@ tasks.register<JavaExec>("strict") {
         "neiro/device/source",
         "neiro/series",
         "neiro/testing",
+        "neiro/tracking",
     )
     val folders = modules.flatMap { module ->
         listOf("main/java", "main/kotlin", "test/java", "test/kotlin").map { root.dir("$module/src/$it/neiro").asFile }

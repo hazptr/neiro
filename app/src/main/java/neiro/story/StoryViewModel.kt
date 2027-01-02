@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import neiro.chapters.ChapterSettings
 import neiro.live.LiveLoaders
 import neiro.live.SeriesPlace
 import neiro.live.SeriesPlaces
@@ -33,6 +34,7 @@ import neiro.track.SeriesTracks
 import neiro.track.TrackFinder
 import neiro.uploads.PickUpload
 import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracks
 import kotlin.time.Duration.Companion.milliseconds
@@ -50,6 +52,7 @@ class StoryViewModel(
     private val trackings: SeriesTrackings,
     private val chapters: ChapterRepository,
     private val ahead: SeriesAhead,
+    internal val chapterSettings: ChapterSettings,
     internal val pickUpload: PickUpload,
 ) : ViewModel() {
 
@@ -108,7 +111,10 @@ class StoryViewModel(
         isPrepared = true
         viewModelScope.launch(Dispatchers.Default) {
             val state = states.filterIsInstance<MangaViewModel.State.Success>().first()
-            inputs.compareAndSet(null, ChapterInput.of(loaders.context, state, ahead.of(state.manga.id)?.stand))
+            inputs.compareAndSet(
+                null,
+                ChapterInput.of(loaders.context, chapterSettings, state, ahead.of(state.manga.id)?.stand),
+            )
         }
     }
 
@@ -146,6 +152,14 @@ class StoryViewModel(
     /** Opens the reader where the series stands. */
     fun read(context: Context) {
         place?.read(context)
+    }
+
+    /** What [manga] has is the default from now on ([ChapterSettings.setAsDefault]), and [onDone] says so on the page. */
+    fun setAsDefault(manga: Manga, applyToExisting: Boolean, onDone: suspend () -> Unit) {
+        viewModelScope.launch {
+            chapterSettings.setAsDefault(manga, applyToExisting)
+            onDone()
+        }
     }
 
     private companion object {

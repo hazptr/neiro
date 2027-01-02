@@ -40,7 +40,9 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
+import neiro.chapters.ReadPlace
 import neiro.track.TrackFinder.LeftOut
+import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -60,10 +62,10 @@ import kotlin.time.TimeSource
 
 /**
  * Links series to their entries on trackers without anyone waiting for it: what the user picked ([track]), series he
- * had tracked by the ids their source names ([trackByIds]), and, on the trackers he has the library tracked on
- * ([TrackingAnswers]), the started series of the library whose source names an id: those a scan is at ([LibraryScan]),
- * and later ones once read or once their source names another id. An entry already on the user's list stays as it is
- * ([ListEntry]). What he took off isn't put back, and what he didn't track himself is kept in [ScanStore].
+ * had tracked by their ids ([trackByIds]), and, on the trackers he has the library tracked on ([TrackingAnswers]), the
+ * started series of the library whose ids lead there ([SeriesIds]): those a scan is at ([LibraryScan]), and later ones
+ * once read or once their source names another id. An entry already on the user's list stays as it is ([ListEntry]).
+ * What he took off isn't put back, and what he didn't track himself is kept in [ScanStore].
  */
 @Inject
 @SingleIn(AppScope::class)
@@ -240,7 +242,7 @@ class AutoTracking(
     /** The user unlinked the series [mangaId] from a tracker. Off the last one, it isn't tracked by itself any more. */
     fun onUnlinked(mangaId: Long, trackerId: Long) {
         // One that links by itself says nothing of the others
-        if (TrackFinder.trackerOf(trackerId) == null) return
+        if (siteOf(trackerId) == null) return
         appScope.launch {
             val manga = getManga.await(mangaId) ?: return@launch
             matched.remove(manga, setOf(trackerId))
@@ -282,7 +284,7 @@ class AutoTracking(
         if (line != null) {
             val named = finder.named(target).keys
             val expected = line.expected.filter {
-                TrackFinder.trackerOf(it) in named && it !in linked && !leftOut.has(it)
+                siteOf(it) in named && it !in linked && !leftOut.has(it)
             }
             lineUp(mapOf(target.id to line.copy(expected = expected)))
         } else if (picks.isNotEmpty()) {
@@ -591,9 +593,9 @@ class AutoTracking(
 
     /**
      * How a series stands now with each tracker it was to be on, by their ids, and what those said that [refused] it. It
-     * [isDone] unless one has to be asked again.
+     * [isDone] unless one has to be asked again: the one it [waitsFor] is on none of these, as the series is linked there.
      */
-    class Followed(val on: Map<Long, OnTracker>, val refused: Map<Long, String?>) {
+    class Followed(val on: Map<Long, OnTracker>, val refused: Map<Long, String?>, val waitsFor: Long? = null) {
         val isDone: Boolean get() = OnTracker.UNREACHED !in on.values
     }
 
@@ -634,9 +636,9 @@ class AutoTracking(
     private fun leaveLine(mangaId: Long) = synchronized(waiting) { waiting.hold(waiting.get() - mangaId) }
 
     /**
-     * An entry that is on one of his lists is linked as it is. Whether
-     * the new ones are private is decided once for all, when each list that may have a private one was read. Nothing waits
-     * for a tracker that he is logged out of.
+     * An entry that is on one of his lists is linked as it is. Whether the new ones are private is decided once for all,
+     * when each list that may have a private one was read, also those it is linked on: an entry may be private there since.
+     * Nothing waits for a tracker that he is logged out of.
      */
     private suspend fun track(
         manga: Manga,
@@ -650,6 +652,22 @@ class AutoTracking(
         val refused = HashMap<Long, String?>()
         val unread = missing.filterValues { it.supportsPrivateTracking }.keys.toMutableSet()
         val new = ArrayList<New>()
+        // Read only if something is to be added, as that is a request for each
+        val linked = finder.links(manga).filter { finder.tracker(it.trackerId)?.supportsPrivateTracking == true }
+        var unreadLinks: List<Track>? = null
+
+        // Where he said so himself it goes in any case
+        fun isPicked(pick: Pick) = line.isByHand && !line.isPrivate && !pick.isMatched
+
+        suspend fun isLinkRead(link: Track): Boolean {
+            val tracker = finder.loggedIn(link.trackerId)?.takeIf { it.id !in loggedOut.keys } ?: return true
+            asks(tracker)
+            val answer = answerOf(tracker) {
+                listEntry.keepPrivacy(tracker, link)
+                Link.None
+            }
+            return answer == Link.None || answer == Link.Refused(Refusal.LoggedOut)
+        }
 
         suspend fun ask(tracker: Tracker, pick: Pick, block: suspend () -> Link): Link {
             asks(tracker)
@@ -700,11 +718,13 @@ class AutoTracking(
         }
 
         suspend fun add() {
+            val waits = new.any { !isPicked(it.pick) } && !line.isPrivate && !finder.isPrivate(manga)
+            if (waits && unreadLinks == null) unreadLinks = linked.filterNot { isLinkRead(it) }
             val isPrivate = line.isPrivate || finder.isPrivate(manga)
+            val isUnread = unread.isNotEmpty() || !unreadLinks.isNullOrEmpty()
             for (it in new.toList()) {
-                // Where he said so himself it goes in any case
-                val isPicked = line.isByHand && !line.isPrivate && !it.pick.isMatched
-                if (!isPicked && !isPrivate && unread.isNotEmpty()) continue
+                val isPicked = isPicked(it.pick)
+                if (!isPicked && !isPrivate && isUnread) continue
                 new -= it
                 if (!isPicked && isPrivate && !it.tracker.supportsPrivateTracking) {
                     states -= it.tracker.id
@@ -728,13 +748,17 @@ class AutoTracking(
         val unnamed = others.keys + unread - named.keys
 
         // What isn't added waits for a list that couldn't be read
-        fun followed() = Followed(states + new.associate { it.tracker.id to OnTracker.UNREACHED }, refused)
+        fun followed() = Followed(
+            on = states + new.associate { it.tracker.id to OnTracker.UNREACHED },
+            refused = refused,
+            waitsFor = unreadLinks?.firstOrNull()?.trackerId?.takeIf { new.isNotEmpty() },
+        )
         if (unnamed.isEmpty()) return followed()
         fills.update { it + (manga.id to Fill(isAsking = true)) }
         var end: Fill? = null
         try {
             asks(null)
-            val ids = finder.ids(manga, unnamed, byLinked = line.isByHand)
+            val ids = finder.ids(manga, unnamed)
             unread.retainAll(ids.keys)
             for ((site, tracker) in others) {
                 ids[site]?.let { read(site, tracker, it, isMatched = true) }
@@ -889,7 +913,7 @@ class AutoTracking(
     }
 
     /** How far the user has read the series [mangaId] here. */
-    private suspend fun placeOf(mangaId: Long): Double = ListEntry.placeOf(getChapters.await(mangaId))
+    private suspend fun placeOf(mangaId: Long): Double = ReadPlace.of(getChapters.await(mangaId))
 
     /** What came of [block], which asks [tracker]. */
     private suspend fun answerOf(tracker: Tracker, block: suspend () -> Link): Link {
@@ -1074,35 +1098,6 @@ class AutoTracking(
     } catch (e: Throwable) {
         logcat(LogPriority.WARN, e) { "${finder.nameOf(link.trackerId)}: the list stays as it is" }
         false
-    }
-
-    /**
-     * The entry with [id] on a tracker, which is put on the user's list [isPrivate] when it is new there. [isChange]: the
-     * series is on others. [isMatched]: MangaBaka gave the id. [isInLibrary]: it was picked for one in the library, and
-     * is dropped if that leaves it. [isKept]: a scan left it to him, whatever became of that one since. One that
-     * [hasFailed] may have been refused: [said] is what the tracker said to it, and [needsLogin] that it wants the user to
-     * log in. It is for the [account] he had there, if that is known. [isThoughHidden]: he picked it while the series was
-     * locked or in incognito.
-     */
-    @Serializable
-    data class Pick(
-        val trackerId: Long,
-        val id: String,
-        val hasFailed: Boolean = false,
-        val isPrivate: Boolean = false,
-        val isChange: Boolean = false,
-        val isMatched: Boolean = false,
-        val isInLibrary: Boolean = false,
-        val said: String? = null,
-        val needsLogin: Boolean = false,
-        val isKept: Boolean = false,
-        val account: Int? = null,
-        val isThoughHidden: Boolean = false,
-    ) {
-        internal fun anew() = copy(hasFailed = false, said = null, needsLogin = false)
-
-        internal fun refusedFor(why: Refusal) =
-            copy(hasFailed = true, said = (why as? Refusal.No)?.words, needsLogin = why == Refusal.LoggedOut)
     }
 
     /**

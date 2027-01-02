@@ -7,7 +7,6 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.toList
-import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import neiro.details.Edit
 import neiro.details.GoneCovers
@@ -37,7 +36,6 @@ class EditsBackupTest {
             CategoryRepositoryImpl(data.database),
             now.history,
             now.tracks,
-            TimeZoneContext.System,
             SeriesEditBackup(data.edits, now.covers, GoneCovers(now.store)),
         )
         val made = creator(now.mangas.getFavorites(), BackupOptions()).toList().single()
@@ -53,7 +51,6 @@ class EditsBackupTest {
         FetchInterval(GetChaptersByMangaId(now.chapters)),
         now.sourceManager,
         SeriesEditBackup(data.edits, now.covers, GoneCovers(now.store)),
-        TimeZoneContext.System,
     ).restore(listOf(backup), emptyList())
 
     private suspend fun PinnedApp.stored() = data.column("SELECT edits FROM neiro_series_edit").singleOrNull()

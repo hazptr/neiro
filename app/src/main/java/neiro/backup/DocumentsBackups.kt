@@ -42,7 +42,7 @@ object DocumentsBackups {
     /** Makes an automatic backup with [write] when it goes to [folder]; null, doing nothing, for another [uri]. */
     suspend fun save(context: Context, uri: Uri, write: suspend (Uri) -> String): String? {
         if (uri != folder) return null
-        val name = BackupCreator.getFilename(context.appGraph.timeZoneContext.currentTimeZone())
+        val name = BackupCreator.getFilename()
         val made = save(DocumentsShelf(context), name, context.packageName) { write(it) }
         context.appGraph.backupPreferences.lastAutoBackupTimestamp.set(Clock.System.now().toEpochMilliseconds())
         return made

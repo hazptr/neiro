@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import neiro.chapters.isRecognizedNumber
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.ChapterUpdate
@@ -55,13 +56,15 @@ class MigrateMangaUseCase(
 
                 val maxChapterRead = prevMangaChapters
                     .filter { it.read }
-                    .maxOfOrNull { it.chapterNumber }
+                    .mapNotNull { it.number }
+                    .maxOrNull()
 
                 val chapterUpdates = mangaChapters
-                    .filter { it.isRecognizedNumber }
-                    .map { mangaChapter ->
+                    .mapNotNull { mangaChapter ->
+                        val number =
+                            mangaChapter.number?.takeIf { mangaChapter.isRecognizedNumber } ?: return@mapNotNull null
                         val prevChapter = prevMangaChapters
-                            .find { it.isRecognizedNumber && it.chapterNumber == mangaChapter.chapterNumber }
+                            .find { it.isDuplicateOf(mangaChapter) }
 
                         ChapterUpdate(mangaChapter.id) {
                             if (prevChapter != null) {
@@ -69,7 +72,7 @@ class MigrateMangaUseCase(
                                 bookmark = prevChapter.bookmark
                             }
 
-                            if (maxChapterRead != null && mangaChapter.chapterNumber <= maxChapterRead) {
+                            if (maxChapterRead != null && number <= maxChapterRead) {
                                 read = true
                             }
                         }

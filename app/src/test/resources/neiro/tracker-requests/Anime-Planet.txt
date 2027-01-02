@@ -1,0 +1,329 @@
+# A chapter is read
+- the next one
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/6/0/token
+  stored: chapter 6.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- the next one, of volume 2
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/6/0/token
+  stored: chapter 6.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- the first one
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/1/0/token
+  stored: chapter 1.0, of 10, status 2, score 0.0, from null, to null, private 0, entry 5
+- half a chapter on
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- half a chapter back
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- the last one
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, volume 1.0, status 1, score 0.0, from null, to null, private 0, entry 5
+- the last one, started and with a score
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, volume 1.0, status 1, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- past the last one
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, volume 1.0, status 1, score 0.0, from null, to null, private 0, entry 5
+- of a completed series
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, volume 1.0, status 1, score 0.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
+- the list is further than the app thinks
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 8.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- the list is behind what the app thinks
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/5/0/token
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/5/0/token
+  stored: chapter 5.0, of 10, volume 2.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- of one on hold
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/4/0/token
+  stored: chapter 4.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- the last one known, without a total
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/10/0/token
+  stored: chapter 10.0, of 0, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- the next one of a private entry
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/6/0/token
+  stored: chapter 6.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 1, entry 5
+- no longer on the list
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry 5
+  waits: 6.0 of 2026-12-21
+# A series is linked
+- not on the list, none read
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/4/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 0.0, of 10, status 4, score 0.0, from null, to null, private 0, entry null
+- not on the list, 5 read
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/5/0/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- not on the list, 5 and a half read
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/5/0/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- not on the list, 5 read and the 8th
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/5/0/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- not on the list, all read
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
+- not on the list, all read, without a total
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
+- not on the list, read past the last
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
+- on the list, none read
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- on the list, further here
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/7/0/token
+  stored: chapter 7.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- on the list, half a chapter further here
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- on the list, further there
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 7.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- on the list, all read here
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
+- planned, further here
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/5/0/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- on hold, further here
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/5/0/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- completed, further here
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
+# Neiro links a series
+- not on the list, none read
+  new on the list: true
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/4/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 0.0, of 10, status 4, score 0.0, from null, to null, private 0, entry null
+- not on the list, 5 read
+  new on the list: true
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/5/0/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from 2026-12-01, to null, private 0, entry null
+- not on the list, all read
+  new on the list: true
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/10/0/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, status 1, score 0.0, from 2026-12-01, to 2026-12-10, private 0, entry null
+- not on the list, read past the last
+  new on the list: true
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/10/0/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01, to null, private 0, entry null
+- on the list, further here
+  new on the list: false
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
+- on hold, further here
+  new on the list: false
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 3.0, of 10, status 5, score 3.5, from null, to null, private 0, entry null
+# A refresh
+- further there
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 7.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 1, entry 5
+- further here
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 3.0, of 10, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- completed there
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, volume 1.0, status 1, score 3.5, from 2026-11-01, to 2026-11-01, private 0, entry 5
+- on hold there
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, volume 1.0, status 5, score 0.0, from null, to null, private 0, entry 5
+- without a total
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 0, volume 1.0, status 2, score 0.0, from null, to null, private 0, entry 5
+- no longer on the list
+  failed: IOException
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, status 2, score 0.0, from null, to null, private 0, entry 5
+# A dialog
+- status 2
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- status 1
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, volume 1.0, status 1, score 3.5, from 2026-11-01, to 2026-12-21, private 0, entry 5
+- status 5
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/5/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, volume 1.0, status 5, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- status 3
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/3/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 5.0, of 10, volume 1.0, status 3, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- status 4
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/4/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 0.0, of 10, volume 1.0, status 4, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- status 6
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/6/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 0.0, of 10, volume 1.0, status 6, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- completed on a day
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, volume 1.0, status 1, score 3.5, from 2026-11-01, to 2026-11-01, private 0, entry 5
+- chapter 0
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/0/0/token
+  stored: chapter 0.0, of 10, volume 1.0, status 2, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- chapter 6
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/6/0/token
+  stored: chapter 6.0, of 10, volume 1.0, status 2, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- chapter 10
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  stored: chapter 10.0, of 10, volume 1.0, status 1, score 3.5, from 2026-11-01, to 2026-12-21, private 0, entry 5
+- chapter 12
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/10/0/token
+  stored: chapter 10.0, of 10, volume 1.0, status 2, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- chapter 1 of one not started
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/2/token
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/1/0/token
+  stored: chapter 1.0, of 10, status 2, score 0.0, from null, to null, private 0, entry 5
+- chapter 6 of one on hold
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/6/0/token
+  stored: chapter 6.0, of 10, volume 1.0, status 5, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- completed, without a total
+  failed: Not finished yet
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/status/manga/7/1/token
+  stored: chapter 5.0, of 0, volume 1.0, status 2, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- chapter 10, without a total
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/update/manga/7/10/0/token
+  stored: chapter 10.0, of 0, volume 1.0, status 2, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- score 3.5 ★
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/rate/manga/7/3.5/token
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 3.5, from 2026-11-01, to null, private 0, entry 5
+- no score
+  GET https://www.anime-planet.com/api/list/get/manga/7/token
+  GET https://www.anime-planet.com/api/list/rate/manga/7/0/token
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+- taken off the list
+  GET https://www.anime-planet.com/api/list/status/manga/7/0/token
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 3.5, from 2026-11-01, to null, private 0, entry 5
+# What the requests ask

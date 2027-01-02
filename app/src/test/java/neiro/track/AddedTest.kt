@@ -3,6 +3,7 @@ package neiro.track
 import eu.kanade.tachiyomi.data.database.models.Track
 import io.kotest.matchers.shouldBe
 import kotlinx.datetime.LocalDate
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.track.model.TrackDate
 import kotlin.time.Duration.Companion.hours
@@ -38,10 +39,17 @@ class AddedTest {
     }
 
     @Test
+    fun `one put there before volumes were sent has none`() {
+        val old = """{"place":7.5,"status":1,"chapter":7,"score":0.0,"isPrivate":true,"started":1,"finished":2}"""
+        Json.decodeFromString<Added>(old).volume shouldBe 0
+    }
+
+    @Test
     fun `anything he did tells`() {
         isUntouched(place = 8.0) shouldBe false
         isUntouched { status = 2 } shouldBe false
         isUntouched { last_chapter_read = 6.0 } shouldBe false
+        isUntouched { last_volume_read = 3.0 } shouldBe false
         isUntouched { score = 8.0 } shouldBe false
         isUntouched { private = true } shouldBe false
         isUntouched { started_reading_date = day(2020, 5, 1) } shouldBe false

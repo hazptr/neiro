@@ -100,12 +100,12 @@ abstract class Check {
         until("see \"$words\" gone") { Unit.takeIf { find(words)?.isEmpty() == true } }
     }
 
-    /** Taps [words] once they stand still, those nearest to the height of [beside] if there are several. */
+    /** Taps [words] once they stand still and take a tap, those nearest to the height of [beside] if there are several. */
     internal fun tap(words: String, beside: String? = null, of: String = app) {
         var before: Rect? = null
         val at = until("tap \"$words\"") {
             val height = beside?.let { find(it, of)?.firstOrNull()?.centerY() ?: return@until null }
-            val all = find(words, of)
+            val all = named(words, of)?.filter { it.takesTaps() }?.map { it.boundsInScreen() }
             val now = if (height == null) all?.firstOrNull() else all?.minByOrNull { abs(it.centerY() - height) }
             now.takeIf { it == before }.also { before = now }
         }
@@ -148,11 +148,15 @@ abstract class Check {
             ?: throw AssertionError("Couldn't $what. ${screenSays()}")
 
     /** Where [words] are, or null while the app they are [of] isn't in front. */
-    internal fun find(words: String, of: String = app): List<Rect>? {
+    internal fun find(words: String, of: String = app): List<Rect>? = named(words, of)?.map { it.boundsInScreen() }
+
+    private fun named(words: String, of: String): List<AccessibilityNodeInfo>? {
         val whole = Regex(words)
-        return front()?.takeIf { it.packageName == of }?.shown()
-            ?.filter { it.words().any(whole::matches) }?.map { it.boundsInScreen() }
+        return front()?.takeIf { it.packageName == of }?.shown()?.filter { it.words().any(whole::matches) }
     }
+
+    /** A button's words are always enabled: the button around them tells whether it is. */
+    private fun AccessibilityNodeInfo.takesTaps() = generateSequence(this) { it.parent }.all { it.isEnabled }
 
     private fun screenSays(): String {
         val front = front() ?: return "Android names no window in front"

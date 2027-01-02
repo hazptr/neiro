@@ -30,11 +30,11 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import mihon.core.common.MangaOrdinal
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
 import neiro.category.CategoryParents
 import neiro.category.NestRow
-import neiro.data.db.NeiroDb
 import neiro.db.TestDatabase
 import neiro.details.Edit
 import neiro.details.asGiven
@@ -45,6 +45,8 @@ import neiro.library.SeriesKey
 import neiro.network.networkChanges
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
+import neiro.trackers.Tracker
+import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
@@ -71,7 +73,10 @@ import eu.kanade.tachiyomi.data.database.models.Track as DbTrack
  * Nothing here reaches a site. The app's own work runs on [dispatcher]. Links are made when [work] or [scanned] is called.
  * The app's tables have the series and links too, for what asks those.
  */
-class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
+class TrackingWorld(
+    dispatcher: CoroutineDispatcher,
+    val preferences: FakeSharedPreferences = FakeSharedPreferences(tellsAtOnce = true),
+) : AutoCloseable {
 
     val appScope = CoroutineScope(dispatcher)
     private val base = TestDatabase(Dispatchers.Unconfined)
@@ -134,10 +139,9 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     /** What MangaBaka was asked, by id or by name. */
     val asked = ArrayList<String>()
-    var byId: suspend (MangaTracker, String) -> List<MangaBakaCatalog.Entry> = { _, _ -> emptyList() }
-    var byName: suspend (String) -> List<MangaBakaCatalog.Entry> = { emptyList() }
+    var byId: suspend (MangaTracker, String) -> List<CatalogEntry> = { _, _ -> emptyList() }
+    var byName: suspend (String) -> List<CatalogEntry> = { emptyList() }
 
-    val preferences = FakeSharedPreferences(tellsAtOnce = true)
     val store = AndroidPreferenceStore(preferences)
     private val settingsNow = MutableStateFlow<Map<Pair<SeriesKey, String>, String>>(emptyMap())
 
@@ -219,7 +223,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     private val getChapters = mockk<GetChaptersByMangaId> {
         coEvery { await(any(), any()) } answers {
             val id = firstArg<Long>()
-            listOf(Chapter.create().copy(read = id !in unread, number = "${readTo[id] ?: 0.0}"))
+            listOf(Chapter.create().copy(read = id !in unread, number = MangaOrdinal.parse("${readTo[id] ?: 0.0}")))
         }
     }
     private val getLibrary = mockk<GetLibraryManga> {
@@ -308,7 +312,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
             sourcesAsked += manga.id
             try {
                 val ids = bySource(manga.id)
-                if (ids.isEmpty()) SourceAsked(base.db).add(manga.id) else has(manga.copy(trackers = ids))
+                if (ids.isEmpty()) parts.sourceAsked.add(manga.id) else has(manga.copy(trackers = ids))
                 Result.success(RemoteMangaUpdate(manga, emptyList()))
             } catch (e: Exception) {
                 Result.failure(e)
@@ -317,6 +321,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     }
 
     private val listEntry = ListEntry(repository, getChapters, mockk { coEvery { await(any()) } returns emptyList() })
+    private val parts = parts()
     val said = TrackingAnswers(store, trackerManager)
     val finder = TrackFinder(
         tracks = repository,
@@ -329,10 +334,10 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         getLibrary = getLibrary,
         preferenceStore = store,
     )
-    val matched = MatchedLinks(settings, mockk<NeiroDb>(relaxed = true))
+    val matched = parts.matched
     val trackPreferences = TrackPreferences(store)
-    val scans = ScanStore(base.db, base.edits)
-    val choices = ReadyChoices(store)
+    val scans = parts.scans
+    val choices = parts.choices
     val auto = AutoTracking(
         context = context,
         appScope = appScope,
@@ -408,15 +413,18 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         getManga = getManga,
         said = said,
         finder = finder,
-        sources = ScanSources(base.db, sourceManager, getManga, finder, SourceAsked(base.db), updateFromRemote),
+        sources = ScanSources(base.db, sourceManager, getManga, finder, parts.sourceAsked, updateFromRemote),
         titles = titles,
         auto = auto,
         store = scans,
         choices = choices,
         untracked = untracked,
-        parents = parents,
+        within = TrackingBindings.providesCategoriesWithin(parents),
         preferenceStore = store,
     )
+
+    /** Tracking's own parts, as the app has them once it is opened again. */
+    fun parts() = Tracking(base.db, base.edits, settings, store)
 
     /** The app was closed and is opened again. */
     fun reopen() {
@@ -429,7 +437,7 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
     }
 
     fun link(mangaId: Long, tracker: Long, remoteId: Long, isPrivate: Boolean = false) =
-        Track(0, mangaId, tracker, remoteId, null, "", 0.0, 0, 1, 0.0, "", null, null, isPrivate)
+        Track(0, mangaId, tracker, remoteId, null, "", 0.0, 0.0, 0, 0, 1, 0.0, "", null, null, isPrivate)
 
     fun manga(id: Long, vararg ids: Pair<MangaTracker, String>, called: String = "Harbour") = Manga.create().copy(
         id = id,
@@ -478,8 +486,8 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
 
     private suspend fun putLink(link: Track) = base.exec(
         """
-        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
-            total_chapters, status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0)
+        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_read_chapter,
+            total_chapters, last_read_volume, total_volumes, status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0, 0, 0)
         """,
         link.mangaId,
         link.trackerId,
@@ -500,12 +508,12 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         called: String = "Harbour",
         id: Long = 9,
         type: String = "manga",
-    ) = MangaBakaCatalog.Entry(
+    ) = CatalogEntry(
         id = id,
         type = type,
         title = called,
         source = mapOf("anilist" to aniList, "my_anime_list" to mal, "shikimori" to shikimori)
-            .mapValues { (_, id) -> id?.let { MangaBakaCatalog.SourceId(JsonPrimitive(it)) } },
+            .mapValues { (_, id) -> id?.let { CatalogEntry.SourceId(JsonPrimitive(it)) } },
     )
 
     /** The links of the series [mangaId], as tracker to entry. */
@@ -570,4 +578,13 @@ class TrackingWorld(dispatcher: CoroutineDispatcher) : AutoCloseable {
         val PRIVATE = setOf(2L)
         val WORDS = mapOf(1L to MR.strings.reading, 2L to MR.strings.completed)
     }
+}
+
+/** One of the user's trackers, for what goes by the contract alone. */
+fun contractTracker(id: Long): Tracker = object : Tracker {
+    override val id = id
+    override val site = siteOf(id)
+    override val name = "$id"
+    override val canBePrivate = false
+    override val isLoggedIn = true
 }

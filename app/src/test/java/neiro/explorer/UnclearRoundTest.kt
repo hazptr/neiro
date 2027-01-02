@@ -1,6 +1,7 @@
 package neiro.explorer
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import neiro.downloads.FolderRef
 import neiro.downloads.UnclearChoice
 import org.junit.jupiter.api.Test
@@ -61,9 +62,9 @@ class UnclearRoundTest {
 
     private fun choice(name: String, number: String?, before: String? = null) = UnclearChoice(
         manga = Manga.create(),
-        chapter = Chapter.create().copy(name = name, number = number),
+        chapter = Chapter.create().copy(name = name, number = number?.let(MangaOrdinal::parse)),
         isDownloaded = false,
-        before = before?.let { Chapter.create().copy(number = it) },
+        before = before?.let { Chapter.create().copy(number = MangaOrdinal.parse(it)) },
     )
 
     @Test

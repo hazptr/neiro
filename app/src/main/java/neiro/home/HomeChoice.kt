@@ -34,6 +34,10 @@ data class Away(val count: Int, val unit: Unit) {
 val Manga.nextChapter: LocalDate?
     get() = nextUpdate?.takeIf { status in HomeChoice.GOING_ON }
 
+/** The day there is more to read of a series that is up to date: when the next chapter [opens], else [nextChapter]. */
+fun Manga.nextToRead(opens: Instant?): LocalDate? =
+    opens?.toLocalDateTime(TimeZoneContext.System.currentTimeZone())?.date ?: nextChapter
+
 /** Which series Home shows, and where. Times are in epoch milliseconds. */
 object HomeChoice {
 
@@ -101,8 +105,7 @@ object HomeChoice {
 
     /** Whether [candidate] is read to its end, not long ago, and its next chapter is expected [soon]. */
     fun isWaiting(candidate: HomeCandidate, now: Long, soon: LongRange): Boolean = candidate.manga.favorite &&
-        candidate.place.next == null &&
-        candidate.place.anchor != null &&
+        candidate.place.isReadToEnd &&
         (candidate.lastRead ?: 0) >= now - STOPPED.inWholeMilliseconds &&
         candidate.manga.nextChapter?.toEpochDays()?.let { it in soon } == true
 

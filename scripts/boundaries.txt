@@ -14,12 +14,7 @@ fetches neiro/app/LauncherIcon.kt IconPreferences.instance
 fetches neiro/browse/BrowseHome.kt BrowseGraph
 fetches neiro/browse/StoreRows.kt AddStoreGraph
 fetches neiro/category/NestedCategoryList.kt CategoryNestingGraph
-fetches neiro/chapters/LockedFilterPreferences.kt SeriesLists
 fetches neiro/chapters/NearbyChapters.kt HomeGraph
-fetches neiro/chapters/RememberChapterSheet.kt ChapterLanguageGraph
-fetches neiro/chapters/RememberChapterSheet.kt ChapterOrderPreferences.instance
-fetches neiro/chapters/RememberChapterSheet.kt ChapterUploadsGraph
-fetches neiro/chapters/RememberChapterSheet.kt LockedFilterPreferences.instance
 fetches neiro/downloads/DownloadIndicator.kt QueueSightsGraph
 fetches neiro/downloads/FailedChapters.kt QueueSightsGraph
 fetches neiro/downloads/HiddenDownloads.kt NotOnSource
@@ -92,7 +87,6 @@ fetches neiro/migration/MoveDownloadsToTarget.kt NotOnSource
 fetches neiro/migration/MoveDownloadsToTarget.kt matchGraph()
 fetches neiro/migration/MovePicked.kt NotOnSource  # moved, from DownloadsExplorer
 fetches neiro/oldmusic/OldMusicUi.kt OldMusicGraph
-fetches neiro/preview/ChapterLanguageSettings.kt ChapterLanguageGraph
 fetches neiro/reader/AutomaticModeUi.kt AutomaticModeGraph
 fetches neiro/settings/AppearanceScreen.kt HomePreferences.instance
 fetches neiro/settings/AppearanceScreen.kt LookPreferences.instance
@@ -130,16 +124,10 @@ fetches neiro/setup/SetupWays.kt HomeUiGraph
 fetches neiro/setup/SetupWays.kt LookPreferences.instance
 fetches neiro/setup/SetupWays.kt Setup.instance
 fetches neiro/story/ChapterOrderPreferences.kt ChapterOrderGraph
-fetches neiro/story/ChapterWork.kt ChapterOrderPreferences.instance
 fetches neiro/story/ChapterWork.kt NotOnSource
 fetches neiro/story/CoverFlight.kt HomeGraph  # moved
 fetches neiro/story/CoverFlight.kt HomePreferences.instance  # moved
-fetches neiro/story/OrderWord.kt ChapterOrderPreferences.instance
-fetches neiro/story/Story.kt ChapterOrderPreferences.instance
 fetches neiro/story/Story.kt HomePreferences.instance
-fetches neiro/thumbnails/ChapterThumbnails.kt ChapterThumbnailPreferences.instance
-fetches neiro/thumbnails/ChapterThumbnails.kt ChapterThumbnailsGraph
-fetches neiro/thumbnails/RememberChapterThumbnails.kt ChapterThumbnailsGraph
 fetches neiro/track/AnimePlanetLoginActivity.kt appGraph
 fetches neiro/track/LinkingFirst.kt SourceLinkGraph
 fetches neiro/track/MatchSheet.kt AutoTrackingGraph
@@ -152,7 +140,6 @@ fetches neiro/track/TrackPage.kt appGraph.trackerManager
 fetches neiro/track/TrackingSettings.kt AutoTrackingGraph
 fetches neiro/track/TrackingSettings.kt appGraph.trackerManager
 fetches neiro/track/TrackingSheet.kt AutoTrackingGraph
-fetches neiro/track/TrackingSheet.kt appGraph.timeZoneContext
 fetches neiro/updates/LibraryUpdatesRow.kt updatesGraph()  # moved
 fetches neiro/updates/LibraryUpdatesScreen.kt updatesGraph()
 fetches neiro/updates/SeriesUpdateNotice.kt updatesGraph()
@@ -164,8 +151,5 @@ fetches neiro/uploads/GroupListScreen.kt ChapterUploadsGraph
 files neiro/match/MatchDownloads.kt com.hippo.unifile.UniFile
 files neiro/migration/MoveDownloadsToTarget.kt com.hippo.unifile.UniFile
 tables neiro/migrators/MigratorStore.kt neiro_source_asked
-tables neiro/series/SeriesDefaults.kt neiro_series_setting
-tables neiro/story/ChapterOrderPreferences.kt neiro_series_setting
-tables neiro/track/MatchedLinks.kt neiro_series_setting
 tables neiro/track/ScanSources.kt neiro_source_asked
 tables neiro/track/ScanStore.kt neiro_title_match

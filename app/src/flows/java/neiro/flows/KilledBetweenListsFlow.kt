@@ -2,8 +2,8 @@ package neiro.flows
 
 import neiro.flows.Sites.Companion.ANILIST
 import neiro.flows.Sites.Companion.MYANIMELIST
-import neiro.track.AutoTracking.Pick
 import neiro.track.AutoTrackingGraph
+import neiro.track.Pick
 import org.junit.Assert.assertEquals
 import kotlin.time.Duration.Companion.minutes
 

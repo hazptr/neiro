@@ -1,9 +1,11 @@
 package neiro.downloads
 
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
+import neiro.chapters.toChapterNumber
 import neiro.preview.NO_LANGUAGE
 import neiro.uploads.ChapterUploads
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.chapter.model.toChapterNumber
 
 /**
  * What makes two chapter rows the same chapter, for every place that moves a download onto another row without asking:
@@ -73,7 +75,7 @@ object ChapterIdentity {
 
     /** [chapter]'s volume, from its volume or else its name, numbers written one way; null when it names none. */
     fun volumeOf(chapter: Chapter): String? {
-        val volume = chapter.volume?.trim()?.takeIf { it.isNotEmpty() && !it.equals(Chapter.NAN, ignoreCase = true) }
+        val volume = chapter.volume?.takeIf { it.isKnown }?.toString()
             ?: volumeInName.find(chapter.name.lowercase())?.groupValues?.get(1)
             ?: return null
         val number = volume.lowercase().toChapterNumber()

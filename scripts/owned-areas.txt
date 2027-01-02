@@ -1,0 +1,16 @@
+# What of Mihon's is Neiro's own by now, area by area (PORTING.md, "Owned areas"). scripts/owned-areas reads it.
+#
+#   area <name>
+#   old <path>     where Mihon has it: a file, or a folder with a / at its end
+#   new <path>     where its code is now, as git follows a moved file and puts Mihon's lines into ours without a word
+#   seen <commit>  the Mihon commit up to which its changes there were looked at: each one copied, or not needed
+#   open <commit> <what, and which step takes it>
+#
+# An area without paths isn't taken yet.
+
+area files
+seen 465689475788040c22005ea8711081c732849526
+open 63a691cc9 ComicInfo.xml in the series' folder, left out of Mihon's download code until step 9b: the write in Downloader.createComicInfoFiles, and "a folder with only that is empty" in DownloadManager.deleteChapters. SeriesFiles and StoredFolders ask for truly empty
+
+area tracking
+seen 465689475788040c22005ea8711081c732849526

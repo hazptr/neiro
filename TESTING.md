@@ -136,7 +136,7 @@ Run what this says, once for all that goes into a release, and write down what y
 | Changed | Checks | By hand |
 |---|---|---|
 | Anything | Update | |
-| What is stored, or moved on an update | Update, and the new data joins it once a released version has it ([PORTING.md](PORTING.md)) | |
+| What is stored, or moved on an update | Update, and the new data joins it once a released version has it ([docs/data.md](docs/data.md#backups)) | |
 | The reader, how pages load, the image decoder | Readers | |
 | The HQ reader or its viewer library | Readers, Swipes, and on the PC: `./gradlew neiroFlows --args="ReaderTouchFlow"` | Thumb |
 | Downloads, their queue, its notifications | Downloads | |

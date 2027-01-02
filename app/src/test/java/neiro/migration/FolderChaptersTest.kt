@@ -2,6 +2,7 @@ package neiro.migration
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import neiro.chapters.chapterNumber
 import org.junit.jupiter.api.Test
 
 class FolderChaptersTest {

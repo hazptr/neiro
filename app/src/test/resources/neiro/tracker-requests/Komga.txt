@@ -1,0 +1,193 @@
+# A chapter is read
+- the next one
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":6.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 6.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- the next one, of volume 2
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":6.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 6.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- the first one
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":1.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 1.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- half a chapter on
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":5.5}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.5, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- half a chapter back
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- the last one
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":10.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 10.0, of 10, status 3, score -1.0, from null, to null, private 0, entry 5
+- the last one, started and with a score
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":10.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 10.0, of 10, status 3, score -1.0, from null, to null, private 0, entry 5
+- past the last one
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":12.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 12.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- of a completed series
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":11.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 11.0, of 10, status 3, score -1.0, from null, to null, private 0, entry 5
+- the list is further than the app thinks
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 8.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- the list is behind what the app thinks
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":5.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+# A series is linked
+- none read, none there
+  marks read here: 0
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":0.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 0.0, of 10, status 1, score -1.0, from null, to null, private 0, entry null, id 0
+- 5 read, none there
+  marks read here: 0
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":5.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.0, of 10, status 2, score -1.0, from null, to null, private 0, entry null, id 0
+- none read, 5 there
+  marks read here: 5
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":5.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.0, of 10, status 2, score -1.0, from null, to null, private 0, entry null, id 0
+- 5 and a half read, 5 there
+  marks read here: 0
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":5.5}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.5, of 10, status 2, score -1.0, from null, to null, private 0, entry null, id 0
+- all read, 5 there
+  marks read here: 0
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":10.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 10.0, of 10, status 3, score -1.0, from null, to null, private 0, entry null, id 0
+# A refresh
+- further there
+  marks read here: 0
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":7.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 7.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- further here
+  marks read here: 0
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":3.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 3.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- completed there
+  marks read here: 0
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":10.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 10.0, of 10, status 3, score -1.0, from null, to null, private 0, entry 5
+- further here, and read
+  marks read here: 0
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":5.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+# A dialog
+- status 1
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":5.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
+- status 2
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":5.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+- status 3
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":10.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+- completed on a day
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":10.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
+- chapter 0
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":0.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 0.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+- chapter 6
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":6.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 6.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+- chapter 10
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":10.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+- chapter 12
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":12.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 12.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+- chapter 1 of one not started
+  PUT http://home:5000/api/v2/series/7/read-progress/tachiyomi {"lastBookNumberSortRead":1.0}
+  GET http://home:5000/api/v1/series/7
+  GET http://home:5000/api/v2/series/7/read-progress/tachiyomi
+  stored: chapter 1.0, of 10, status 2, score 0.0, from null, to null, private 0, entry 5
+# What the requests ask

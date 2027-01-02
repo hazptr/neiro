@@ -83,7 +83,8 @@ class DownloadCostTest {
         listings { now.index.awaitIndex() } shouldBe 5
         listings { now.downloaded(1).size shouldBe 20 } shouldBe 0
         chapter(10_021, 1, 21)
-        listings { now.download(10_021) } shouldBe 3
+        // Its own once more for how many pages it has, which its ComicInfo says
+        listings { now.download(10_021) } shouldBe 4
         now.downloaded(1).size shouldBe 21
         storage.names("/Northwind (EN)/Series 1").last() shouldBe "Chapter 21"
     }

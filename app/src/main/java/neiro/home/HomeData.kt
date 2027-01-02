@@ -27,6 +27,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
+import neiro.chapters.toChapterNumber
 import neiro.data.db.NeiroDb
 import neiro.details.SeriesEditStore
 import neiro.downloads.DownloadedOnly
@@ -41,7 +44,6 @@ import neiro.series.SeriesSettings
 import neiro.updates.NewChapters
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.chapter.model.toChapterNumber
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
 import tachiyomi.domain.manga.model.Manga
@@ -366,7 +368,7 @@ class HomeData internal constructor(
             val shown = when {
                 last?.place?.next != null -> listOf(last) + others
                 others.isNotEmpty() -> others
-                else -> listOfNotNull(last?.takeIf { it.place.anchor != null })
+                else -> listOfNotNull(last?.takeIf { it.place.isReadToEnd })
             }
             return series(shown + caughtUp(minOf(HomeChoice.WAITING_MAX, HomeChoice.ROW_MAX - shown.size), shown))
         }

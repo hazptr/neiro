@@ -3,6 +3,7 @@ package neiro.home
 import io.kotest.matchers.shouldBe
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import mihon.core.common.MangaOrdinal
 import neiro.library.SeriesKey
 import neiro.place.Place
 import neiro.place.ReadMark
@@ -26,7 +27,7 @@ class HomeChoiceTest {
             change(
                 Chapter.create().copy(
                     id = it.toLong(),
-                    number = it.toString(),
+                    number = MangaOrdinal.parse(it.toString()),
                     read = it <= read,
                     dateFetch = Instant.fromEpochMilliseconds(ago(fetched)),
                 ),
@@ -37,7 +38,8 @@ class HomeChoiceTest {
 
     private fun mark(id: Long, seconds: Int = 60, moved: Boolean = false) = ReadMark(id, now, seconds * 1000L, moved)
 
-    private fun place(chapters: List<Chapter>, vararg marks: ReadMark) = Place.of(chapters, chapters, marks.toList())
+    private fun place(chapters: List<Chapter>, vararg marks: ReadMark) =
+        Place.of(chapters, chapters, marks.toList(), Instant.fromEpochMilliseconds(now), held = emptySet())
 
     private fun candidate(place: Place, lastRead: Int? = 1, favorite: Boolean = true) = HomeCandidate(
         manga = Manga.create().copy(favoriteAt = Instant.fromEpochMilliseconds(ago(500)).takeIf { favorite }),
@@ -132,7 +134,7 @@ class HomeChoiceTest {
     @Test
     fun `uploads of a chapter near the place count once and all stand there`() {
         // Two uploads of each chapter
-        val chapters = chapters(20, read = 0) { it.copy(number = ((it.id + 1) / 2).toString()) }
+        val chapters = chapters(20, read = 0) { it.copy(number = MangaOrdinal("${(it.id + 1) / 2}")) }
         place(chapters).near().map { it.id } shouldBe (1L..14L).toList()
     }
 

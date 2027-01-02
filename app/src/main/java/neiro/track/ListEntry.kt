@@ -1,6 +1,7 @@
 package neiro.track
 
 import dev.zacsweers.metro.Inject
+import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -8,13 +9,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.chapters.ReadPlace
 import neiro.network.FailedAnswers
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
-import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.track.repository.TrackRepository
 import kotlin.time.Clock
+import tachiyomi.domain.track.model.Track as Link
 
 /**
  * Links a series to a tracker's entry without anyone looking: unlike Mihon's own linking, which sets an entry that is
@@ -50,9 +52,18 @@ class ListEntry(
             isNew
         }
 
+    /**
+     * Has [link] be private here too if its entry is on the list of [tracker] by now: the user may have set that on the
+     * site. Throws when the list can't be read.
+     */
+    suspend fun keepPrivacy(tracker: Tracker, link: Link) {
+        val entry = link.toDbTrack()
+        if (readList(tracker, entry) && entry.private && !link.private) tracks.upsert(link.copy(private = true))
+    }
+
     private suspend fun add(tracker: Tracker, entry: Track, mangaId: Long) {
         val chapters = getChapters.await(mangaId)
-        val here = placeOf(chapters)
+        val here = ReadPlace.of(chapters)
         val place = atMost(here, entry)
         entry.last_chapter_read = place
         val isStarted = chapters.any { it.read }
@@ -94,23 +105,12 @@ class ListEntry(
             entry.copyPersonalFrom(listed)
             entry.library_id = listed.library_id ?: entry.library_id
             if (listed.total_chapters > 0) entry.total_chapters = listed.total_chapters
+            if (listed.total_volumes > 0) entry.total_volumes = listed.total_volumes
             true
         }
 
         /** What of [place] can be sent for [entry]: some trackers refuse more chapters than they know of. */
         fun atMost(place: Double, entry: Track): Double =
             if (entry.total_chapters > 0) minOf(place, entry.total_chapters.toDouble()) else place
-
-        /** How far [chapters] are read, as Mihon counts: up to the first one left out. */
-        fun placeOf(chapters: List<Chapter>): Double = placeIn(chapters.map { it.chapterNumber to it.read })
-
-        /** [placeOf] chapters by their numbers, each with whether it is read. */
-        fun placeIn(chapters: List<Pair<Double, Boolean>>): Double = chapters
-            .filter { (number, _) -> number >= 0 }
-            .groupBy({ it.first }, { it.second })
-            .toSortedMap()
-            .entries
-            .takeWhile { (_, read) -> true in read }
-            .lastOrNull()?.key ?: 0.0
     }
 }

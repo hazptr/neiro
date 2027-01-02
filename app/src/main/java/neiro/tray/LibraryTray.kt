@@ -192,7 +192,7 @@ class LibraryTray(
         val series = item.libraryManga
         val manga = series.manga
         val width = remember(tray) { floatArrayOf(0f) }
-        val known = known(series, item.sourceLanguage)
+        val known = known(series, item.language)
         TrayPanel(
             series = known,
             place = tray.content,

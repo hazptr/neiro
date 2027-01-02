@@ -28,8 +28,11 @@ import eu.kanade.presentation.components.RadioMenuItem
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Search
+import neiro.chapters.ChapterSettings
 import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.chapters.sortModeLabel
 import neiro.library.SeriesKey
 import neiro.look.AlertDialog
@@ -43,10 +46,9 @@ import kotlin.math.abs
 
 /** Whether [manga]'s chapters are listed from your place. */
 @Composable
-internal fun rememberFromPlace(manga: Manga): Boolean {
-    val preferences = ChapterOrderPreferences.instance
-    val changes = remember(SeriesKey.of(manga), manga.chapterFlags) { preferences.changes(manga) }
-    return changes.collectAsState(remember(changes) { preferences.isFromPlace(manga) }).value
+internal fun rememberFromPlace(settings: ChapterSettings, manga: Manga): Boolean {
+    val changes = remember(SeriesKey.of(manga), manga.chapterFlags) { settings.fromPlaceChanges(manga) }
+    return changes.collectAsState(remember(changes) { settings.isFromPlace(manga) }).value
 }
 
 /** Always "Sort": the numbers under it show how the chapters are ordered, its menu says it. */

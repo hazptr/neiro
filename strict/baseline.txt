@@ -178,8 +178,6 @@ app/src/main/java/neiro/series/SeriesSettings.kt ForbiddenMethodCall SeriesSetti
 app/src/main/java/neiro/series/SeriesSettings.kt KotlinWarning SeriesSettings$db.onMihonChange("manga") { queue(reloadQueued, Op.Reload) }
 app/src/main/java/neiro/series/SeriesSettingsBackup.kt ImplicitDefaultLocale SeriesSettingsBackup$json.decodeFromString(Format.serializer(), text).format
 app/src/main/java/neiro/setup/Restore.kt UnusedPrivateProperty Restore$val
-app/src/main/java/neiro/story/ChapterOrderPreferences.kt KotlinWarning ChapterOrderPreferences$pin(false, newSort)
-app/src/main/java/neiro/story/ChapterOrderPreferences.kt KotlinWarning ChapterOrderPreferences$pin(true, oldSort)
 app/src/main/java/neiro/story/StoryTop.kt UnusedImport import androidx.compose.material3.Button
 app/src/main/java/neiro/tray/LibraryTray.kt KotlinWarning LibraryTray$val _ = withFrameNanos {}
 app/src/main/java/neiro/updates/UpdatesFeed.kt DoubleMutabilityForCollection var opened by rememberSaveable { mutableStateOf(ArrayList<String>()) }
@@ -273,7 +271,6 @@ data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$setVer
 data/src/main/java/neiro/data/db/NeiroSchema.kt KotlinWarning NeiroSchema$setVersion(table.name, table.version.toLong())
 data/src/main/java/neiro/readinglog/ReadingLog.kt KotlinWarning ReadingLog$dropEmptySeries()
 neiro/series/src/main/java/neiro/uploads/UploadChoice.kt UnusedPrivateProperty UploadChoice$val
-neiro/testing/src/main/java/neiro/db/TestDatabase.kt KotlinWarning TestDatabase.Companion$var statement = StringBuilder()
 presentation-core/src/main/java/neiro/look/line/LineParts.kt UnusedImport import androidx.compose.animation.core.tween
 presentation-core/src/main/java/neiro/look/line/LineParts.kt UnusedImport import neiro.look.LookEasing
 presentation-core/src/main/java/neiro/scroll/Scroller.kt LambdaParameterInRestartableEffect thumbAllowed: () -> Boolean

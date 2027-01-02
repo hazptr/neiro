@@ -11,7 +11,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.TimeZoneContext
 import neiro.db.TestDatabase
 import neiro.readinglog.ReadingLog
 import org.junit.jupiter.api.AfterEach
@@ -29,7 +28,7 @@ class SeriesEditStoreTest {
 
     private val t = TestDatabase()
     private val edits = t.edits
-    private val mangas = MangaRepositoryImpl(t.database, TimeZoneContext.System, edits)
+    private val mangas = MangaRepositoryImpl(t.database, edits)
     private val history = HistoryRepositoryImpl(t.database, ReadingLog(t.db), edits)
     private val updates = UpdatesRepositoryImpl(t.database, edits)
 

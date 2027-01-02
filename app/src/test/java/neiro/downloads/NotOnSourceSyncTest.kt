@@ -23,8 +23,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.TimeZoneContext
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import neiro.chapters.isRecognizedNumber
 import neiro.library.SeriesKey
 import neiro.migration.DownloadFolders
 import org.junit.jupiter.api.AfterEach
@@ -64,7 +64,6 @@ class NotOnSourceSyncTest {
         libraryPreferences = mockk {
             every { markDuplicateReadChapterAsRead } returns mockk { every { get() } returns emptySet() }
         },
-        timeZoneContext = TimeZoneContext.System,
     )
 
     @BeforeEach
@@ -540,9 +539,9 @@ class NotOnSourceSyncTest {
         row("/c3").sourceOrder shouldBe row("/c4").sourceOrder
 
         val bySource = manga.copy(chapterFlags = Manga.CHAPTER_SORTING_SOURCE)
-        val list = db.sortedWith(getChapterSort(bySource, sortDescending = true)).map { it.url }
+        val list = db.sortedWith(getChapterSort(bySource, db, sortDescending = true)).map { it.url }
         list shouldBe listOf("/c7", "/c6", "/c5", "/c4", "/c3", "/c1")
-        val reader = db.sortedWith(getChapterSort(bySource, sortDescending = false)).map { it.url }
+        val reader = db.sortedWith(getChapterSort(bySource, db, sortDescending = false)).map { it.url }
         reader shouldBe listOf("/c1", "/c3", "/c4", "/c5", "/c6", "/c7")
 
         // An unchanged list stays a no-op
@@ -595,9 +594,9 @@ class NotOnSourceSyncTest {
         row("/extra").sourceOrder shouldBe row("/c11").sourceOrder
 
         val bySource = manga.copy(chapterFlags = Manga.CHAPTER_SORTING_SOURCE)
-        val list = db.sortedWith(getChapterSort(bySource, sortDescending = true)).map { it.url }
+        val list = db.sortedWith(getChapterSort(bySource, db, sortDescending = true)).map { it.url }
         list.subList(list.indexOf("/c11"), list.indexOf("/c11") + 3) shouldBe listOf("/c11", "/extra", "/c10")
-        val reader = db.sortedWith(getChapterSort(bySource, sortDescending = false)).map { it.url }
+        val reader = db.sortedWith(getChapterSort(bySource, db, sortDescending = false)).map { it.url }
         reader.subList(reader.indexOf("/c10"), reader.indexOf("/c10") + 3) shouldBe listOf("/c10", "/extra", "/c11")
     }
 
@@ -817,8 +816,8 @@ class NotOnSourceSyncTest {
     }
 
     private val bySource = manga.copy(chapterFlags = Manga.CHAPTER_SORTING_SOURCE)
-    private fun listOrder() = db.sortedWith(getChapterSort(bySource, sortDescending = true)).map { it.url }
-    private fun readerOrder() = db.sortedWith(getChapterSort(bySource, sortDescending = false)).map { it.url }
+    private fun listOrder() = db.sortedWith(getChapterSort(bySource, db, sortDescending = true)).map { it.url }
+    private fun readerOrder() = db.sortedWith(getChapterSort(bySource, db, sortDescending = false)).map { it.url }
 
     @Test
     fun `two unnumbered kept rows under one chapter keep their order both ways`() {
