@@ -489,6 +489,8 @@
     <string name="neiro_sources_unreachable">Can\'t reach the stores</string>
     <string name="neiro_store">Neiro\'s store</string>
     <string name="neiro_store_adding">Adding</string>
+    <string name="neiro_store_address">Store address</string>
+    <string name="neiro_store_not_one">Not a store</string>
     <string name="neiro_store_unreachable">Can\'t reach it</string>
     <string name="neiro_look">Look</string>
     <string name="neiro_look_material">Material</string>

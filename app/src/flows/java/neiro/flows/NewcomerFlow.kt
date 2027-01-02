@@ -12,6 +12,10 @@ class NewcomerFlow : Flow() {
         write("nightjar")
         see("No sources yet")
         seeNo("No results found")
-        see("Add a store")
+        tap("Add a store")
+        write("${Sites.STORE}/index.pb", into = "Store address")
+        tap("Add")
+        // That of the test
+        see("Can't reach it")
     })
 }

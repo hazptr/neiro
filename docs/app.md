@@ -48,6 +48,8 @@ A device that is offline says so, whatever a source made of the error (`OfflineE
 - **Every class an extension may make needs a keep rule** in `source-api/consumer-proguard.pro`, or the shrunk app changes its
   constructor and the extension fails. Debug builds don't show it.
 - `ExtensionAutoUpdates` only updates where Android won't ask. Those are left out of the notification.
+- A store is added in one dialog wherever that is (`AddStoreDialog`), which says why it couldn't be in our words
+  (`storeProblem`). After one from a link Browse opens with the sources to get.
 - Source migrators (`SourceMigratorRunner`) run once an extension's new version is loaded.
 - Related titles are asked for by reflection (`RelatedTitlesSupport`), so `source-api` stays Mihon's.
 - `TrustedSigners` has the keys of the stores that are trusted from the start.

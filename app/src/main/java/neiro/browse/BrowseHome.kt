@@ -155,6 +155,10 @@ private fun BrowseHome() {
         query = ""
         chosen = UPDATES
     }
+    ResultEffect<GetSourcesEvent> {
+        getSources = true
+        query = ""
+    }
     // Back to all once they are through. The app may have been started for them, then the stores tell first
     var updatesSeen by remember(chosen) { mutableStateOf(false) }
     LaunchedEffect(chosen, hasUpdates) {
