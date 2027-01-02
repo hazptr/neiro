@@ -95,7 +95,6 @@ class PlaceReader(
         // The upload last read in, or the one picked for its chapter since
         val last = opened.firstOrNull()
         val picked = last?.let { ChapterListFilter.picked(counted, settings, it.chapterId) }
-            ?.takeUnless(::isLocked)
         val shown = ChapterListFilter
             .readThrough(counted, settings, keepId = picked?.id ?: last?.chapterId, ::isLocked)
             .sortedWith(getChapterSort(manga, sortDescending = false))

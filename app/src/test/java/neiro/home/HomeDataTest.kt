@@ -291,31 +291,26 @@ class HomeDataTest {
     }
 
     @Test
-    fun `read up to a locked chapter a series is caught up until the day it opens`() = runBlocking<Unit> {
-        series(1, lastRead = 2)
+    fun `with the next chapter locked a series is off Home until it opens`() = runBlocking<Unit> {
+        // Read last, and with a chapter expected soon
         caughtUp(2, lastRead = 1, due = 1)
         val opens = Instant.fromEpochMilliseconds(now) + 3.days
         val chapters = (1L..7L).map {
             val chapter = Chapter.create().copy(id = 200 + it, mangaId = 2, number = "$it", read = it <= 5)
-            if (chapter.read) chapter else chapter.copy(contentAccess = ContentAccess.Scheduled(opens))
+            // The newest is free
+            if (it == 6L) chapter.copy(contentAccess = ContentAccess.Scheduled(opens)) else chapter
         }
         fun place(at: Instant) =
             Place.of(chapters, chapters, listOf(ReadMark(205, ago(1), 60_000)), at, held = emptySet())
         places[2] = place(Instant.fromEpochMilliseconds(now))
         ready()
-        val home = content()
-        home.reading.ids() shouldBe listOf(1L, 2L)
-        home.reading.last() shouldBe home.reading.last().copy(
-            chapterId = 205,
-            isUpToDate = true,
-            expected = dayIn(3),
-            left = 0,
-            newCount = 0,
-            minutes = null,
-        )
+        content().reading.ids() shouldBe emptyList()
+        series(1, lastRead = 2)
+        test.db.mihonChanged("chapter")
+        content { it.complete && it.reading.isNotEmpty() }.reading.ids() shouldBe listOf(1L)
         places[2] = place(opens)
         test.db.mihonChanged("chapter")
-        val first = content { it.complete && it.reading.first().mangaId == 2L }.reading.first()
+        val first = content { it.complete && it.reading.firstOrNull()?.mangaId == 2L }.reading.first()
         first.chapterId shouldBe 206
         first.left shouldBe 2
     }
