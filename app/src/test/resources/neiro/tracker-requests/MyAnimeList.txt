@@ -40,6 +40,10 @@
   GET https://api.myanimelist.net/v2/manga/7?fields=num_volumes,num_chapters,my_list_status{start_date,finish_date}
   PUT https://api.myanimelist.net/v2/manga/7/my_list_status status=reading&is_rereading=false&score=0.0&num_volumes_read=1&num_chapters_read=5
   stored: chapter 5.0, of 10, volume 1.0, of volumes 3, status 1, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  GET https://api.myanimelist.net/v2/manga/7?fields=num_volumes,num_chapters,my_list_status{start_date,finish_date}
+  PUT https://api.myanimelist.net/v2/manga/7/my_list_status status=reading&is_rereading=false&score=0.0&num_volumes_read=2&num_chapters_read=5
+  stored: chapter 5.0, of 10, volume 2.0, of volumes 3, status 1, score 0.0, from null, to null, private 0, entry 5
 - of one on hold
   GET https://api.myanimelist.net/v2/manga/7?fields=num_volumes,num_chapters,my_list_status{start_date,finish_date}
   PUT https://api.myanimelist.net/v2/manga/7/my_list_status status=reading&is_rereading=false&score=0.0&num_volumes_read=1&num_chapters_read=4
@@ -86,8 +90,8 @@
 - not on the list, 5 read and the 8th
   GET https://api.myanimelist.net/v2/manga/7?fields=num_volumes,num_chapters,my_list_status{start_date,finish_date}
   PUT https://api.myanimelist.net/v2/manga/7/my_list_status status=reading&is_rereading=false&score=0.0&num_volumes_read=0&num_chapters_read=0&start_date=&finish_date=
-  PUT https://api.myanimelist.net/v2/manga/7/my_list_status status=reading&is_rereading=false&score=0.0&num_volumes_read=0&num_chapters_read=8&start_date=2026-12-01
-  stored: chapter 8.0, of 0, of volumes 3, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  PUT https://api.myanimelist.net/v2/manga/7/my_list_status status=reading&is_rereading=false&score=0.0&num_volumes_read=0&num_chapters_read=5&start_date=2026-12-01
+  stored: chapter 5.0, of 0, of volumes 3, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
 - not on the list, all read
   GET https://api.myanimelist.net/v2/manga/7?fields=num_volumes,num_chapters,my_list_status{start_date,finish_date}
   PUT https://api.myanimelist.net/v2/manga/7/my_list_status status=reading&is_rereading=false&score=0.0&num_volumes_read=0&num_chapters_read=0&start_date=&finish_date=

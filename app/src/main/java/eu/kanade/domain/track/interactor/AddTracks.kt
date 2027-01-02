@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.chapters.ReadPlace
+import neiro.chapters.chapterNumber
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.toReadingProgress
@@ -45,7 +47,9 @@ class AddTracks(
 
         if (!hasReadChapters) return@withContext
 
-        val progress = allChapters.toReadingProgress()
+        // Neiro: up to the first chapter left out. Too few are put right by the next one read, too many never
+        val place = ReadPlace.of(allChapters)
+        val progress = allChapters.filter { it.chapterNumber in 0.0..place }.toReadingProgress()
         val hasNewVolume = progress.hasNewVolume(track, tracker)
         val hasNewChapter = progress.hasNewChapter(track, tracker)
         val lastReadChapter = progress.number ?: 0.0

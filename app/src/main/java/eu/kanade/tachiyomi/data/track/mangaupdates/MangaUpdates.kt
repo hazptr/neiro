@@ -95,7 +95,9 @@ class MangaUpdates(
         return try {
             val (series, rating) = api.getSeriesListItem(track)
             track.copyFrom(series, rating)
-        } catch (_: Exception) {
+        } catch (e: HttpException) {
+            // Neiro: any other failure says nothing of the list
+            if (e.code != 404) throw e
             track.score = 0.0
             api.addSeriesToList(track, hasReadChapters)
             track

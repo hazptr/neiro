@@ -140,6 +140,7 @@ class TrackerRequestsTest {
         reads("of a completed series", Standing(tracker.getCompletionStatus(), 10.0, start = DAY, end = DAY), 11.0)
         reads("the list is further than the app thinks", Standing(reading, 8.0), 5.0, stored = 2.0)
         reads("the list is behind what the app thinks", Standing(reading, 3.0), 5.0, stored = 8.0)
+        site.planned?.let { reads("of one planned, with chapters read", Standing(it, 4.0, volumes = 2), 5.0) }
         site.onHold?.let { reads("of one on hold", Standing(it, 3.0), 4.0) }
         if (site.source == null) {
             reads("the last one known, without a total", Standing(reading, 9.0, total = null), 10.0)

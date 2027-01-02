@@ -59,6 +59,12 @@
   POST https://api.mangaupdates.com/v1/lists/series/update [{"series":{"id":7},"list_id":0,"status":{"volume":1,"chapter":5}}]
   DELETE https://api.mangaupdates.com/v1/series/7/rating
   stored: chapter 5.0, of 10, volume 1.0, of volumes 3, status 0, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  GET https://api.mangaupdates.com/v1/lists/series/7
+  GET https://api.mangaupdates.com/v1/series/7/rating
+  POST https://api.mangaupdates.com/v1/lists/series/update [{"series":{"id":7},"list_id":0,"status":{"volume":2,"chapter":5}}]
+  DELETE https://api.mangaupdates.com/v1/series/7/rating
+  stored: chapter 5.0, of 10, volume 2.0, of volumes 3, status 0, score 0.0, from null, to null, private 0, entry 5
 - of one on hold
   GET https://api.mangaupdates.com/v1/lists/series/7
   GET https://api.mangaupdates.com/v1/series/7/rating
@@ -101,9 +107,9 @@
 - not on the list, 5 read and the 8th
   GET https://api.mangaupdates.com/v1/lists/series/7
   POST https://api.mangaupdates.com/v1/lists/series [{"series":{"id":7},"list_id":0}]
-  POST https://api.mangaupdates.com/v1/lists/series/update [{"series":{"id":7},"list_id":0,"status":{"volume":0,"chapter":8}}]
+  POST https://api.mangaupdates.com/v1/lists/series/update [{"series":{"id":7},"list_id":0,"status":{"volume":0,"chapter":5}}]
   DELETE https://api.mangaupdates.com/v1/series/7/rating
-  stored: chapter 8.0, of 10, status 0, score 0.0, from null, to null, private 0, entry null
+  stored: chapter 5.0, of 10, status 0, score 0.0, from null, to null, private 0, entry null
 - not on the list, all read
   GET https://api.mangaupdates.com/v1/lists/series/7
   POST https://api.mangaupdates.com/v1/lists/series [{"series":{"id":7},"list_id":0}]

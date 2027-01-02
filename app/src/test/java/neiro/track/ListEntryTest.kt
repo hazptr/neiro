@@ -413,14 +413,33 @@ class ListEntryTest {
     @Test
     fun `chapters read on the wish list count, unless it's the one every entry there has`() = runBlocking<Unit> {
         val case = cases().first { it.tracker is MangaUpdates }
-        listOf(40 to 40.0, 1 to 0.0).forEach { (there, place) ->
+        // The site gives each new entry volume 1 and chapter 1, or 0
+        listOf(
+            (3 to 40) to (3.0 to 40.0),
+            (1 to 1) to (0.0 to 0.0),
+            (3 to 1) to (3.0 to 0.0),
+        ).forEach { (there, place) ->
             answer = { url ->
                 val isRating = url.encodedPath.endsWith("rating")
-                if (isRating) 404 to "{}" else 200 to """{"list_id":1,"status":{"chapter":$there}}"""
+                val status = """{"volume":${there.first},"chapter":${there.second}}"""
+                if (isRating) 404 to "{}" else 200 to """{"list_id":1,"status":$status}"""
             }
             val entry = entry(case.tracker)
             ListEntry.readList(case.tracker, entry) shouldBe true
-            entry.last_chapter_read shouldBe place
+            (entry.last_volume_read to entry.last_chapter_read) shouldBe place
+        }
+    }
+
+    @Test
+    fun `a pick on MangaUpdates isn't added anew while the list can't be read`() = runBlocking<Unit> {
+        val tracker = cases().map { it.tracker }.first { it is MangaUpdates }
+        listOf(500 to "", 429 to "", 401 to "{}", 200 to "<html>").forEach { failure ->
+            withClue(failure) {
+                requests.clear()
+                answer = { failure }
+                shouldThrow<Exception> { tracker.bind(entry(tracker), hasReadChapters = true) }
+                writes().shouldBeEmpty()
+            }
         }
     }
 

@@ -52,6 +52,11 @@
   GET https://api.mangabaka.org/v1/series/7
   PUT https://api.mangabaka.org/v1/my/library/7 {"state":"reading","is_private":false,"progress_volume":1.0,"progress_chapter":5.0,"rating":null,"start_date":null,"finish_date":null}
   stored: chapter 5.0, of 10, volume 1.0, of volumes 3, status 1, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  GET https://api.mangabaka.org/v1/my/library/7
+  GET https://api.mangabaka.org/v1/series/7
+  PUT https://api.mangabaka.org/v1/my/library/7 {"state":"reading","is_private":false,"progress_volume":2.0,"progress_chapter":5.0,"rating":null,"start_date":null,"finish_date":null}
+  stored: chapter 5.0, of 10, volume 2.0, of volumes 3, status 1, score 0.0, from null, to null, private 0, entry 5
 - of one on hold
   GET https://api.mangabaka.org/v1/my/library/7
   GET https://api.mangabaka.org/v1/series/7
@@ -104,8 +109,8 @@
 - not on the list, 5 read and the 8th
   GET https://api.mangabaka.org/v1/my/library/7
   POST https://api.mangabaka.org/v1/my/library/7 {"is_private":false,"state":"reading"}
-  PUT https://api.mangabaka.org/v1/my/library/7 {"state":"reading","is_private":false,"progress_volume":null,"progress_chapter":8.0,"rating":null,"start_date":"2026-12-01","finish_date":null}
-  stored: chapter 8.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  PUT https://api.mangabaka.org/v1/my/library/7 {"state":"reading","is_private":false,"progress_volume":null,"progress_chapter":5.0,"rating":null,"start_date":"2026-12-01","finish_date":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
 - not on the list, all read
   GET https://api.mangabaka.org/v1/my/library/7
   POST https://api.mangabaka.org/v1/my/library/7 {"is_private":false,"state":"reading"}

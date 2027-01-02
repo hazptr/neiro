@@ -91,7 +91,15 @@ class AddTracksTest {
         track.lastReadChapter shouldBe 5.5
     }
 
-    /** Returns the track as the tracker has it in the end. */
+    @Test
+    fun `an entry is as far as it's read without a gap, and so is its volume`() = runTest {
+        val track = addTracker(readChapters = 5, extraChapter = "8.5", startDate = firstDay)
+
+        track.lastReadChapter shouldBe 5.0
+        track.lastReadVolume shouldBe 1.0
+    }
+
+    /** Returns the track as the tracker has it in the end. Chapters 1 to 5 are volume 1, the rest is volume 2. */
     private suspend fun addTracker(
         readChapters: Int,
         extraChapter: String? = null,
@@ -99,13 +107,13 @@ class AddTracksTest {
         startDate: TrackDate? = null,
         finishDate: TrackDate? = null,
     ): Track {
-        val tracker = TestTracker()
+        val tracker = TestTracker().apply { supportsVolumes = true }
         val item = trackedEntry(PLAN_TO_READ, startDate, finishDate).apply { total_chapters = 9 }
         val chapters = (1..9).map {
-            Chapter.create().copy(number = MangaOrdinal.parse("$it"), read = it <= readChapters)
+            Chapter.create().copy(volume = volume(it), number = MangaOrdinal.parse("$it"), read = it <= readChapters)
         }
         val extraChapters = listOfNotNull(extraChapter).map {
-            Chapter.create().copy(number = MangaOrdinal.parse(it), read = true)
+            Chapter.create().copy(volume = volume(it.toDouble().toInt()), number = MangaOrdinal.parse(it), read = true)
         }
         val history = readDates.map { History.create().copy(readAt = it) }
 
@@ -119,4 +127,6 @@ class AddTracksTest {
 
         return tracker.sentTracks.single()
     }
+
+    private fun volume(chapter: Int) = MangaOrdinal(if (chapter <= 5) "1" else "2")
 }

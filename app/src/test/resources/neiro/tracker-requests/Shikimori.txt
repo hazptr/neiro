@@ -40,6 +40,10 @@
   POST https://shikimori.io/api/graphql ShikimoriGetLibManga {"remote_id":"7"}
   PUT https://shikimori.io/api/v2/user_rates/5 {"user_rate":{"volumes":1,"chapters":5,"score":0,"status":"watching"}}
   stored: chapter 5.0, of 10, volume 1.0, of volumes 3, status 1, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  POST https://shikimori.io/api/graphql ShikimoriGetLibManga {"remote_id":"7"}
+  PUT https://shikimori.io/api/v2/user_rates/5 {"user_rate":{"volumes":2,"chapters":5,"score":0,"status":"watching"}}
+  stored: chapter 5.0, of 10, volume 2.0, of volumes 3, status 1, score 0.0, from null, to null, private 0, entry 5
 - of one on hold
   POST https://shikimori.io/api/graphql ShikimoriGetLibManga {"remote_id":"7"}
   PUT https://shikimori.io/api/v2/user_rates/5 {"user_rate":{"volumes":1,"chapters":4,"score":0,"status":"watching"}}
@@ -86,8 +90,8 @@
 - not on the list, 5 read and the 8th
   POST https://shikimori.io/api/graphql ShikimoriGetLibManga {"remote_id":"7"}
   POST https://shikimori.io/api/v2/user_rates {"user_rate":{"user_id":"3","target_id":7,"target_type":"Manga","volumes":0,"chapters":0,"score":0,"status":"watching"}}
-  PUT https://shikimori.io/api/v2/user_rates/5 {"user_rate":{"volumes":0,"chapters":8,"score":0,"status":"watching"}}
-  stored: chapter 8.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+  PUT https://shikimori.io/api/v2/user_rates/5 {"user_rate":{"volumes":0,"chapters":5,"score":0,"status":"watching"}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
 - not on the list, all read
   POST https://shikimori.io/api/graphql ShikimoriGetLibManga {"remote_id":"7"}
   POST https://shikimori.io/api/v2/user_rates {"user_rate":{"user_id":"3","target_id":7,"target_type":"Manga","volumes":0,"chapters":0,"score":0,"status":"watching"}}

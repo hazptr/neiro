@@ -40,6 +40,10 @@
   POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
   POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progressVolumes":1,"progress":5,"status":"CURRENT","private":false,"score":0}
   stored: chapter 5.0, of 10, volume 1.0, of volumes 3, status 1, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progressVolumes":2,"progress":5,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 5.0, of 10, volume 2.0, of volumes 3, status 1, score 0.0, from null, to null, private 0, entry 5
 - of one on hold
   POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
   POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progressVolumes":1,"progress":4,"status":"CURRENT","private":false,"score":0}
@@ -86,8 +90,8 @@
 - not on the list, 5 read and the 8th
   POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
   POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progressVolumes":0,"progress":0,"status":"CURRENT","private":false}
-  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progressVolumes":0,"progress":8,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1},"completedAt":{}}
-  stored: chapter 8.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progressVolumes":0,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
 - not on the list, all read
   POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
   POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progressVolumes":0,"progress":0,"status":"CURRENT","private":false}

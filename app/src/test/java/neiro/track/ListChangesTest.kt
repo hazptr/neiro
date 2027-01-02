@@ -180,7 +180,7 @@ class ListChangesTest {
         here = 24
         suspend fun place(status: Long): Double {
             val entry = asListed(full, link(1)).toDbTrack()
-            changes.catchUp(1, entry, ListStatus.of(full.getStatus(status)))
+            changes.catchUp(full, 1, entry, ListStatus.of(full.getStatus(status)))
             return entry.last_chapter_read
         }
         place(10) shouldBe 24.0
@@ -192,6 +192,15 @@ class ListChangesTest {
         // Not known, so as the app has it
         silent += 1
         place(10) shouldBe 50.0
+    }
+
+    @Test
+    fun `a status set on a server of one's own marks nothing read there`() = runBlocking<Unit> {
+        here = 24
+        val komga = tracker(6, listOf(MR.strings.reading), listOf(0.0))
+        val entry = link(6).toDbTrack().apply { last_chapter_read = 3.0 }
+        changes.catchUp(komga, 1, entry, ListStatus.READING)
+        entry.last_chapter_read shouldBe 3.0
     }
 
     @Test

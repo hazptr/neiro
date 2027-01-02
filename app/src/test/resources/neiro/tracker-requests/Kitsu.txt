@@ -40,6 +40,10 @@
   POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
   POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
   stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
 - of one on hold
   POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
   POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":4,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
@@ -74,8 +78,8 @@
 - not on the list, 5 read and the 8th
   POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
   POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":0,"private":false,"rating":null}
-  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":8,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
-  stored: chapter 8.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
 - not on the list, all read
   POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
   POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":0,"private":false,"rating":null}

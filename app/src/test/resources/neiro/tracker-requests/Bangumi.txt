@@ -40,6 +40,10 @@
   GET https://api.bgm.tv/v0/users/user/collections/7
   PATCH https://api.bgm.tv/v0/users/-/collections/7 {"type":3,"rate":0,"vol_status":1,"ep_status":5,"private":false}
   stored: chapter 5.0, of 10, volume 1.0, of volumes 3, status 3, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  GET https://api.bgm.tv/v0/users/user/collections/7
+  PATCH https://api.bgm.tv/v0/users/-/collections/7 {"type":3,"rate":0,"vol_status":2,"ep_status":5,"private":false}
+  stored: chapter 5.0, of 10, volume 2.0, of volumes 3, status 3, score 0.0, from null, to null, private 0, entry 5
 - of one on hold
   GET https://api.bgm.tv/v0/users/user/collections/7
   PATCH https://api.bgm.tv/v0/users/-/collections/7 {"type":3,"rate":0,"vol_status":1,"ep_status":4,"private":false}
@@ -74,8 +78,8 @@
 - not on the list, 5 read and the 8th
   GET https://api.bgm.tv/v0/users/user/collections/7
   POST https://api.bgm.tv/v0/users/-/collections/7 {"type":3,"rate":0,"vol_status":0,"ep_status":0,"private":false}
-  PATCH https://api.bgm.tv/v0/users/-/collections/7 {"type":3,"rate":0,"vol_status":0,"ep_status":8,"private":false}
-  stored: chapter 8.0, of 10, status 3, score 0.0, from null, to null, private 0, entry null
+  PATCH https://api.bgm.tv/v0/users/-/collections/7 {"type":3,"rate":0,"vol_status":0,"ep_status":5,"private":false}
+  stored: chapter 5.0, of 10, status 3, score 0.0, from null, to null, private 0, entry null
 - not on the list, all read
   GET https://api.bgm.tv/v0/users/user/collections/7
   POST https://api.bgm.tv/v0/users/-/collections/7 {"type":3,"rate":0,"vol_status":0,"ep_status":0,"private":false}

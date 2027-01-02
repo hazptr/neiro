@@ -59,6 +59,12 @@
   GET https://api.hikka.io/read/manga/7
   PUT https://api.hikka.io/read/manga/7 {"note":"his own note","chapters":5,"volumes":1,"rereads":0,"score":0,"status":"reading","start_date":null,"end_date":null}
   stored: chapter 5.0, of 10, volume 1.0, of volumes 3, status 0, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  GET https://api.hikka.io/manga/7
+  GET https://api.hikka.io/read/manga/7
+  GET https://api.hikka.io/read/manga/7
+  PUT https://api.hikka.io/read/manga/7 {"note":"his own note","chapters":5,"volumes":2,"rereads":0,"score":0,"status":"reading","start_date":null,"end_date":null}
+  stored: chapter 5.0, of 10, volume 2.0, of volumes 3, status 0, score 0.0, from null, to null, private 0, entry 5
 - of one on hold
   GET https://api.hikka.io/manga/7
   GET https://api.hikka.io/read/manga/7
@@ -129,8 +135,8 @@
   GET https://api.hikka.io/read/manga/7
   PUT https://api.hikka.io/read/manga/7 {"note":"","chapters":0,"volumes":0,"rereads":0,"score":0,"status":"reading","start_date":null,"end_date":null}
   GET https://api.hikka.io/read/manga/7
-  PUT https://api.hikka.io/read/manga/7 {"note":"his own note","chapters":8,"volumes":0,"rereads":0,"score":0,"status":"reading","start_date":1796115600,"end_date":null}
-  stored: chapter 8.0, of 10, status 0, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry null, id 1086744510247614074
+  PUT https://api.hikka.io/read/manga/7 {"note":"his own note","chapters":5,"volumes":0,"rereads":0,"score":0,"status":"reading","start_date":1796115600,"end_date":null}
+  stored: chapter 5.0, of 10, status 0, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry null, id 1086744510247614074
 - not on the list, all read
   GET https://api.hikka.io/read/manga/7
   GET https://api.hikka.io/manga/7
