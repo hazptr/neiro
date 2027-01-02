@@ -218,6 +218,7 @@ private fun SetUpHome(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
     }
     LibraryAhead()
     val needs = currentNeeds()
+    val isAtSeries = place == HomeRoute || place == TopLevelRoute.Library
     // Whichever tab shows, or the bar is drawn again once it has them
     val chapters = newChapters()
     CompositionLocalProvider(LocalCurrentTab provides remember(tabNavigator) { { tabNavigator.current } }) {
@@ -255,12 +256,10 @@ private fun SetUpHome(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
                     // Asked on Home, or wherever they are without one
                     Need.Tracking -> place == HomeRoute || HomeRoute !in bar
 
-                    is Need.LoggedOut ->
-                        !it.isPutOff && (place == HomeRoute || place == TopLevelRoute.Library)
+                    is Need.LoggedOut, is Need.Unlinked -> !it.isPutOff && isAtSeries
 
-                    is Need.Unlinked -> place == HomeRoute || place == TopLevelRoute.Library
-
-                    else -> it.isNow
+                    // Browse says it itself
+                    else -> it.isNow || (it.isAboutSources && !it.isPutOff && isAtSeries)
                 }
             },
         )

@@ -9,12 +9,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import mihon.domain.extension.interactor.GetExtensionStores
 import neiro.downloads.DownloadLocation
 import neiro.downloads.FolderRequest
 import neiro.downloads.MoveState
@@ -42,10 +39,10 @@ sealed interface Need {
 
     /** The app may not install [sources]. */
     data class NotAllowed(val sources: List<Long>) : Need
-    data class Missing(val sources: List<Long>) : Need
+    data class Missing(val sources: List<Long>, override val isPutOff: Boolean = false) : Need
     data class NotDownloaded(val sources: List<Long>) : Need
-    data class NoStore(val sources: List<Long>) : Need
-    data class Elsewhere(val sources: List<Long>) : Need
+    data class NoStore(val sources: List<Long>, override val isPutOff: Boolean = false) : Need
+    data class Elsewhere(val sources: List<Long>, override val isPutOff: Boolean = false) : Need
     data class NotRestored(val count: Int) : Need
 
     /** The folder picked is gone, its card or the app's access to it. */
@@ -61,9 +58,9 @@ sealed interface Need {
     data class NotMoved(val space: Long?) : Need
     data class OldMusic(val line: OldMusicLine) : Need
 
-    /** [trackers] aren't empty. [isPutOff]: he was told, and it is only said where he looks for it. */
+    /** [trackers] aren't empty. */
     data class LoggedOut(val trackers: List<Logins.Lost>) : Need {
-        val isPutOff: Boolean get() = trackers.all { it.isPutOff }
+        override val isPutOff: Boolean get() = trackers.all { it.isPutOff }
     }
 
     /** The library is scanned for series to track, or was: what came of it goes by itself. */
@@ -74,6 +71,9 @@ sealed interface Need {
 
     /** A scan may find [count] series on the trackers. */
     data class Unlinked(val count: Int) : Need
+
+    /** He said not now to all it is about: it is only said where he looks for it. */
+    val isPutOff: Boolean get() = false
 
     /** It is under way, or answers what the user just did: said wherever they are. */
     val isNow: Boolean get() = this is Getting || this is BadFile ||
@@ -104,6 +104,8 @@ internal data class NeedFacts(
     val listed: Set<Long> = emptySet(),
     /** The missing ones the user was shown no store has. */
     val seen: Set<Long> = emptySet(),
+    /** The ones he said not now to. */
+    val putOff: Set<Long> = emptySet(),
     val getting: Getting = Getting(),
     val updating: RunningUpdate? = null,
     val notRestored: Int = 0,
@@ -121,41 +123,20 @@ internal data class NeedFacts(
 /** What there is to do, the most pressing first. */
 internal fun needs(facts: NeedFacts): List<Need> = buildList {
     facts.problem?.let { add(Need.BadFile(it)) }
-    val getting = facts.getting
-    val missing = facts.missing.filter { it in facts.listed || it !in facts.seen }
-    when {
-        getting.running -> add(
-            Need.Getting(getting.arrived.size + getting.failed.size + getting.declined.size, getting.wanted.size),
-        )
-
-        missing.isEmpty() -> Unit
-
-        !facts.hasStores -> add(Need.NoStore(missing))
-
-        getting.refused -> add(Need.NotAllowed(missing))
-
-        facts.listed.isEmpty() -> add(if (getting.unreachable) Need.Unreachable else Need.Missing(missing))
-
-        else -> {
-            val (listed, elsewhere) = missing.partition { it in facts.listed }
-            val (failed, waiting) = listed.partition { it in getting.failed }
-            if (waiting.isNotEmpty()) add(Need.Missing(waiting))
-            if (failed.isNotEmpty()) add(Need.NotDownloaded(failed))
-            if (elsewhere.isNotEmpty()) add(Need.Elsewhere(elsewhere))
-        }
+    if (facts.getting.running) {
+        val (_, wanted, arrived, failed, declined) = facts.getting
+        add(Need.Getting(arrived.size + failed.size + declined.size, wanted.size))
     }
     facts.updating?.let { add(Need.Updating(it.done, it.total)) }
+    (facts.move as? MoveState.Running)?.let { add(Need.Moving(it.share)) }
+    addAll(sourceNeeds(facts))
     if (facts.notRestored > 0) add(Need.NotRestored(facts.notRestored))
     if (facts.folderGone) {
         add(Need.FolderGone)
     } else if (facts.noSpace) {
         add(Need.NoSpace)
     }
-    when (facts.move) {
-        null -> Unit
-        is MoveState.Running -> add(Need.Moving(facts.move.share))
-        is MoveState.Stuck -> add(Need.NotMoved(facts.move.space))
-    }
+    (facts.move as? MoveState.Stuck)?.let { add(Need.NotMoved(it.space)) }
     facts.oldMusic?.let { add(Need.OldMusic(it)) }
     if (facts.loggedOut.isNotEmpty()) add(Need.LoggedOut(facts.loggedOut))
     facts.scan?.let { add(Need.Scan(it)) }
@@ -166,6 +147,33 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
     }
 }
 
+/** What there is to do about the sources that aren't here, unless they are being got. */
+private fun sourceNeeds(facts: NeedFacts): List<Need> {
+    val getting = facts.getting
+    val missing = facts.missing.filter { it in facts.listed || it !in facts.seen }
+    val isPutOff = { sources: List<Long> -> facts.putOff.containsAll(sources) }
+    return when {
+        getting.running || missing.isEmpty() -> emptyList()
+
+        !facts.hasStores -> listOf(Need.NoStore(missing, isPutOff(missing)))
+
+        getting.refused -> listOf(Need.NotAllowed(missing))
+
+        facts.listed.isEmpty() ->
+            listOf(if (getting.unreachable) Need.Unreachable else Need.Missing(missing, isPutOff(missing)))
+
+        else -> {
+            val (listed, elsewhere) = missing.partition { it in facts.listed }
+            val (failed, waiting) = listed.partition { it in getting.failed }
+            buildList {
+                if (waiting.isNotEmpty()) add(Need.Missing(waiting, isPutOff(waiting)))
+                if (failed.isNotEmpty()) add(Need.NotDownloaded(failed))
+                if (elsewhere.isNotEmpty()) add(Need.Elsewhere(elsewhere, isPutOff(elsewhere)))
+            }
+        }
+    }
+}
+
 /** What there is to do now ([needs]), worked out from the library and the settings. */
 @Inject
 @SingleIn(AppScope::class)
@@ -173,8 +181,7 @@ class Needs(
     preferenceStore: PreferenceStore,
     setup: Setup,
     restore: Restore,
-    sources: MissingSources,
-    stores: GetExtensionStores,
+    private val sources: MissingSources,
     storagePreferences: StoragePreferences,
     private val ownDownloads: OwnDownloads,
     location: DownloadLocation,
@@ -189,6 +196,8 @@ class Needs(
 ) {
     private val seen = preferenceStore.getStringSet(Preference.appStateKey("neiro_sources_elsewhere"), emptySet())
 
+    private val putOff = preferenceStore.getStringSet(Preference.appStateKey("neiro_sources_put_off"), emptySet())
+
     private val restoreFacts = combine(restore.problem, restore.failed.changes()) { problem, failed ->
         NeedFacts(problem = problem, notRestored = failed)
     }
@@ -196,15 +205,16 @@ class Needs(
     private val sourceFacts = combine(
         sources.missing.filterNotNull(),
         sources.getting,
-        stores.subscribe().map { it.isNotEmpty() }.distinctUntilChanged(),
+        sources.hasStores,
         sources.listed,
-        seen.changes(),
-    ) { missing, getting, hasStores, listed, seen ->
+        combine(seen.changes(), putOff.changes()) { seen, putOff -> ids(seen) to ids(putOff) },
+    ) { missing, getting, hasStores, listed, (seen, putOff) ->
         NeedFacts(
             missing = missing,
             hasStores = hasStores,
             listed = listed,
-            seen = seen.mapNotNullTo(HashSet()) { it.toLongOrNull() },
+            seen = seen,
+            putOff = putOff,
             getting = getting,
         )
     }
@@ -277,4 +287,12 @@ class Needs(
     fun elsewhereSeen(sources: List<Long>) {
         seen.set(seen.get() + sources.map(Long::toString))
     }
+
+    /** Those missing now are only said in Browse from here on, and on their series. */
+    fun sourcesNotNow() {
+        sources.missing.value?.let { missing -> putOff.set(putOff.get() + missing.map(Long::toString)) }
+        sources.forgetFailure()
+    }
+
+    private fun ids(stored: Set<String>): Set<Long> = stored.mapNotNullTo(HashSet()) { it.toLongOrNull() }
 }

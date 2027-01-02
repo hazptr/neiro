@@ -14,6 +14,13 @@ for something changes it in the same change. It also says when the app asks a so
 - A restore is Mihon's worker, started by `neiro.setup.Restore` alone.
 - A backup's app and time are read from its file's name (`findBackups`).
 - Automatic backups without a folder go to Documents/Neiro (`DocumentsBackups`), where they stay when the app is uninstalled.
+- A missing source is got in place of reading wherever its series would open: Home, the library's card, the series' page and
+  both pages of the reader that say a chapter failed. The reader keeps the source it was opened with, so it opens again once
+  that is there (`ReaderGetSource`).
+- Over the tabs of Home and the Library the sources come after what is under way and before a login that is lost. "Not now"
+  holds until another source is missing; Browse says it all the same.
+- Android 11 ends the app once it may install. What was wanted goes on at the next start (`MissingSources.goOn`), also under
+  the restore's page.
 - `NeiroStartup` is called from `App`. Its work in the background never holds up the start.
 
 ## Site checks

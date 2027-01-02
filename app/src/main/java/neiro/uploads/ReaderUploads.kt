@@ -227,12 +227,14 @@ fun ReaderUploadsHost() {
         },
     ) {
         val downloaded by produceState<Set<Long>?>(null, open.uploads) { value = model.downloaded(open.uploads) }
+        val failed = open.failed
         UploadList(
             uploads = open.uploads,
             downloaded = downloaded,
             onPick = { model.switch(activity, open, it) },
-            message = open.failed?.let { it.message ?: stringResource(MR.strings.unknown_error) },
-            onRetry = { open.failed?.let { model.switch(activity, open, it.chapter) } },
+            message = failed?.let { it.message ?: stringResource(MR.strings.unknown_error) },
+            getSource = failed?.let { rememberGetSource(activity, open.uploads.manga, it.chapter.id) },
+            onRetry = { failed?.let { model.switch(activity, open, it.chapter) } },
         )
     }
 }

@@ -6,12 +6,15 @@ import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import eu.kanade.tachiyomi.ui.manga.ChapterList
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
+import mihon.app.di.appGraph
 import mihon.core.common.MangaOrdinal
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
@@ -388,6 +391,12 @@ internal object Shelf {
                 )
             }
         }
+        // As if its extension were installed
+        val sources = app.appGraph.sourceManager
+        val _ = sources.getAll()
+        val all = sources.javaClass.getDeclaredField("sourcesMapFlow").apply { isAccessible = true }.get(sources)
+        @Suppress("UNCHECKED_CAST")
+        (all as MutableStateFlow<Map<Long, Any>?>).update { it!! + (source.id to source) }
     }
 
     const val READING = 24

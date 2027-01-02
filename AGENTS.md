@@ -60,6 +60,8 @@ Before you write: which part owns this? If its answer is wrong, change it there.
 | Which ids a series is known by | `SeriesIds` in `:neiro:tracking` |
 | Where a series may be tracked right now | `TrackFinder.open` |
 | Links made without the user's search, new entries on a list, changes to one | `AutoTracking`, `ListEntry`, `ListChanges` |
+| Which sources of the library are missing, and how each can be had | `MissingSources`. Where a series would fail stands its `GetSource` |
+| What there is to do, and in which order it is said | `Needs` |
 | A site that asks for a check | `SiteChecks`; `AsksUser` says which requests may ask |
 | What is drawn in each look | `LookParts` and `AppLookParts` |
 

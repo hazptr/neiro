@@ -172,10 +172,28 @@ class SetupTest {
     }
 
     @Test
+    fun `sources he said not now to wait until another is missing`() {
+        val facts = NeedFacts(missing = listOf(1, 2), putOff = setOf(1, 2))
+        needs(facts).single().isPutOff shouldBe true
+        needs(facts.copy(missing = listOf(1, 2, 3))).single().isPutOff shouldBe false
+        // What he does on a series himself is answered
+        needs(facts.copy(getting = Getting(unreachable = true))).single().isPutOff shouldBe false
+    }
+
+    @Test
+    fun `a source that isn't here comes from a store, a new store or not at all`() {
+        sourceWay(1, hasStores = false, listed = emptySet()) shouldBe SourceWay.STORE
+        sourceWay(1, hasStores = true, listed = emptySet()) shouldBe SourceWay.GET
+        sourceWay(1, hasStores = true, listed = setOf(1)) shouldBe SourceWay.GET
+        sourceWay(1, hasStores = true, listed = setOf(2)) shouldBe SourceWay.MIGRATE
+    }
+
+    @Test
     fun `a library update is said after what else runs, and waits for nothing`() {
         val updating = NeedFacts(updating = RunningUpdate(run = 1, total = 40, done = 12), folderGone = true)
         needs(updating) shouldBe listOf(Need.Updating(12, 40), Need.FolderGone)
         needs(updating).filter { it.isNow } shouldBe listOf(Need.Updating(12, 40))
+        needs(updating.copy(missing = listOf(1))).first() shouldBe Need.Updating(12, 40)
     }
 
     @Test
@@ -201,6 +219,8 @@ class SetupTest {
         val lost = listOf(Logins.Lost(2, "AniList", isPutOff = true), Logins.Lost(3, "Kitsu", isPutOff = false))
         needs(NeedFacts(notRestored = 3, folderGone = true, loggedOut = lost, unlinked = 5)) shouldBe
             listOf(Need.NotRestored(3), Need.FolderGone, Need.LoggedOut(lost), Need.Unlinked(5))
+        // A series that won't open comes before one that isn't tracked
+        needs(NeedFacts(missing = listOf(1), loggedOut = lost)).first() shouldBe Need.Missing(listOf(1))
         // A new one is said over the tabs again, with the one he put off
         Need.LoggedOut(lost).isPutOff shouldBe false
         Need.LoggedOut(lost.take(1)).isPutOff shouldBe true
