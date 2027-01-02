@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -386,7 +387,8 @@ class TrackingWorld(
 
     /** Whether there is work for the worker, and whether it runs; and the same for a scan's. */
     var isWorkWaiting = false
-    var isScanWaiting = false
+    private val scanWaiting = MutableStateFlow(false)
+    var isScanWaiting by scanWaiting::value
     val isRunning = MutableStateFlow(false)
 
     init {
@@ -556,6 +558,11 @@ class TrackingWorld(
         every { ScanWorker.start(any()) } answers {
             val _ = appScope.launch { scan.run(1.minutes, pace = Duration.ZERO) }
         }
+    }
+
+    /** Waits until the scan's worker is asked for, whoever does it: a scan begins on the database's own time. */
+    suspend fun scanAskedFor() {
+        val _ = scanWaiting.first { it }
     }
 
     /** What [start] gives, once the scan it asked for has begun. */

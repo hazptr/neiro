@@ -264,8 +264,7 @@ class TrackingSettingsTest {
         world.logins.turnedDown(2, world.logins.loginOf(2))
         advanceUntilIdle()
         world.trackPreferences.trackPassword(world.aniList).set("another")
-        advanceUntilIdle()
-        world.isScanWaiting.shouldBeTrue()
+        world.scanAskedFor()
     }
 
     @Test
@@ -289,8 +288,7 @@ class TrackingSettingsTest {
             world.linked() shouldBe emptyMap()
 
             model.add()
-            advanceUntilIdle()
-            world.isScanWaiting.shouldBeTrue()
+            world.scanAskedFor()
             world.scanned()
             world.linked() shouldBe mapOf(2L to 5L)
         }
