@@ -142,6 +142,8 @@ new.
 | `SearchableSettings.Content` | `TrackingSettings` |
 | `SettingsTrackingScreen.getPreferences` | `trackingPreferences`. Mihon's own is `getMihonPreferences`: its trackers and their dialogs are on our page by themselves, a new setting of Mihon's there has to be added to `trackingRows` |
 | `SettingsTrackingScreen.TrackingLogoutDialog`, its Log out | `neiro.track.logOut` |
+| `SettingsTrackingScreen.TrackingLoginDialog`, what its fields begin with | `neiro.track.typedName`, and an empty password: it can open while a login is stored |
+| `BaseTracker.refreshUser` and `updateRemote`, `TrackChapter.await`, where they catch | `neiro.track.reportLogin` |
 | `SettingsAppearanceScreen.getThemeGroup`, theme preferences | `AppearanceScreen`, `LookDraft` |
 | The name of a backup file in `BackupCreator` | `findBackups`, which reads the app and the time from it |
 | `Theme.Tachiyomi.SplashScreen` in `themes.xml` | `Theme.Neiro.SplashScreen` in `neiro_splash.xml` |

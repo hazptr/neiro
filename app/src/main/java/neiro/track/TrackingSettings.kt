@@ -47,6 +47,7 @@ import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
@@ -224,14 +225,14 @@ private fun settings(state: TrackingSettingsState, actions: TrackingSettingsActi
         }
     }
 
-/** A tracker of his, which a tap logs out of, or in to when that is [lost][TrackingSettingsState.Own.isLost]. */
+/** A tracker of his, which a tap logs out of, also where he is logged out: he may have left it for good. */
 @Composable
 private fun OwnRow(own: TrackingSettingsState.Own, door: TrackerPreference, onCheck: () -> Unit) = when {
     own.isLost -> TrackerRow(
         door,
         says = stringResource(MR.strings.neiro_tracking_out),
         action = stringResource(MR.strings.neiro_not_tracked_log_in) to door.login,
-        onClick = door.login,
+        onClick = door.logout,
     )
 
     own.needsCheck -> TrackerRow(
@@ -421,6 +422,9 @@ internal fun MatchMangaBakaRow(isOn: Boolean, onChange: (Boolean) -> Unit) = Swi
     checked = isOn,
     onCheckedChanged = onChange,
 )
+
+/** What the name in the login dialog of [tracker] begins with: one he typed. MangaUpdates has a number in its place. */
+fun typedName(tracker: Tracker): String = if (tracker is MangaUpdates) "" else tracker.getUsername()
 
 /** The user logs out of [tracker] himself. */
 fun logOut(context: Context, tracker: Tracker) = context.metroGraph<AutoTrackingGraph>().logins.logOut(tracker.id)

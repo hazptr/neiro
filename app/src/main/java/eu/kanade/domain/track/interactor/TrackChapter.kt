@@ -93,6 +93,7 @@ class TrackChapter(
                             upsertTrack.await(updatedTrack.toDomainTrack(idRequired = true)!!)
                             delayedTrackingStore.remove(track.id)
                         } catch (e: Exception) {
+                            neiro.track.reportLogin(context, service, e)
                             delayedTrackingStore.add(track.id, lastReadVolume, lastReadChapter, readDate)
                             if (setupJobOnFailure) {
                                 DelayedTrackingUpdateWorker.setupTask(context)

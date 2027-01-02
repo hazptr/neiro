@@ -225,8 +225,9 @@ data object SettingsTrackingScreen : SearchableSettings {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
 
-        val username = rememberTextFieldState(tracker.getUsername())
-        val password = rememberTextFieldState(tracker.getPassword())
+        val username = rememberTextFieldState(neiro.track.typedName(tracker))
+        // Neiro: empty, as what is stored for it is a token or an id
+        val password = rememberTextFieldState()
         var processing by remember { mutableStateOf(false) }
         var inputError by remember { mutableStateOf(false) }
 

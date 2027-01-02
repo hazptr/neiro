@@ -23,13 +23,18 @@ import java.util.concurrent.ConcurrentHashMap
 class Logins internal constructor(
     private val trackers: List<Tracker>,
     db: NeiroDb,
-    preferences: PreferenceStore,
+    private val preferences: PreferenceStore,
     scope: CoroutineScope,
 ) {
-    /** The trackers that wait for a login, by their ids, and what the one was that is lost: with another they go on. */
-    private val waiting = Held(
+    /** The trackers whose login the site turned down, by their ids, and that login. Only another one ends it. */
+    private val dead = byTracker("neiro_logins_turned_down")
+
+    /** The trackers the library waits for, by their ids, and the login there then: with another it goes on. */
+    private val waiting = byTracker("neiro_tracking_logins_lost")
+
+    private fun byTracker(name: String) = Held(
         preferences.getObjectFromString(
-            key = Preference.appStateKey("neiro_tracking_logins_lost"),
+            key = Preference.appStateKey(name),
             defaultValue = emptyMap(),
             serializer = { Json.encodeToString(it) },
             deserializer = { Json.decodeFromString<Map<Long, Int>>(it) },
@@ -76,10 +81,19 @@ class Logins internal constructor(
         ) { getLong(0)!! }.toSet()
     }
 
-    /** Those the library waits for or has links to, but for the ones he left himself. */
+    /** The [dead] ones he has no other login for yet. */
+    private val turnedDownStill: Flow<Set<Long>> =
+        combine(trackers.map { it.logins }) {}.combine(dead.changes()) { _, dead ->
+            dead.filter { (id, login) -> !isIn(id) || loginOf(id) == login }.keys
+        }.distinctUntilChanged()
+
+    /** Those it can't go on without: the library waits for them. */
+    private val missing = combine(turnedDownStill, waiting.changes()) { dead, waiting -> dead + waiting.keys }
+
+    /** Those [missing], and those the library has links to, but for the ones he left himself. */
     val lost: Flow<List<Lost>> =
-        combine(linked, changes, waiting.changes(), left.changes(), put.changes()) { linked, all, waiting, left, put ->
-            val missed = waiting.keys + (linked - all.mapTo(HashSet()) { it.id })
+        combine(linked, changes, missing, left.changes(), put.changes()) { linked, all, missing, left, put ->
+            val missed = missing + (linked - all.mapTo(HashSet()) { it.id })
             trackers.filter { it.site != null && it.id in missed && "${it.id}" !in left }
                 .map { Lost(it.id, it.name, isPutOff = "${it.id}" in put) }
         }.distinctUntilChanged()
@@ -94,8 +108,10 @@ class Logins internal constructor(
     }
 
     init {
+        // Earlier versions had both in one, where a login in it was turned down
+        dead.change { waiting.get().filterValues { login -> login != 0 } + it }
         scope.launch {
-            combine(changes, waiting.changes()) { all, waiting -> all.map { it.id } - waiting.keys }.collect { back ->
+            combine(changes, missing) { all, missing -> all.map { it.id } - missing }.collect { back ->
                 left.remove(back)
                 put.remove(back)
             }
@@ -104,9 +120,18 @@ class Logins internal constructor(
 
     // Turned down
 
-    /** The site of a tracker didn't take its [login]. */
+    /** The site of a tracker didn't take its [login]. Where the app has logged out on that he simply isn't in any more. */
     fun turnedDown(trackerId: Long, login: Int) {
         turnedDown[trackerId] = login
+        if (isIn(trackerId)) dead.change { it + (trackerId to login) }
+    }
+
+    /** The site of a tracker took the login there, so it was never over. The library goes on with it. */
+    fun taken(trackerId: Long) {
+        if (trackerId !in dead.get()) return
+        turnedDown.remove(trackerId)
+        dead.change { it - trackerId }
+        waiting.change { if (trackerId in it) it + (trackerId to 0) else it }
     }
 
     /** Whether a tracker can be asked for something: he is logged in, and that wasn't turned down. */
@@ -119,26 +144,34 @@ class Logins internal constructor(
 
     /** The library goes on on [trackerIds] once they have another login than now. */
     fun waitFor(trackerIds: Collection<Long>) {
-        if (trackerIds.isNotEmpty()) change { trackerIds.associateWith { id -> turnedDown[id] ?: 0 } + it }
+        if (trackerIds.isNotEmpty()) waiting.change { trackerIds.associateWith { id -> turnedDown[id] ?: 0 } + it }
     }
 
-    /** The library doesn't wait for a login on [trackerIds]. */
-    fun waitsNoMore(trackerIds: Set<Long>) = change { it - trackerIds }
+    /** The library doesn't wait for a login on [trackerIds]. One that is turned down stays that. */
+    fun waitsNoMore(trackerIds: Set<Long>) = waiting.change { it - trackerIds }
+
+    /** What the logins on [trackerIds] held up goes on: they are [renewed]. */
+    fun goesOn(trackerIds: Set<Long>) {
+        dead.change { it - trackerIds }
+        waitsNoMore(trackerIds)
+    }
 
     /** The trackers the library waits for a login on, by their ids. */
     val awaited: Flow<Set<Long>> = waiting.changes().map { it.keys }
 
-    /** Those of [awaited] he logged in to again, each time. */
+    /** Those that are turned down or [awaited] and that he logged in to again, each time until it [goesOn]. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val renewed: Flow<Set<Long>> = waiting.changes().flatMapLatest { lost ->
+    val renewed: Flow<Set<Long>> = combine(waiting.changes(), dead.changes()) { waiting, dead ->
+        waiting + dead
+    }.flatMapLatest { lost ->
         val those = trackers.filter { it.id in lost }
         combine(those.map { it.logins }) {
             those.filter { it.isLoggedIn && it.login != lost[it.id] }.mapTo(HashSet()) { it.id }
         }
     }.filter { it.isNotEmpty() }
 
-    private fun change(to: (Map<Long, Int>) -> Map<Long, Int>) = synchronized(waiting) {
-        waiting.set(to(waiting.get()))
+    private fun Held<Map<Long, Int>>.change(to: (Map<Long, Int>) -> Map<Long, Int>) = synchronized(this) {
+        set(to(get()))
     }
 
     private fun Preference<Set<String>>.add(ids: Collection<Long>) = synchronized(this) {

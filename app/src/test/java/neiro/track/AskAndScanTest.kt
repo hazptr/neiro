@@ -59,7 +59,7 @@ class AskAndScanTest {
 
     /** As Skip did, whose answers are kept. */
     private suspend fun TestScope.skip(vararg trackers: Long) {
-        world.auto.skip(world.series.value.getValue(1), trackers.toSet())
+        world.finder.leaveOut(world.series.value.getValue(1), trackers.toSet())
         runCurrent()
     }
 
@@ -121,35 +121,6 @@ class AskAndScanTest {
         runCurrent()
         scanAll()
         reason() shouldBe NotTracked.REMOVED
-    }
-
-    @Test
-    fun `skipped after the scan it is no longer ready`() = test(*both) {
-        scanAll()
-        results().ready.single().trackerIds shouldContainExactly listOf(1L, 2L)
-        skip(1, 2)
-        results().ready.shouldBeEmpty()
-        reason() shouldBe NotTracked.SKIPPED
-    }
-
-    @Test
-    fun `skipped while the scan has it, the scan leaves it alone`() = test(AniList to "5") {
-        val isAsked = CompletableDeferred<Unit>()
-        val answer = CompletableDeferred<Unit>()
-        world.byId = { _, _ ->
-            isAsked.complete(Unit)
-            answer.await()
-            listOf(world.entry(aniList = 5, mal = 6))
-        }
-        world.scan.start()
-        runCurrent()
-        val scan = async { world.scanned() }
-        isAsked.await()
-        skip(1, 2)
-        answer.complete(Unit)
-        scan.await() shouldBe AutoTracking.Outcome.DONE
-        results().ready.shouldBeEmpty()
-        reason() shouldBe NotTracked.SKIPPED
     }
 
     @Test

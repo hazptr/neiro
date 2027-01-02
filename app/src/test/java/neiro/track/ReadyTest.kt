@@ -179,7 +179,7 @@ class ReadyTest {
     @Test
     fun `it goes where its row says, and stays private`() = runBlocking<Unit> {
         has(2)
-        world.auto.skip(world.series.value.getValue(1), setOf(2))
+        world.finder.leaveOut(world.series.value.getValue(1), setOf(2))
         world.finder.keepPrivate(world.series.value.getValue(2))
         world.scanAll()
         val model = model()
@@ -200,9 +200,13 @@ class ReadyTest {
         world.loggedOut += listOf(1, 2)
         world.work()
         world.incognito.value = true
+        // The new login has the library looked through at some time from here, also once the series is there again
+        world.worksByItself()
         world.loggedOut.clear()
         world.begun { world.trackPreferences.trackPassword(world.aniList).set("another") }
         world.begun { world.trackPreferences.trackPassword(world.mal).set("another") }
+        // Both logins are seen to while it is in incognito
+        val _ = world.auto.allPicks.first { picks -> picks.values.flatten().none { it.needsLogin } }
         world.work()
         world.tries.shouldBeEmpty()
         world.incognito.value = false
@@ -454,20 +458,6 @@ class ReadyTest {
     }
 
     @Test
-    fun `one he unticked and then skipped isn't ticked when it is ready again`() = runBlocking<Unit> {
-        has(2)
-        val model = scanned(picked(1, 2))
-        model.tick(1, false)
-        world.auto.skip(world.series.value.getValue(1), setOf(1, 2))
-        model.until("skipped") { it.ids(TrackTab.READY) == listOf(2L) }
-        world.said.setLibrary(listOf(1, 2), false)
-        world.begun { world.scan.matchWithMangaBaka(true) }
-        world.scanned()
-        model.until("ready again") { it.scan is ScanState.Over && it.ids(TrackTab.READY).size == 2 }
-        model.ticked() shouldContainExactly listOf(2L)
-    }
-
-    @Test
     fun `one that can go nowhere any more isn't tracked, and says why`() = runBlocking<Unit> {
         world.has(world.manga(1, MyAnimeList to "21"), world.manga(2, AniList to "12"))
         world.loggedIn.value = listOf(world.aniList)
@@ -628,8 +618,7 @@ class ReadyTest {
         first.until("tracked") { it.tracked() == mapOf(1L to null) }
         first.undo(1)
         first.until("undone") { it.missed() == mapOf(1L to (Say.Why(NotTracked.REMOVED) to Act.TRACK)) }
-        world.auto.skip(world.series.value.getValue(2), setOf(1, 2))
-        first.until("skipped") { it.missed().keys == setOf(1L, 2L) }
+        world.finder.leaveOut(world.series.value.getValue(2), setOf(1, 2))
         listed() shouldBe emptyMap()
 
         val again = scanned(picked(1, 2, 3))

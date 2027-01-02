@@ -5,10 +5,16 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.RefreshResult
+import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -24,11 +30,12 @@ import kotlin.time.Instant
 @SingleIn(AppScope::class)
 class TrackerAccounts(
     private val trackerManager: TrackerManager,
+    private val logins: Logins,
     private val preferences: TrackPreferences,
     preferenceStore: PreferenceStore,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) {
-    /** When each was last asked for, by its tracker's id, in milliseconds. */
+    /** When each last answered, by its tracker's id, in milliseconds. */
     private val asked = preferenceStore.getObjectFromString(
         key = Preference.appStateKey("neiro_tracker_accounts_asked"),
         defaultValue = emptyMap(),
@@ -50,15 +57,25 @@ class TrackerAccounts(
 
     fun needsCheck(trackerId: Long): Boolean = animePlanet?.let { it.id == trackerId && it.needsCheck } == true
 
-    /** Has the sites say his name and how he scores, at most once a day each. */
+    /** Has the sites say his name and how he scores, at most once a day each that answers. */
     fun refresh(now: Instant = Clock.System.now()) {
-        val due = trackerManager.trackers.filter {
-            it.isLoggedIn && it !is EnhancedTracker && !needsCheck(it.id) &&
-                now - Instant.fromEpochMilliseconds(asked.get()[it.id] ?: 0) >= OFTEN
+        logins.own().filter {
+            !needsCheck(it.id) && now - Instant.fromEpochMilliseconds(asked.get()[it.id] ?: 0) >= OFTEN
+        }.mapNotNull { trackerManager.get(it.id) }.filterNot { it.isRefreshingFlow.value }.forEach { tracker ->
+            scope.launch { if (refreshed(tracker)) answered(tracker.id, now) }
         }
-        if (due.isEmpty()) return
-        asked.set(asked.get() + due.associate { it.id to now.toEpochMilliseconds() })
-        due.forEach { tracker -> scope.launch { tracker.refreshUser() } }
+    }
+
+    /** Whether the site of [tracker] answered. Mihon only tells by a flow. */
+    private suspend fun refreshed(tracker: Tracker): Boolean = coroutineScope {
+        val result = async(start = CoroutineStart.UNDISPATCHED) { tracker.refreshResultFlow.first() }
+        tracker.refreshUser()
+        result.await() is RefreshResult.Success
+    }
+
+    private fun answered(trackerId: Long, now: Instant) {
+        synchronized(asked) { asked.set(asked.get() + (trackerId to now.toEpochMilliseconds())) }
+        logins.taken(trackerId)
     }
 
     private companion object {

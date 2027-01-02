@@ -30,6 +30,7 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.connectivityManager
+import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.notificationManager
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.Dispatchers
@@ -226,7 +227,9 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
     /** Has the library updated: [chapters] of the series at [url] are new. */
     fun update(url: String, vararg chapters: Int) {
         ShelfSource.new[url] = chapters.toList()
-        val _ = runBlocking { LibraryUpdateWorker.startNow(app.workManager) }
+        // It may have shown its notification and still be at work: another isn't started then, which nobody is told
+        until("the end of the last update") { runBlocking { !app.workManager.isRunning(LibraryUpdateWorker.TAG) } }
+        check(runBlocking { LibraryUpdateWorker.startNow(app.workManager) }) { "Not started, as one runs" }
         until("notification of $url") { notice(url) != null }
     }
 

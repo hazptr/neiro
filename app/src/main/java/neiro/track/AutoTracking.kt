@@ -127,9 +127,9 @@ class AutoTracking(
     @Volatile
     private var saved = TimeSource.Monotonic.markNow()
 
-    /** Those of [Logins.awaited] the user logged in to again, each time. The library goes on there. */
+    /** The trackers the user has a new login on, each time. What waited for it goes on there. */
     val renewed: Flow<Set<Long>> = logins.renewed.onEach { trackers ->
-        logins.waitsNoMore(trackers)
+        logins.goesOn(trackers)
         picked.get().keys.forEach { id -> retryPicks(id) { it.isKept && it.needsLogin && it.trackerId in trackers } }
     }
 
@@ -975,13 +975,7 @@ class AutoTracking(
 
     private suspend fun leaveOutEverywhere(manga: Manga) {
         finder.leaveOutEverywhere(manga)
-        store.keptOff(manga.id, trackers = null, NotTracked.REMOVED)
-    }
-
-    /** The user doesn't want [manga] on [trackers]: it is never put there by itself. */
-    suspend fun skip(manga: Manga, trackers: Set<Long>) {
-        finder.leaveOut(manga, trackers)
-        store.keptOff(manga.id, trackers, finder.leftOutAs(manga))
+        store.removed(manga.id)
     }
 
     /** Keeps [manga] off the trackers of its links that [are] undone, and those [pending]. Returns these links. */

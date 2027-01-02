@@ -1,6 +1,8 @@
 package neiro.track
 
 import eu.kanade.domain.track.model.AutoTrackState
+import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.RefreshResult
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeFalse
@@ -15,6 +17,9 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -24,11 +29,13 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import neiro.series.FakeSharedPreferences
+import neiro.track.TrackingSettingsState.ToDo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import tachiyomi.domain.manga.model.MangaTracker.AniList
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** What the page of the trackers says of what he set, now and in earlier versions, and what a tap there changes. */
@@ -58,6 +65,7 @@ class TrackingSettingsTest {
         }
         accounts = TrackerAccounts(
             manager,
+            world.logins,
             world.trackPreferences,
             world.store,
             CoroutineScope(Dispatchers.Unconfined),
@@ -200,7 +208,7 @@ class TrackingSettingsTest {
 
     @Test
     fun `his names are asked for once a day`() = test {
-        listOf(world.aniList, world.mal).forEach { coEvery { it.refreshUser() } returns Unit }
+        answersTo(world.aniList, RefreshResult.Success)
         val now = Instant.fromEpochMilliseconds(1_800_000_000_000)
         accounts.refresh(now)
         accounts.refresh(now + 23.hours)
@@ -208,6 +216,96 @@ class TrackingSettingsTest {
         accounts.refresh(now + 24.hours)
         coVerify(exactly = 2) { world.aniList.refreshUser() }
         coVerify(exactly = 0) { world.mal.refreshUser() }
+    }
+
+    private fun answersTo(tracker: BaseTracker, result: RefreshResult) {
+        val results = MutableSharedFlow<RefreshResult>(extraBufferCapacity = 1)
+        every { tracker.isRefreshingFlow } returns MutableStateFlow(false)
+        every { tracker.refreshResultFlow } returns results
+        coEvery { tracker.refreshUser() } coAnswers { results.emit(result) }
+    }
+
+    @Test
+    fun `without an answer they are asked for again, and with one the login is good`() = test {
+        val now = Instant.fromEpochMilliseconds(1_800_000_000_000)
+        world.logins.turnedDown(2, world.logins.loginOf(2))
+        answersTo(world.aniList, RefreshResult.Error("Offline"))
+        accounts.refresh(now)
+        world.logins.lost.first().map { it.id } shouldContainExactly listOf(2L)
+        answersTo(world.aniList, RefreshResult.Success)
+        accounts.refresh(now + 1.minutes)
+        coVerify(exactly = 2) { world.aniList.refreshUser() }
+        world.logins.lost.first().shouldBeEmpty()
+    }
+
+    @Test
+    fun `turned down it stays logged out whatever he sets, and a new login starts nothing where he is on Off`() =
+        test(isOn) {
+            world.has(world.manga(1, AniList to "5"))
+            val login = world.logins.loginOf(2)
+            world.logins.turnedDown(2, login)
+            world.logins.waitFor(listOf(2))
+            backgroundScope.collectState()
+            runCurrent()
+            model.setAdds(false)
+            model.setAddsOn(setOf(2))
+            model.setAdds(false)
+            advanceUntilIdle()
+            model.state.value.own.map { it.isLost } shouldContainExactly listOf(true)
+            world.trackPreferences.trackPassword(world.aniList).set("another")
+            advanceUntilIdle()
+            model.state.value.own.map { it.isLost } shouldContainExactly listOf(false)
+            world.isScanWaiting.shouldBeFalse()
+        }
+
+    @Test
+    fun `a new login has the library looked through where new series are on`() = test(isOn) {
+        world.has(world.manga(1, AniList to "5"))
+        world.logins.turnedDown(2, world.logins.loginOf(2))
+        advanceUntilIdle()
+        world.trackPreferences.trackPassword(world.aniList).set("another")
+        advanceUntilIdle()
+        world.isScanWaiting.shouldBeTrue()
+    }
+
+    @Test
+    fun `what he sets is for new series, and only Add looks through those he has`() =
+        test(mapOf("pref_neiro_track_library" to """{"2":false,"1":false}""", "pref_neiro_match_mangabaka" to false)) {
+            world.loggedIn.value = listOf(world.aniList, world.mal)
+            world.has(world.manga(1, AniList to "5"))
+            open()
+            backgroundScope.collectState()
+            runCurrent()
+            model.setAdds(true)
+            advanceUntilIdle()
+            model.setAddsOn(setOf(1))
+            advanceUntilIdle()
+            model.setAddsOn(setOf(1, 2))
+            model.setMatched(true)
+            advanceUntilIdle()
+            world.said.trackedOn() shouldBe setOf(1L, 2L)
+            world.isScanWaiting.shouldBeFalse()
+            world.scanned()
+            world.linked() shouldBe emptyMap()
+
+            model.add()
+            advanceUntilIdle()
+            world.isScanWaiting.shouldBeTrue()
+            world.scanned()
+            world.linked() shouldBe mapOf(2L to 5L)
+        }
+
+    @Test
+    fun `there is to do what runs, then what is to check, then what is on none`() {
+        val runs = ScanState.Running(1, 4)
+        listOf(
+            Triple(runs, 3, ToDo.Running(runs)),
+            Triple(ScanState.Over(tracked = 2, ready = 1, toCheck = 2), 3, ToDo.ToCheck(3)),
+            Triple(ScanState.Over(tracked = 2, ready = 0, toCheck = 0), 3, ToDo.NotOn(3)),
+            Triple(ScanState.None, 3, ToDo.NotOn(3)),
+            Triple(ScanState.Over(tracked = 2, ready = 0, toCheck = 0), 0, null),
+            Triple(ScanState.None, 0, null),
+        ).forEach { (scan, notOn, now) -> withClue("$scan, $notOn") { toDo(scan, notOn) shouldBe now } }
     }
 
     private fun CoroutineScope.collectState() {

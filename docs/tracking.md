@@ -26,17 +26,24 @@ its tests and a review. What we put right in Mihon's own tracker files is in [PO
 ## Logins
 
 - `Logins` alone says who the user is logged in as, which login is lost and which he ended himself. Ask it, not
-  `Tracker.isLoggedIn`; only the trackers themselves, and what wraps them, know that.
-- A login is lost where the library waits for it or its series are linked there, and nobody is logged in: the site turned it
-  down, or a restore brought the links without it. Logging out by hand (`neiro.track.logOut`) is no loss.
-- An answer the site didn't give, or one that only wants a check, is never a login turned down.
+  `Tracker.isLoggedIn`. Only what has the tracker in hand does: `Refusal`, which judges one error, `TrackerDetails`, which needs
+  the site's session, and Mihon's own files.
+- It keeps two facts apart. **Turned down:** the site doesn't take this login. Only another login, or the site taking it after
+  all (`taken`), ends that, never a setting. **Awaited:** the library or a pick waits for a login there, whatever became of it.
+- A login is lost where it is turned down or awaited, or where series of the library are linked and nobody is logged in, as
+  after a restore. Logging out by hand (`neiro.track.logOut`) is no loss.
+- `reportLogin` tells it of a login that is turned down while he reads, edits or opens the settings. No connection, or a site
+  that only wants a check, is never that.
 - More, Home, the Library, Restored and the settings name the lost ones from `Logins.lost`. "Not now" holds until one is lost
   anew.
+- What is stored as a password is a token or an id: no field shows it.
 
 ## How far it goes by itself
 
 - `TrackingAnswers` has what the user said for all series: the trackers new ones are added on, whether he is asked about the
   others, and MangaBaka. `askedAbout` is empty while nothing is added by itself: that was Ask first once, and is Off now.
+- **A setting never looks through the library.** It is for new series. Only what says so does: Add, Scan, Track, the question
+  after a login, and a new login where new series are on.
 - Off in the settings also takes out the trackers he is logged out of, or adding would begin again with the login.
 - Automatic without asking is an older answer. It is kept and named, not offered.
 

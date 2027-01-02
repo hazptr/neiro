@@ -62,7 +62,7 @@ data class TrackingSettingsState(
     }
 }
 
-/** What the page of the trackers shows, and what a tap there sets. */
+/** What the page of the trackers shows, and what a tap there sets. Only [add] looks through the library: what he sets is for what comes. */
 class TrackingSettingsModel(
     private val logins: Logins,
     private val answers: TrackingAnswers,
@@ -107,17 +107,6 @@ class TrackingSettingsModel(
         )
     }
 
-    private fun toDo(scan: ScanState, notOn: Int): TrackingSettingsState.ToDo? = when {
-        scan is ScanState.Running -> TrackingSettingsState.ToDo.Running(scan)
-
-        scan is ScanState.Over && scan.ready + scan.toCheck > 0 ->
-            TrackingSettingsState.ToDo.ToCheck(scan.ready + scan.toCheck)
-
-        notOn > 0 -> TrackingSettingsState.ToDo.NotOn(notOn)
-
-        else -> null
-    }
-
     /** The page was opened. */
     fun opened() = accounts.refresh()
 
@@ -127,19 +116,18 @@ class TrackingSettingsModel(
         val now = state.value
         when {
             // Also where he is logged out, or it would begin again with the login
-            !isOn -> answers.trackedOn().let { if (it.isNotEmpty()) scan.trackLibrary(it, false) }
+            !isOn -> answers.setLibrary(answers.trackedOn(), false)
 
-            now.addsOn.isEmpty() -> scan.trackLibrary(now.own.map { it.id }, true)
+            now.addsOn.isEmpty() -> answers.setLibrary(now.own.map { it.id }, true)
         }
     }
 
     /** New series are added on [trackers] only. */
     fun setAddsOn(trackers: Set<Long>) {
         val now = state.value
-        val (on, off) = now.own.map { it.id }.filter { (it in trackers) != (it in now.addsOn) }
-            .partition { it in trackers }
-        if (off.isNotEmpty()) scan.trackLibrary(off, false)
-        if (on.isNotEmpty()) scan.trackLibrary(on, true)
+        val (on, off) = now.own.map { it.id }.partition { it in trackers }
+        answers.setLibrary(off, false)
+        answers.setLibrary(on, true)
     }
 
     fun setProgress(sent: ProgressSent) {
@@ -147,8 +135,20 @@ class TrackingSettingsModel(
         preferences.autoUpdateTrackOnMarkRead.set(sent.marks)
     }
 
-    fun setMatched(isOn: Boolean) = scan.matchWithMangaBaka(isOn)
+    fun setMatched(isOn: Boolean) = answers.setMangaBaka(isOn)
 
     /** Looks for the series that are on no tracker. */
     fun add() = scan.start()
+}
+
+/** What there is to do, as the [scan] is and so many series are [notOn] his trackers. */
+internal fun toDo(scan: ScanState, notOn: Int): TrackingSettingsState.ToDo? = when {
+    scan is ScanState.Running -> TrackingSettingsState.ToDo.Running(scan)
+
+    scan is ScanState.Over && scan.ready + scan.toCheck > 0 ->
+        TrackingSettingsState.ToDo.ToCheck(scan.ready + scan.toCheck)
+
+    notOn > 0 -> TrackingSettingsState.ToDo.NotOn(notOn)
+
+    else -> null
 }

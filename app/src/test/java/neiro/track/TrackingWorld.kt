@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -548,6 +549,13 @@ class TrackingWorld(
     suspend fun scanAll(): AutoTracking.Outcome {
         begun { scan.start() }
         return scanned()
+    }
+
+    /** From now on the scan's worker runs each time it is asked for, as in the app: nobody else says when a new login does. */
+    fun worksByItself() {
+        every { ScanWorker.start(any()) } answers {
+            val _ = appScope.launch { scan.run(1.minutes, pace = Duration.ZERO) }
+        }
     }
 
     /** What [start] gives, once the scan it asked for has begun. */

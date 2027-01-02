@@ -44,8 +44,9 @@ class LoginsTest {
         trackers.forEach {
             base.exec(
                 """
-                INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
-                    total_chapters, status, score, private) VALUES (1, ?, 5, '', '', 0, 0, 0, 0, 0)
+                INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_read_chapter,
+                    total_chapters, last_read_volume, total_volumes, status, score, private)
+                VALUES (1, ?, 5, '', '', 0, 0, 0, 0, 0, 0, 0)
                 """,
                 it.id,
             )
@@ -79,14 +80,16 @@ class LoginsTest {
         logins.turnedDown(2, login = 7)
         logins.isIn(2) shouldBe true
         logins.isGood(2) shouldBe false
-        logins.lostNow().shouldBeEmpty()
+        logins.lostNow() shouldContainExactly listOf("AniList")
+        // Whether the library waits for it or not
         logins.waitFor(listOf(2))
+        logins.waitsNoMore(setOf(2))
         logins.lostNow() shouldContainExactly listOf("AniList")
 
         val renewed = ArrayList<Set<Long>>()
         val _ = logins.renewed.onEach {
             renewed += it
-            logins.waitsNoMore(it)
+            logins.goesOn(it)
         }.launchIn(scope)
         // The same one again
         aniList.logIn(7)
@@ -95,6 +98,18 @@ class LoginsTest {
         renewed shouldContainExactly listOf(setOf(2L))
         logins.lostNow().shouldBeEmpty()
         logins.triesAgain()
+        logins.isGood(2) shouldBe true
+    }
+
+    @Test
+    fun `taken again the same login isn't lost, and the library goes on`() {
+        aniList.logIn(7)
+        logins.turnedDown(2, login = 7)
+        logins.waitFor(listOf(2))
+        logins.taken(2)
+        runBlocking { logins.renewed.first() } shouldBe setOf(2L)
+        logins.goesOn(setOf(2))
+        logins.lostNow().shouldBeEmpty()
         logins.isGood(2) shouldBe true
     }
 

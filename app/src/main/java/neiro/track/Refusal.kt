@@ -1,9 +1,11 @@
 package neiro.track
 
+import android.content.Context
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.myanimelist.MALTitleNotApproved
 import eu.kanade.tachiyomi.data.track.myanimelist.MALTokenExpired
 import eu.kanade.tachiyomi.network.HttpException
+import mihon.core.metro.metroGraph
 import neiro.network.Refused
 
 /** Why a tracker won't do something however often it is asked, unlike one that can't be reached. */
@@ -34,3 +36,10 @@ internal sealed interface Refusal {
 
 internal fun Pick.refusedFor(why: Refusal) =
     copy(hasFailed = true, said = (why as? Refusal.No)?.words, needsLogin = why == Refusal.LoggedOut)
+
+/** Has [Logins] know where [e] says that the site of [tracker] doesn't take the login, as the user reads or changes something. */
+internal fun reportLogin(context: Context, tracker: Tracker, e: Throwable) {
+    if (!tracker.isLoggedIn || Refusal.of(e) != Refusal.LoggedOut) return
+    val logins = context.metroGraph<AutoTrackingGraph>().logins
+    logins.turnedDown(tracker.id, logins.loginOf(tracker.id))
+}

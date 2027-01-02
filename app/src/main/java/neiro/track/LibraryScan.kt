@@ -106,7 +106,11 @@ class LibraryScan(
     init {
         // Its work may never have been asked for, or have broken off
         appScope.launch { if (store.hasOpen()) ScanWorker.goOn(context) }
-        appScope.launch { auto.renewed.collect { begin(isAsked = false, isRenewed = true) } }
+        appScope.launch {
+            auto.renewed.collect { on ->
+                if (on.any(said.trackedOn()::contains)) begin(isAsked = false, isRenewed = true)
+            }
+        }
     }
 
     // What the app shows

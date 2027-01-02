@@ -183,7 +183,7 @@ class LibraryScanTest {
         world.links.value += world.link(1, 1, 91)
         world.begun { auto.onUnlinked(1, 1) }
         world.links.value = world.links.value.filterNot { it.trackerId == 1L }
-        auto.skip(page(2), setOf(2))
+        world.finder.leaveOut(page(2), setOf(2))
         yes(2, 1)
         world.scanAll()
         world.read(1, 2, 3)
