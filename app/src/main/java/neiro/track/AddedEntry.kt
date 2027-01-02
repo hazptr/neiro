@@ -10,6 +10,7 @@ import kotlin.time.Instant
 internal fun Added.isUntouched(entry: Track, place: Double): Boolean = place <= this.place &&
     entry.status == status &&
     entry.last_chapter_read.toLong() == chapter &&
+    entry.last_volume_read.toLong() == volume &&
     entry.score == score &&
     entry.private == isPrivate &&
     isAbout(entry.started_reading_date, started) &&
@@ -25,6 +26,7 @@ internal fun Added.Companion.of(entry: Track, place: Double, now: Instant) = Add
     isPrivate = entry.private,
     started = timeOf(entry.started_reading_date) ?: now.toEpochMilliseconds(),
     finished = timeOf(entry.finished_reading_date) ?: now.toEpochMilliseconds(),
+    volume = entry.last_volume_read.toLong(),
 )
 
 private fun timeOf(date: TrackDate?): Long? = date?.toInstant(TimeZone.UTC)?.toEpochMilliseconds()
