@@ -10,6 +10,7 @@ class LostWhileReadingFlow : Flow() {
     override fun fill(home: Home) {
         home.isSetUp()
         home.isLoggedIn(tracksLibrary = false, asksMangaBaka = false)
+        home.set("library_update_manga_restriction", emptySet<String>())
         home.library(comics)
     }
 

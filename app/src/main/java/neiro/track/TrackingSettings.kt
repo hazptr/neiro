@@ -429,6 +429,13 @@ fun typedName(tracker: Tracker): String = if (tracker is MangaUpdates) "" else t
 /** The user logs out of [tracker] himself. */
 fun logOut(context: Context, tracker: Tracker) = context.metroGraph<AutoTrackingGraph>().logins.logOut(tracker.id)
 
+/** Has [Logins] know where [e] says that the site of [tracker] doesn't take the login, as the user reads or changes something. */
+internal fun reportLogin(context: Context, tracker: Tracker, e: Throwable) {
+    if (!tracker.isLoggedIn || Refusal.of(e) != Refusal.LoggedOut) return
+    val logins = context.metroGraph<AutoTrackingGraph>().logins
+    logins.turnedDown(tracker.id, logins.loginOf(tracker.id))
+}
+
 /**
  * While the site of [tracker] has a check for the user, asks whether to open it or to log out, and returns true: in place
  * of Mihon's question.
