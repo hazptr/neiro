@@ -50,6 +50,12 @@ internal class Home(private val folder: File) {
         set("pref_neiro_match_mangabaka", false)
     }
 
+    /** The app has him logged in to [tracker], with what it stores as his [name] and [password] there. */
+    fun isLoggedInTo(tracker: Long, name: String, password: String) {
+        set(privateKey("pref_mangasync_username_$tracker"), name)
+        set(privateKey("pref_mangasync_password_$tracker"), password)
+    }
+
     /** The [series], by its place in the library, is tracked there as [entry]. */
     fun isOnAnimePlanet(series: Long, entry: Long, comic: Comic) =
         onDatabase { track(it, series, ANIMEPLANET, entry, comic) }

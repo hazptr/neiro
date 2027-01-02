@@ -1,10 +1,5 @@
 package neiro.track
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -78,10 +72,8 @@ import neiro.look.dotted
 import neiro.look.localDigits
 import neiro.look.lookColors
 import neiro.look.lookCoverShape
-import neiro.look.lookMotion
 import neiro.look.movingCoverColors
 import neiro.tray.TRAY_PAD
-import neiro.tray.WorkLine
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
@@ -97,8 +89,6 @@ internal class PopupActions(
     val onStatus: (ListStatus) -> Unit,
     /** Of 10, 0 for none. */
     val onScore: (Int) -> Unit,
-    /** Never on these trackers by itself. */
-    val onSkip: () -> Unit,
     /** Changes nothing. */
     val onClose: () -> Unit,
     /** What one that came by itself has in its menu. */
@@ -124,12 +114,12 @@ internal fun TrackPopupPanel(
     var buttonAt by remember { mutableFloatStateOf(0f) }
     val title = stringResource(
         when (popup) {
-            is TrackPopup.Question -> MR.strings.manga_tracking_tab
+            is TrackPopup.Same -> MR.strings.manga_tracking_tab
             is TrackPopup.Status -> MR.strings.track_status
             TrackPopup.Score -> MR.strings.score
         },
     )
-    val hasButton = popup is TrackPopup.Question
+    val hasButton = popup is TrackPopup.Same
     val edge = appLook.trayEdge {
         TraySpots(cover(), buttonAt.takeIf { hasButton && it > 0f }, share(), isRound = !hasButton)
     }
@@ -157,7 +147,6 @@ internal fun TrackPopupPanel(
             if (at != null) buttonAt = at.y + button.size.height / 2f
         }
         when (popup) {
-            is TrackPopup.Named -> Named(popup, manga, tracker, actions, onButton)
             is TrackPopup.Same -> Same(popup, manga, popup.trackerIds.mapNotNull(tracker), actions, onButton)
             is TrackPopup.Status -> Statuses(title, popup.all, tracked?.status, actions)
             TrackPopup.Score -> Scores(title, tracked?.points, actions)
@@ -228,79 +217,7 @@ private fun Same(
         EntryCover(match, 88.dp)
     }
     Spacer(Modifier.height(TRAY_PAD))
-    TrackButtons(stringResource(MR.strings.action_search), actions.onSearch, trackers, manga, actions, onButton)
-}
-
-/** The trackers its ids lead to, by name, and those MangaBaka is still asked for. */
-@Composable
-private fun Named(
-    popup: TrackPopup.Named,
-    manga: Manga,
-    tracker: (Long) -> Tracker?,
-    actions: PopupActions,
-    onButton: (LayoutCoordinates) -> Unit,
-) = Column(Modifier.padding(horizontal = appLook.margin, vertical = TRAY_PAD)) {
-    val motion = lookMotion
-    Row(Modifier.padding(vertical = 2.dp)) {
-        AnimatedContent(
-            targetState = popup,
-            modifier = Modifier.weight(1f),
-            transitionSpec = {
-                fadeIn(motion.swap) togetherWith fadeOut(motion.swap) using
-                    SizeTransform(clip = false) { _, _ -> motion.slide() }
-            },
-            label = "trackers",
-        ) { shown ->
-            Names {
-                shown.trackerIds.mapNotNull(tracker).forEach { AskedTracker(it) }
-                val looking = shown.looking.mapNotNull(tracker)
-                if (looking.isNotEmpty()) LookingFor(looking)
-            }
-        }
-        More(actions.more)
-    }
-    Spacer(Modifier.height(TRAY_PAD))
-    TrackButtons(
-        no = stringResource(MR.strings.neiro_tracking_skip),
-        onNo = actions.onSkip,
-        trackers = popup.all.mapNotNull(tracker),
-        manga = manga,
-        actions = actions,
-        onButton = onButton,
-    )
-}
-
-@Composable
-private fun Names(content: @Composable () -> Unit) = FlowRow(
-    horizontalArrangement = Arrangement.spacedBy(18.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-) { content() }
-
-@Composable
-private fun AskedTracker(tracker: Tracker, isDimmed: Boolean = false) =
-    Row(Modifier.heightIn(min = LOGO), verticalAlignment = Alignment.CenterVertically) {
-        TrackerLogo(tracker, LOGO, Modifier.clearAndSetSemantics {}.alpha(if (isDimmed) DIMMED else 1f))
-        Text(
-            text = tracker.name,
-            modifier = Modifier.padding(start = 8.dp),
-            color = if (isDimmed) lookColors.mid else lookColors.ink,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-
-/** [trackers] that MangaBaka is asked for, with the line that runs under them. */
-@Composable
-private fun LookingFor(trackers: List<Tracker>) {
-    val searching = stringResource(MR.strings.neiro_tracking_searching, MANGABAKA)
-    val said = (trackers.map { it.name } + searching).joinToString()
-    Box(Modifier.clearAndSetSemantics { contentDescription = said }) {
-        Names { trackers.forEach { AskedTracker(it, isDimmed = true) } }
-        Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
-            WorkLine(Modifier.offset(y = LINE_UNDER).fillMaxWidth())
-        }
-    }
+    TrackButtons(trackers, manga, actions, onButton)
 }
 
 /** The menu of [items], none without any. It takes no more height than the logos beside it. */
@@ -320,11 +237,9 @@ private fun More(items: List<LookMenuItem>) {
     }
 }
 
-/** [no], and Track, which held does it privately on those of [trackers] that can. */
+/** Search, and Track, which held does it privately on those of [trackers] that can. */
 @Composable
 private fun TrackButtons(
-    no: String,
-    onNo: () -> Unit,
     trackers: List<Tracker>,
     manga: Manga,
     actions: PopupActions,
@@ -335,8 +250,8 @@ private fun TrackButtons(
     HoldToTrack(trackers, onTrack = { actions.onTrack(true) }) { hold ->
         val track = { actions.onTrack(false) }
         appLook.trayButtons(
-            no = no,
-            onNo = onNo,
+            no = stringResource(MR.strings.action_search),
+            onNo = actions.onSearch,
             button = MainButton(label, null, label, colors.container, colors.content, track, hold = hold),
             modifier = Modifier.onPlaced(onButton),
         )

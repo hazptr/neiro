@@ -1,34 +1,41 @@
 package neiro.track
 
-import eu.kanade.tachiyomi.data.track.BaseTracker
-import eu.kanade.tachiyomi.data.track.TrackerManager
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
-import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import neiro.series.FakeSharedPreferences
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
+import kotlin.properties.Delegates
 
 class TrackingAnswersTest {
 
-    // 6 links by itself
-    private var loggedIn = listOf(2L, 1L, 6L)
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val store = AndroidPreferenceStore(FakeSharedPreferences())
-    private val said = TrackingAnswers(
-        store,
-        mockk<TrackerManager> {
-            every { loggedInTrackers() } answers { loggedIn.map(::tracker) }
-            every { loggedInTrackersFlow() } answers { flowOf(loggedIn.map(::tracker)) }
-        },
-    )
 
-    private fun tracker(trackerId: Long) = mockk<BaseTracker> { every { id } returns trackerId }
+    // 6 links by itself
+    private val trackers = listOf(2L, 1L, 3L, 6L).map { FakeTracker(it) }
+    private val said = TrackingAnswers(store, Logins(trackers, mockk(relaxed = true), store, scope))
+    private var loggedIn: List<Long> by Delegates.observable(emptyList()) { _, _, now ->
+        trackers.forEach { it.logIn(if (it.id in now) 1 else 0) }
+    }
+
+    @BeforeEach
+    fun setUp() {
+        loggedIn = listOf(2, 1, 6)
+    }
+
+    @AfterEach
+    fun tearDown() = scope.cancel()
 
     private fun open() = runBlocking { said.open.first() }
 
@@ -61,16 +68,13 @@ class TrackingAnswersTest {
     }
 
     @Test
-    fun `each series is asked about for the trackers he said no to, and by its name for those he ticked too`() {
+    fun `he is asked about a series only for trackers the library is tracked on, and not once he wants none`() {
         said.setLibrary(listOf(2), true)
-        said.askedAbout(isTrackedToo = false) shouldBe emptySet()
-        said.askedAbout(isTrackedToo = true) shouldBe setOf(2L)
         said.setLibrary(listOf(1), false)
-        said.askedAbout(isTrackedToo = false) shouldBe setOf(1L)
-        said.askedAbout(isTrackedToo = true) shouldBe setOf(2L, 1L)
+        said.askedAbout() shouldBe setOf(2L)
         said.notTracked() shouldBe TrackingAnswers.Questions(listOf(1), asksMangaBaka = false)
         said.asksToTrack.set(false)
-        said.askedAbout(isTrackedToo = true) shouldBe emptySet()
+        said.askedAbout() shouldBe emptySet()
     }
 
     @Test
@@ -86,7 +90,7 @@ class TrackingAnswersTest {
         matches() shouldBe true
         open().isAny.shouldBeFalse()
         said.asksToTrack.get().shouldBeTrue()
-        said.askedAbout(isTrackedToo = false) shouldBe emptySet()
+        said.askedAbout() shouldBe setOf(2L, 1L)
     }
 
     @Test
@@ -94,11 +98,11 @@ class TrackingAnswersTest {
         carry("ASK")
         said.trackedOn() shouldBe emptySet()
         open() shouldBe TrackingAnswers.Questions(emptyList(), asksMangaBaka = true)
-        said.askedAbout(isTrackedToo = false) shouldBe setOf(2L, 1L)
+        said.askedAbout() shouldBe emptySet()
         carry("OFF", match = true)
         // Off never asked, and doesn't now
         said.asksToTrack.get().shouldBeFalse()
-        said.askedAbout(isTrackedToo = true) shouldBe emptySet()
+        said.askedAbout() shouldBe emptySet()
         matches() shouldBe false
         open().isAny.shouldBeFalse()
     }

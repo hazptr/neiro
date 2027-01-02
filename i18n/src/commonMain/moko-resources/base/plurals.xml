@@ -293,9 +293,13 @@
         <item quantity="one">%1$d series without tracker links</item>
         <item quantity="other">%1$d series without tracker links</item>
     </plurals>
-    <plurals name="neiro_matched_series">
-        <item quantity="one">Found %1$d series</item>
-        <item quantity="other">Found %1$d series</item>
+    <plurals name="neiro_tracking_to_check">
+        <item quantity="one">%1$d series to check</item>
+        <item quantity="other">%1$d series to check</item>
+    </plurals>
+    <plurals name="neiro_tracking_not_on">
+        <item quantity="one">%1$d series not on %2$s</item>
+        <item quantity="other">%1$d series not on %2$s</item>
     </plurals>
     <plurals name="neiro_browse_disabled_count">
         <item quantity="one">%1$d disabled</item>

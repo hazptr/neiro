@@ -17,7 +17,7 @@ class TrackPopupsFlow : Flow() {
 
     override fun fill(home: Home) {
         home.isSetUp()
-        home.isLoggedIn(tracksLibrary = false, asksMangaBaka = true)
+        home.isLoggedIn(tracksLibrary = true, asksMangaBaka = true)
         home.library(comics, chapters = 30)
     }
 

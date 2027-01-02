@@ -40,7 +40,7 @@ class TrackingQuestionsTest {
         Dispatchers.resetMain()
     }
 
-    private fun model() = TrackingQuestionsModel(world.auto, world.scan, said).also { models += it }
+    private fun model() = TrackingQuestionsModel(world.auto, world.scan, said, world.logins).also { models += it }
 
     private fun TrackingQuestionsModel.library() = question.value as TrackingQuestion.Library
 
@@ -111,23 +111,22 @@ class TrackingQuestionsTest {
     }
 
     @Test
-    fun `Ask first has him asked about each series, whatever the switch said`() {
+    fun `a no is off, and leaves whether he is asked as it was`() {
         said.setMangaBaka(false)
         said.asksToTrack.set(false)
-        model().back().shouldBeTrue()
-        said.asksToTrack.get().shouldBeFalse()
-
         world.loggedIn.value = listOf(world.aniList, world.mal)
         model().answer(false).shouldBeTrue()
-        said.asksToTrack.get().shouldBeTrue()
-        said.askedAbout(isTrackedToo = false) shouldBe setOf(1L, 2L)
+        said.asksToTrack.get().shouldBeFalse()
+        said.asksToTrack.set(true)
+        said.askedAbout() shouldBe emptySet()
     }
 
     @Test
     fun `Track automatically asks again for the trackers it isn't tracked on`() {
         said.setMangaBaka(false)
         said.setLibrary(listOf(2), false)
-        fun again() = TrackingQuestionsModel(world.auto, world.scan, said, said.notTracked()).also { models += it }
+        fun again() = TrackingQuestionsModel(world.auto, world.scan, said, world.logins, said.notTracked())
+            .also { models += it }
         again().library().names shouldBe listOf("AniList")
         again().back().shouldBeTrue()
         said.trackedOn() shouldBe emptySet()

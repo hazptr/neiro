@@ -52,6 +52,8 @@ Before you write: which part owns this? If its answer is wrong, change it there.
 | Which series are locked or hidden | `ViewLocks`, which publishes them to `HiddenSeries` |
 | The category above another | `CategoryParents` |
 | The library scan, and what waits for the user's tick | `ScanStore` and `ReadyChoices` in `:neiro:tracking` |
+| Who the user is logged in as, and which login is lost | `Logins` in `:neiro:tracking` |
+| What he said about tracking, for all series | `TrackingAnswers` in `:neiro:tracking` |
 | Which ids a series is known by | `SeriesIds` in `:neiro:tracking` |
 | Where a series may be tracked right now | `TrackFinder.open` |
 | Links made without the user's search, new entries on a list, changes to one | `AutoTracking`, `ListEntry`, `ListChanges` |

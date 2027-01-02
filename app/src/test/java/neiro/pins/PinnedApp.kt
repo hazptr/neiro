@@ -114,7 +114,7 @@ import neiro.track.AutoTrackingWorker
 import neiro.track.ListEntry
 import neiro.track.TrackFinder
 import neiro.track.Tracking
-import neiro.track.TrackingAnswers
+import neiro.trackers.MihonTracker
 import neiro.undo.ReadMarks
 import neiro.undo.tapMarkAsRead
 import neiro.uploads.ChapterUploadsGraph
@@ -355,21 +355,29 @@ internal class PinnedApp(
         private val both = listOf(tracker(1), tracker(2))
         private val trackerManager = mockk<TrackerManager> {
             every { trackers } returns both
-            every { loggedInTrackers() } returns both
-            every { loggedInTrackersFlow() } returns MutableStateFlow(both)
             every { get(any<Long>()) } answers { both.find { it.id == firstArg<Long>() } }
         }
 
         private fun tracker(id: Long) = mockk<BaseTracker>(relaxed = true) {
             every { this@mockk.id } returns id
             every { isLoggedIn } returns true
+            every { isLoggedInFlow } returns MutableStateFlow(true)
             every { supportsPrivateTracking } returns (id == 2L)
         }
 
-        val said = TrackingAnswers(store, trackerManager)
+        val parts = Tracking(
+            data.db,
+            data.edits,
+            settings,
+            store,
+            both.map { MihonTracker(it, tracking) },
+            scope,
+        )
+        val said = parts.answers
         val finder = TrackFinder(
             tracks,
             trackerManager,
+            parts.logins,
             settings,
             mockk { coEvery { await(any()) } returns false },
             mockk(),
@@ -378,7 +386,6 @@ internal class PinnedApp(
             GetLibraryManga(mangas),
             store,
         )
-        val parts = Tracking(data.db, data.edits, settings, store)
         val auto = AutoTracking(
             context = context,
             appScope = scope,
@@ -386,6 +393,7 @@ internal class PinnedApp(
             getChapters = getChapters,
             trackPreferences = tracking,
             finder = finder,
+            logins = parts.logins,
             said = said,
             matched = parts.matched,
             listEntry = ListEntry(tracks, getChapters, mockk { coEvery { await(any()) } returns emptyList() }),

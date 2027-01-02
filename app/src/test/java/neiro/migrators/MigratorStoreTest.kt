@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -129,7 +130,14 @@ class MigratorStoreTest {
         t.exec("UPDATE manga SET remote_trackers = '{\"al\":\"5\"}' WHERE id = 3")
         t.exec("INSERT INTO neiro_source_asked VALUES (1), (2)")
         t.store().move(2, mapOf(1L to "/a", 2L to "/b"))
-        val asked = Tracking(t.db, t.edits, mockk(relaxed = true), mockk(relaxed = true)).sourceAsked
+        val asked = Tracking(
+            t.db,
+            t.edits,
+            mockk(relaxed = true),
+            InMemoryPreferenceStore(),
+            emptyList(),
+            backgroundScope,
+        ).sourceAsked
         asked.isAsked(1) shouldBe false
         asked.isAsked(2) shouldBe true
     }

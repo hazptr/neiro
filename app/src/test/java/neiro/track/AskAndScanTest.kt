@@ -50,11 +50,17 @@ class AskAndScanTest {
         block()
     }
 
-    private fun TestScope.open(): TrackPopup.Question? {
+    private fun TestScope.open(): TrackPopup.Same? {
         page = SeriesTracking(1, backgroundScope, world.app, StandardTestDispatcher(testScheduler), testTimeSource)
         page.start()
         runCurrent()
-        return page.state.value?.asks
+        return (page.state.value as? TrackState.Untracked)?.asks
+    }
+
+    /** As Skip did, whose answers are kept. */
+    private suspend fun TestScope.skip(vararg trackers: Long) {
+        world.finder.leaveOut(world.series.value.getValue(1), trackers.toSet())
+        runCurrent()
     }
 
     private suspend fun TestScope.scanAll() {
@@ -79,9 +85,7 @@ class AskAndScanTest {
 
     @Test
     fun `what he skipped stays out of each scan, also once all is ticked, and says so`() = test(*both) {
-        open()
-        page.skip(TrackPopup.Named(listOf(1, 2)))
-        runCurrent()
+        skip(1, 2)
         world.said.setLibrary(listOf(1, 2), true)
         repeat(2) {
             scanAll()
@@ -102,9 +106,7 @@ class AskAndScanTest {
     @Test
     fun `one tracker skipped of what its source names is skipped, whatever else he is on`() = test(AniList to "5") {
         world.said.setMangaBaka(false)
-        open() shouldBe TrackPopup.Named(listOf(2))
-        page.skip(TrackPopup.Named(listOf(2)))
-        runCurrent()
+        skip(2)
         world.said.setLibrary(listOf(1, 2), true)
         scanAll()
         reason() shouldBe NotTracked.SKIPPED
@@ -113,7 +115,7 @@ class AskAndScanTest {
     @Test
     fun `skipped, a removed one stays told apart from it`() = test(*both) {
         open()
-        page.track(TrackPopup.Named(listOf(1, 2)))
+        page.track()
         work()
         page.undo()
         runCurrent()
@@ -122,42 +124,9 @@ class AskAndScanTest {
     }
 
     @Test
-    fun `skipped after the scan it is no longer ready`() = test(*both) {
-        scanAll()
-        results().ready.single().trackerIds shouldContainExactly listOf(1L, 2L)
-        open()
-        page.skip(TrackPopup.Named(listOf(1, 2)))
-        runCurrent()
-        results().ready.shouldBeEmpty()
-        reason() shouldBe NotTracked.SKIPPED
-    }
-
-    @Test
-    fun `skipped while the scan has it, the scan leaves it alone`() = test(AniList to "5") {
-        val isAsked = CompletableDeferred<Unit>()
-        val answer = CompletableDeferred<Unit>()
-        world.byId = { _, _ ->
-            isAsked.complete(Unit)
-            answer.await()
-            listOf(world.entry(aniList = 5, mal = 6))
-        }
-        world.scan.start()
-        runCurrent()
-        val scan = async { world.scanned() }
-        isAsked.await()
-        open().shouldBeInstanceOf<TrackPopup.Named>()
-        page.skip(TrackPopup.Named(listOf(2), looking = listOf(1)))
-        runCurrent()
-        answer.complete(Unit)
-        scan.await() shouldBe AutoTracking.Outcome.DONE
-        results().ready.shouldBeEmpty()
-        reason() shouldBe NotTracked.SKIPPED
-    }
-
-    @Test
     fun `closed without an answer it isn't skipped, and a later yes takes it along`() = test(*both) {
-        val asks = open()!!
-        page.asked(asks.all)
+        open()
+        page.asked(listOf(1, 2))
         runCurrent()
         world.said.setLibrary(listOf(1, 2), true)
         scanAll()
@@ -168,7 +137,7 @@ class AskAndScanTest {
     // Both at once
 
     @Test
-    fun `tracked from the popup while the scan has it, it goes on each list once`() =
+    fun `tracked from the page while the scan has it, it goes on each list once`() =
         test(AniList to "5", ticked = listOf(1)) {
             val isAsked = CompletableDeferred<Unit>()
             val answer = CompletableDeferred<Unit>()
@@ -181,16 +150,15 @@ class AskAndScanTest {
             runCurrent()
             val scan = async { world.scanned() }
             isAsked.await()
-            // The scan has the ticked one, the popup asks for the other
-            val asks = open().shouldBeInstanceOf<TrackPopup.Named>()
-            asks shouldBe TrackPopup.Named(listOf(2))
-            page.track(asks)
+            // The scan has the ticked one, he taps Track for both
+            open() shouldBe null
+            page.track()
             runCurrent()
             answer.complete(Unit)
             scan.await()
+            work()
             // It isn't ready to be put where he just had it put
             results().ready.shouldBeEmpty()
-            work()
             world.linked() shouldBe mapOf(1L to 6L, 2L to 5L)
             world.tries.sorted() shouldContainExactly listOf(1L, 2L)
             open() shouldBe null
@@ -212,7 +180,7 @@ class AskAndScanTest {
     // By title
 
     @Test
-    fun `a title match he answers on the page is no more to check`() = test {
+    fun `a title match he answers on the page is no more to check`() = test(ticked = listOf(1, 2)) {
         world.bySource = { emptyMap() }
         world.byName = { listOf(world.entry(aniList = 5, mal = 6)) }
         scanAll()
@@ -235,7 +203,7 @@ class AskAndScanTest {
     }
 
     @Test
-    fun `none of these on the page settles the match, also before the scan got to it`() = test {
+    fun `none of these on the page settles the match, also before the scan got to it`() = test(ticked = listOf(1, 2)) {
         world.bySource = { emptyMap() }
         world.byName = { listOf(world.entry(aniList = 5)) }
         scanAll()
@@ -252,15 +220,16 @@ class AskAndScanTest {
     // The settings
 
     @Test
-    fun `Ask to track changes nothing for a scan, which tracks where he ticked`() = test(*both, ticked = listOf(2)) {
-        world.said.asksToTrack.set(false)
-        scanAll()
-        world.linked() shouldBe mapOf(2L to 5L)
-        results().ready.single().trackerIds shouldContainExactly listOf(1L)
-        open() shouldBe null
-        world.said.asksToTrack.set(true)
-        scanAll()
-        world.linked() shouldBe mapOf(2L to 5L)
-        open() shouldBe TrackPopup.Named(listOf(1))
-    }
+    fun `being asked or not changes nothing for a scan, which tracks where he ticked`() =
+        test(*both, ticked = listOf(2)) {
+            world.said.asksToTrack.set(false)
+            scanAll()
+            world.linked() shouldBe mapOf(2L to 5L)
+            results().ready.single().trackerIds shouldContainExactly listOf(1L)
+            open() shouldBe null
+            world.said.asksToTrack.set(true)
+            scanAll()
+            world.linked() shouldBe mapOf(2L to 5L)
+            open() shouldBe null
+        }
 }

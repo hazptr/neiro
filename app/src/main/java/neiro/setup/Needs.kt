@@ -3,8 +3,6 @@ package neiro.setup
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.track.EnhancedTracker
-import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,7 +15,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import mihon.domain.extension.interactor.GetExtensionStores
-import neiro.data.db.NeiroDb
 import neiro.downloads.DownloadLocation
 import neiro.downloads.FolderRequest
 import neiro.downloads.MoveState
@@ -25,8 +22,8 @@ import neiro.downloads.OwnDownloads
 import neiro.downloads.QueueSights
 import neiro.oldmusic.OldMusic
 import neiro.oldmusic.OldMusicLine
-import neiro.track.AutoTracking
 import neiro.track.LibraryScan
+import neiro.track.Logins
 import neiro.track.ScanNews
 import neiro.track.TrackingAnswers
 import neiro.track.Untracked
@@ -63,7 +60,11 @@ sealed interface Need {
     /** They couldn't be, for want of [space] when that is known. */
     data class NotMoved(val space: Long?) : Need
     data class OldMusic(val line: OldMusicLine) : Need
-    data class LoggedOut(val trackers: Int) : Need
+
+    /** [trackers] aren't empty. [isPutOff]: he was told, and it is only said where he looks for it. */
+    data class LoggedOut(val trackers: List<Logins.Lost>) : Need {
+        val isPutOff: Boolean get() = trackers.all { it.isPutOff }
+    }
 
     /** The library is scanned for series to track, or was: what came of it goes by itself. */
     data class Scan(val news: ScanNews) : Need
@@ -110,7 +111,7 @@ internal data class NeedFacts(
     val noSpace: Boolean = false,
     val move: MoveState? = null,
     val oldMusic: OldMusicLine? = null,
-    val loggedOut: Int = 0,
+    val loggedOut: List<Logins.Lost> = emptyList(),
     val scan: ScanNews? = null,
     val asksTracking: Boolean = false,
     /** The series a scan is recommended for. */
@@ -156,7 +157,7 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
         is MoveState.Stuck -> add(Need.NotMoved(facts.move.space))
     }
     facts.oldMusic?.let { add(Need.OldMusic(it)) }
-    if (facts.loggedOut > 0) add(Need.LoggedOut(facts.loggedOut))
+    if (facts.loggedOut.isNotEmpty()) add(Need.LoggedOut(facts.loggedOut))
     facts.scan?.let { add(Need.Scan(it)) }
     if (facts.asksTracking) {
         add(Need.Tracking)
@@ -178,11 +179,9 @@ class Needs(
     private val ownDownloads: OwnDownloads,
     location: DownloadLocation,
     private val folderRequest: FolderRequest,
-    trackers: TrackerManager,
-    db: NeiroDb,
     oldMusic: OldMusic,
     updates: UpdateRuns,
-    autoTracking: AutoTracking,
+    logins: Logins,
     trackingAnswers: TrackingAnswers,
     scan: LibraryScan,
     untracked: Untracked,
@@ -218,25 +217,6 @@ class Needs(
         queue.lacksSpace,
     ) { _, _, move, noSpace -> NeedFacts(folderGone = location.isGone(), noSpace = noSpace, move = move) }
 
-    private val loggedOut = combine(
-        db.followed("manga_track").map {
-            db.query(
-                """
-                SELECT DISTINCT t.tracker_id FROM manga_track t JOIN manga m ON m.id = t.manga_id
-                WHERE m.user_favorite_at IS NOT NULL
-                """,
-            ) { getLong(0)!! }
-        },
-        trackers.loggedInTrackersFlow(),
-        autoTracking.awaitsLogin,
-    ) { used, loggedIn, awaited ->
-        val out = used.filter { id ->
-            val tracker = trackers.get(id)
-            tracker != null && tracker !is EnhancedTracker && loggedIn.none { it.id == id }
-        }
-        (awaited + out).size
-    }
-
     private val tracking = combine(
         scan.news,
         trackingAnswers.open,
@@ -251,7 +231,7 @@ class Needs(
             restoreFacts,
             sourceFacts,
             storage,
-            loggedOut,
+            logins.lost,
             // One question at a time
             combine(
                 oldMusic.line,
@@ -262,7 +242,7 @@ class Needs(
                 val isSetUp = stage == SetupStage.DONE
                 (if (isSetUp) tracking else NeedFacts()).copy(oldMusic = line.takeIf { isSetUp }, updating = updating)
             },
-        ) { restore, sources, storage, loggedOut, atWork ->
+        ) { restore, sources, storage, lost, atWork ->
             needs(
                 sources.copy(
                     problem = restore.problem,
@@ -275,7 +255,7 @@ class Needs(
                     scan = atWork.scan,
                     asksTracking = atWork.asksTracking,
                     unlinked = atWork.unlinked,
-                    loggedOut = loggedOut,
+                    loggedOut = lost,
                 ),
             )
         }.stateIn(

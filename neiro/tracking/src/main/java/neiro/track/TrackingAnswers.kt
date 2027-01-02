@@ -1,10 +1,5 @@
 package neiro.track
 
-import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.Inject
-import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.track.Tracker
-import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,18 +9,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
-import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
 /**
  * What the user said to the two questions about tracking: which trackers the library is tracked on, and whether series
- * are matched with MangaBaka. Each may not have been asked yet, which counts as no. Where he said no to the first he is
- * asked about each series, as long as [asksToTrack].
+ * are matched with MangaBaka. Each may not have been asked yet, which counts as no. Where he said yes to the first he is
+ * asked about a series that doesn't follow by itself, as long as [asksToTrack].
  */
-@Inject
-@SingleIn(AppScope::class)
-class TrackingAnswers(private val preferences: PreferenceStore, private val trackerManager: TrackerManager) {
+class TrackingAnswers internal constructor(private val preferences: PreferenceStore, private val logins: Logins) {
 
     /** The answer for each tracker, by its id. */
     private val library = preferences.getObjectFromString(
@@ -37,7 +29,7 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
 
     private val mangaBaka = preferences.getBoolean("pref_neiro_match_mangabaka", false)
 
-    /** Whether the popup about a series may come by itself. */
+    /** Whether the popup about a series may come by itself, where the library is tracked: [askedAbout]. */
     val asksToTrack: Preference<Boolean> = preferences.getBoolean("pref_neiro_ask_to_track", true)
 
     private val mutableChosen = MutableStateFlow(0)
@@ -56,7 +48,7 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
     val matches: Flow<Boolean?> = mangaBaka.changes().map { matchesOrNull() }.distinctUntilChanged()
 
     /** What is still to be asked. A login that is renewed asks nothing. */
-    val open: Flow<Questions> = combine(trackerManager.loggedInTrackersFlow(), library.changes(), matches) { _, _, _ ->
+    val open: Flow<Questions> = combine(logins.changes, library.changes(), matches) { _, _, _ ->
         openNow()
     }.distinctUntilChanged()
 
@@ -67,17 +59,13 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
 
     fun trackedOn(): Set<Long> = yes(library.get())
 
-    /**
-     * The trackers he may be asked about for a series, by their ids: those the library isn't tracked on, or all he
-     * answered for, as with [isTrackedToo]. None is asked about before the question whether the library is tracked there.
-     */
-    fun askedAbout(isTrackedToo: Boolean): Set<Long> =
-        if (asksToTrack.get()) library.get().filterValues { !it || isTrackedToo }.keys else emptySet()
+    /** The trackers he may be asked about for a series, by their ids: where nothing is tracked by itself, nothing asks. */
+    fun askedAbout(): Set<Long> = if (asksToTrack.get()) trackedOn() else emptySet()
 
     fun matchesWithMangaBaka(): Boolean = mangaBaka.get()
 
     fun openNow(): Questions {
-        val own = ownTrackers().map { it.id }
+        val own = logins.own().map { it.id }
         val answered = library.get().keys
         return Questions(own.filter { it !in answered }, own.isNotEmpty() && !mangaBaka.isSet())
     }
@@ -85,28 +73,24 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
     /** The question about the library for all trackers it isn't tracked on, answered or not. */
     fun notTracked(): Questions {
         val on = trackedOn()
-        return Questions(ownTrackers().map { it.id }.filter { it !in on }, asksMangaBaka = false)
+        return Questions(logins.own().map { it.id }.filter { it !in on }, asksMangaBaka = false)
     }
 
     private fun matchesOrNull(): Boolean? = mangaBaka.get().takeIf { mangaBaka.isSet() }
 
     private fun yes(answers: Map<Long, Boolean>): Set<Long> = answers.filterValues { it }.keys
 
-    /** Those the user is logged in to, without the ones that link by themselves. */
-    fun ownTrackers(): List<Tracker> = trackerManager.loggedInTrackers().filter { siteOf(it.id) != null }
-
-    /** He picked series himself where the question was, which is Ask first to that. */
-    internal fun choseSeries() {
+    /** He picked series himself where the question was, which is no to that. */
+    fun choseSeries() {
         setLibrary(openNow().trackers, false)
-        asksToTrack.set(true)
         mutableChosen.update { it + 1 }
     }
 
-    internal fun setLibrary(trackers: Collection<Long>, isTracked: Boolean) = synchronized(library) {
+    fun setLibrary(trackers: Collection<Long>, isTracked: Boolean) = synchronized(library) {
         library.set(library.get() + trackers.associateWith { isTracked })
     }
 
-    internal fun setMangaBaka(isUsed: Boolean) = mangaBaka.set(isUsed)
+    fun setMangaBaka(isUsed: Boolean) = mangaBaka.set(isUsed)
 
     /**
      * Makes answers of Start tracking and Match other trackers, which these took the place of in 0.21.3.48, also when
@@ -118,7 +102,7 @@ class TrackingAnswers(private val preferences: PreferenceStore, private val trac
         // Off asked nothing, and looked up nothing at all
         val isOff = start.get() == "OFF"
         if (start.isSet()) {
-            setLibrary(ownTrackers().map { it.id }, start.get() == "AUTOMATIC")
+            setLibrary(logins.own().map { it.id }, start.get() == "AUTOMATIC")
             asksToTrack.set(!isOff)
         }
         if (match.isSet() || isOff) setMangaBaka(match.get() && !isOff)

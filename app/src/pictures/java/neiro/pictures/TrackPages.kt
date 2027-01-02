@@ -180,9 +180,10 @@ private fun Page(
     of: String? = null,
     hidden: Int = 0,
 ) {
-    val trackers = LocalContext.current.appGraph.trackerManager
+    val graph = LocalContext.current.appGraph
+    val trackers = graph.trackerManager
     val state = remember {
-        val own = listOf(ANILIST, MAL, KITSU).map { MihonTracker(trackers.get(it)!!) }
+        val own = listOf(ANILIST, MAL, KITSU).map { MihonTracker(trackers.get(it)!!, graph.trackPreferences) }
         val lists = TrackLists(own, TimeZone.UTC) { trackers.get(it)!!.name }
         val now = TrackNow(
             scan = scan,

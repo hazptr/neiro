@@ -3,6 +3,7 @@ package neiro.track
 import android.content.Context
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.network.HttpException
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.plus
@@ -41,6 +43,7 @@ import neiro.library.HiddenSeries
 import neiro.network.networkChanges
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
+import neiro.trackers.MihonTracker
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -66,12 +69,12 @@ class ScanSourcesTest {
     private val preferences = FakeSharedPreferences()
     private val store = AndroidPreferenceStore(preferences)
     private val settings = SeriesSettings(base.db, FakeSharedPreferences(), scope, { false })
-    private val tracking = Tracking(base.db, base.edits, settings, store)
-    private val sourceAsked = tracking.sourceAsked
-
     private val aniList = tracker(2)
     private val mal = tracker(1)
+    private val kitsu = tracker(3)
     private val loggedIn = MutableStateFlow(listOf(aniList))
+    private val tracking = parts()
+    private val sourceAsked = tracking.sourceAsked
     private var incognitoSource = 0L
     private var isOnline = true
 
@@ -81,15 +84,14 @@ class ScanSourcesTest {
 
     private val context = mockk<Context>()
 
-    private fun tracker(trackerId: Long) = mockk<BaseTracker> {
+    private fun tracker(trackerId: Long): BaseTracker = mockk {
         every { id } returns trackerId
-        every { isLoggedIn } returns true
+        every { isLoggedIn } answers { loggedIn.value.any { it.id == trackerId } }
+        every { isLoggedInFlow } answers { loggedIn.map { isLoggedIn } }
         every { supportsPrivateTracking } returns (trackerId == 2L)
     }
 
     private val trackerManager = mockk<TrackerManager> {
-        every { loggedInTrackers() } answers { loggedIn.value }
-        every { loggedInTrackersFlow() } returns loggedIn
         every { get(any<Long>()) } answers { loggedIn.value.find { it.id == firstArg<Long>() } }
     }
     private val incognito = mockk<GetIncognitoState> {
@@ -146,13 +148,14 @@ class ScanSourcesTest {
         every { allPicks } returns flowOf(emptyMap())
         coEvery { follow(any(), any()) } returns AutoTracking.Followed(emptyMap(), emptyMap())
     }
-    private val said = TrackingAnswers(store, trackerManager)
+    private val said = tracking.answers
     private val sourcePreferences = mockk<SourcePreferences> {
         every { incognitoExtensions } returns store.getStringSet("incognito", emptySet())
     }
     private val finder = TrackFinder(
         tracks = tracks,
         trackerManager = trackerManager,
+        logins = tracking.logins,
         seriesSettings = settings,
         incognito = incognito,
         sourcePreferences = sourcePreferences,
@@ -164,7 +167,7 @@ class ScanSourcesTest {
     private val untracked = Untracked(
         context = context,
         db = base.db,
-        trackerManager = trackerManager,
+        logins = tracking.logins,
         seriesSettings = settings,
         sourcePreferences = sourcePreferences,
         incognito = incognito,
@@ -174,11 +177,17 @@ class ScanSourcesTest {
     )
     private var scan = scan()
 
+    private fun parts(): Tracking {
+        val trackers = listOf(mal, aniList, kitsu).map { MihonTracker(it, TrackPreferences(store)) }
+        return Tracking(base.db, base.edits, settings, store, trackers, scope)
+    }
+
     /** A new one, as after the app was closed. */
-    private fun scan(parts: Tracking = Tracking(base.db, base.edits, settings, store)) = LibraryScan(
+    private fun scan(parts: Tracking = parts()) = LibraryScan(
         context = context,
         appScope = scope + Dispatchers.Unconfined,
         getManga = getManga,
+        logins = parts.logins,
         said = said,
         finder = finder,
         sources = ScanSources(base.db, sourceManager, getManga, finder, sourceAsked, updateFromRemote),
@@ -299,7 +308,6 @@ class ScanSourcesTest {
 
     @Test
     fun `only ids that lead to one of his trackers are worth asking for`() = runBlocking<Unit> {
-        val kitsu = tracker(3)
         loggedIn.value = listOf(kitsu, mal)
         isKnown()
         names(1001, """{"kitsu":"7"}""")

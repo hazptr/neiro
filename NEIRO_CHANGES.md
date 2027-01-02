@@ -6,6 +6,22 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 A Next has at most 8 bullets, a stable 12.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 26
+Back up first: an older Neiro can't open your library after this.
+
+### Added
+- Trackers that keep volumes get the volume you read
+- Library search finds a series by its other titles
+
+### Changed
+- Settings > Tracking: clearer, and its choices only affect new series
+- Home, More and Settings say when a tracker has logged you out
+- History and Continue stop at a locked chapter
+
+### Fixed
+- Reader: a page could keep loading until you turned away
+- Home notices by itself when a locked chapter opens
+
 ## Next 25
 ### Changed
 - Home hides a series whose next chapter is locked, until it opens

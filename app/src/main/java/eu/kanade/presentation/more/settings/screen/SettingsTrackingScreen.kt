@@ -89,7 +89,10 @@ data object SettingsTrackingScreen : SearchableSettings {
     override fun Content() = neiro.track.TrackingSettings(this)
 
     @Composable
-    override fun getPreferences(): List<Preference> {
+    override fun getPreferences(): List<Preference> = neiro.track.trackingPreferences()
+
+    @Composable
+    internal fun getMihonPreferences(): List<Preference> {
         val context = LocalContext.current
         val trackPreferences = remember { context.appGraph.trackPreferences }
         val trackerManager = remember { context.appGraph.trackerManager }
@@ -131,7 +134,6 @@ data object SettingsTrackingScreen : SearchableSettings {
         }
 
         return listOf(
-            *neiro.track.trackingPreferences(),
             Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoUpdateTrack,
                 title = stringResource(MR.strings.pref_auto_update_manga_sync),
@@ -223,8 +225,9 @@ data object SettingsTrackingScreen : SearchableSettings {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
 
-        val username = rememberTextFieldState(tracker.getUsername())
-        val password = rememberTextFieldState(tracker.getPassword())
+        val username = rememberTextFieldState(neiro.track.typedName(tracker))
+        // Neiro: empty, as what is stored for it is a token or an id
+        val password = rememberTextFieldState()
         var processing by remember { mutableStateOf(false) }
         var inputError by remember { mutableStateOf(false) }
 
@@ -359,7 +362,7 @@ data object SettingsTrackingScreen : SearchableSettings {
                     Button(
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            tracker.logout()
+                            neiro.track.logOut(context, tracker)
                             onDismissRequest()
                             context.toast(MR.strings.logout_success)
                         },

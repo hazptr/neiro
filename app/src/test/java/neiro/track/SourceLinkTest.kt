@@ -29,6 +29,7 @@ class SourceLinkTest {
     private val finder = TrackFinder(
         tracks = mockk { coEvery { getTracksByMangaId(1) } answers { links } },
         trackerManager = mockk(),
+        logins = mockk(),
         seriesSettings = mockk(),
         incognito = mockk(),
         sourcePreferences = mockk(),

@@ -490,26 +490,15 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
         changed()
     }
 
-    /**
-     * The user keeps [mangaId] off [trackers], which it isn't on, null for all. If that leaves none it is [leftOut] of a
-     * scan.
-     */
-    suspend fun keptOff(mangaId: Long, trackers: Set<Long>?, leftOut: NotTracked?) = db.transaction {
+    /** The user keeps [mangaId] off all trackers, and it is left out of a scan. What it is on stays. */
+    suspend fun removed(mangaId: Long) = db.transaction {
+        db.execute("DELETE FROM $TRACKER WHERE manga_id = ? AND state != ?", mangaId, OnTracker.TRACKED.name)
         db.execute(
-            "DELETE FROM $TRACKER WHERE manga_id = ? AND state != ? AND (? OR tracker_id IN (SELECT value FROM json_each(?)))",
+            "UPDATE $SERIES SET step = NULL, result = ?, reason = ?, tracker_id = NULL, words = NULL WHERE manga_id = ?",
+            ScanResult.NOT_TRACKED.name,
+            NotTracked.REMOVED.name,
             mangaId,
-            OnTracker.TRACKED.name,
-            trackers == null,
-            Json.encodeToString(trackers.orEmpty()),
         )
-        if (leftOut != null) {
-            db.execute(
-                "UPDATE $SERIES SET step = NULL, result = ?, reason = ?, tracker_id = NULL, words = NULL WHERE manga_id = ?",
-                ScanResult.NOT_TRACKED.name,
-                leftOut.name,
-                mangaId,
-            )
-        }
         changed()
     }
 

@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import neiro.trackers.MihonTracker
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -140,7 +139,7 @@ internal class TrackPageModel(
     }
 
     private fun stateOf(view: TrackView, now: TrackNow): TrackPageState {
-        val lists = TrackLists(app.finder.own().values.map(::MihonTracker), zone, app.finder::nameOf)
+        val lists = TrackLists(app.logins.own(), zone, app.finder::nameOf)
         val tracked = lists.tracked(now, shown[TrackTab.TRACKED].orEmpty())
         val check = lists.check(now, shown[TrackTab.CHECK].orEmpty())
         val ready = lists.ready(now, shown[TrackTab.READY].orEmpty())

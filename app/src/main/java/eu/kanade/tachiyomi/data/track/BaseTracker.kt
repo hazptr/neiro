@@ -106,6 +106,7 @@ abstract class BaseTracker(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e) { "Failed to update user config id=$id" }
+            neiro.track.reportLogin(context, this, e)
             refreshResultFlow.emit(RefreshResult.Error(e.message ?: "Failed with unknown error"))
         } finally {
             isRefreshingFlow.value = false
@@ -208,6 +209,7 @@ abstract class BaseTracker(
         } catch (e: Exception) {
             neiro.network.FailedAnswers.pass(e)
             logcat(LogPriority.ERROR, e) { "Failed to update remote track data id=$id" }
+            neiro.track.reportLogin(context, this@BaseTracker, e)
             if (neiro.track.isToldOfCheck(this@BaseTracker, e)) return@withContext
             withContext(Dispatchers.Main) {
                 context.toast(e.message)

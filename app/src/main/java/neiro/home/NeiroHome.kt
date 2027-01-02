@@ -254,6 +254,9 @@ private fun SetUpHome(tabNavigator: Navigator, bar: List<TopLevelRoute>) {
                     // Asked on Home, or wherever they are without one
                     Need.Tracking -> place == HomeRoute || HomeRoute !in bar
 
+                    is Need.LoggedOut ->
+                        !it.isPutOff && (place == HomeRoute || place == TopLevelRoute.Library)
+
                     is Need.Unlinked -> place == HomeRoute || place == TopLevelRoute.Library
 
                     else -> it.isNow

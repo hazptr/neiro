@@ -117,9 +117,8 @@ internal fun trackDoor(isAnswer: Boolean = false): ((TrackScope) -> Unit)? {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
     val graph = remember { context.metroGraph<AutoTrackingGraph>() }
-    val trackers = remember { context.appGraph.trackerManager }
-    val loggedIn by remember { trackers.loggedInTrackersFlow() }.collectAsState(trackers.loggedInTrackers())
-    val hasOwn = remember(loggedIn) { graph.trackingAnswers.ownTrackers().isNotEmpty() }
+    val loggedIn by graph.logins.changes.collectAsState(remember { graph.logins.all() })
+    val hasOwn = loggedIn.any { it.site != null }
     return { scope: TrackScope -> navigator.push(TrackPageRoute(graph.libraryScan.open(scope), isAnswer)) }
         .takeIf { hasOwn }
 }
@@ -358,15 +357,23 @@ private fun nameOf(tab: TrackTab): String = stringResource(
     },
 )
 
-/** How the [scan] stands, of the library or only a [scope]. How one ended before the page was opened is only said when nothing came of it. */
+/**
+ * How the [scan] stands, of the library or only a [scope]. How one ended before the page was opened is only said when nothing
+ * came of it. The library can always be scanned anew.
+ */
 @Composable
 private fun Head(scan: ScanState, scope: String?, onStart: () -> Unit, onCancel: () -> Unit) {
     var wasRunning by rememberSaveable { mutableStateOf(false) }
     val running = scan as? ScanState.Running
     if (running != null) SideEffect { wasRunning = true }
-    if (scan is ScanState.Over && !wasRunning && scan != NOTHING_NEW) return
+    val isOld = scan is ScanState.Over && !wasRunning && scan != NOTHING_NEW
+    if (isOld && scope != null) return
     val words =
-        if (scan == ScanState.None) scope ?: stringResource(MR.strings.neiro_scan_library) else scanWords(scan)
+        if (scan == ScanState.None || isOld) {
+            scope ?: stringResource(MR.strings.neiro_scan_library)
+        } else {
+            scanWords(scan)
+        }
     Column(Modifier.fillMaxWidth().padding(horizontal = appLook.margin).padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -386,10 +393,9 @@ private fun Head(scan: ScanState, scope: String?, onStart: () -> Unit, onCancel:
                 is ScanState.Running ->
                     Word(stringResource(MR.strings.action_cancel), onCancel, end, color = lookColors.accent)
 
-                ScanState.None ->
+                else -> if (scan == ScanState.None || scope == null) {
                     Word(stringResource(MR.strings.neiro_scan_start), onStart, end, color = lookColors.accent)
-
-                is ScanState.Over -> Unit
+                }
             }
         }
         if (running != null) {
@@ -445,7 +451,7 @@ private fun Rows(
     ) {
         if (onMangaBaka != null) {
             item(key = "mangabaka", span = { GridItemSpan(maxLineSpan) }, contentType = "mangabaka") {
-                MatchMangaBakaRow(isOn = false, matched = null) { onMangaBaka() }
+                MatchMangaBakaRow(isOn = false) { onMangaBaka() }
             }
         }
         items(

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import neiro.preview.contentRatingLabel
+import neiro.track.Logins
 import neiro.updates.UpdateFilter
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.TriState
@@ -35,6 +36,7 @@ sealed interface FilterLabel {
 class LibraryFilters(
     private val preferences: LibraryPreferences,
     private val trackerManager: TrackerManager,
+    private val logins: Logins,
     private val updateFilter: UpdateFilter,
     private val details: DetailFilter,
 ) {
@@ -50,10 +52,9 @@ class LibraryFilters(
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun all(): Flow<List<Pair<FilterLabel, Preference<TriState>>>> =
-        trackerManager.loggedInTrackersFlow().map { trackers ->
-            fixed() + trackers.map { FilterLabel.Name(it.name) to preferences.filterTracking(it.id.toInt()) }
-        }
+    private fun all(): Flow<List<Pair<FilterLabel, Preference<TriState>>>> = logins.changes.map { trackers ->
+        fixed() + trackers.map { FilterLabel.Name(it.name) to preferences.filterTracking(it.id.toInt()) }
+    }
 
     /** The filters that are on, in the filter sheet's order. */
     @OptIn(ExperimentalCoroutinesApi::class)

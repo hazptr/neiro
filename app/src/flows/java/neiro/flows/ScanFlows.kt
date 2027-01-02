@@ -24,6 +24,12 @@ private fun Phone.openTracking() {
     tap("Tracking")
 }
 
+/** Looks through the library from the settings, which opens the page of it. */
+private fun Phone.scan() {
+    openTracking()
+    tap("Add")
+}
+
 /** Back to the tabs, where the line is. */
 private fun Phone.leaveSettings() {
     repeat(2) { back() }
@@ -31,8 +37,8 @@ private fun Phone.leaveSettings() {
 }
 
 /**
- * Scan library from the settings to the end of its line, first without a connection: the line stays all the way, and says
- * what it waits for. The next start has nothing to say of it, and another scan asks MangaBaka nothing it knows.
+ * The library from the settings to the end of its line, first without a connection: the line stays all the way, and says
+ * what it waits for. The next start has nothing to say of it, and the settings have what is left to check.
  */
 class ScanLibraryFlow : Flow() {
     override val comics = shelf
@@ -46,9 +52,8 @@ class ScanLibraryFlow : Flow() {
     override val parts = listOf<Phone.() -> Unit>({
         connect(false)
         openTracking()
-        see("Scan library")
-        see("6 not tracked")
-        tap("Scan library")
+        see("6 series not on")
+        tap("Add")
         // The page's numbers aren't read out
         see("Waiting for a connection")
         back()
@@ -72,9 +77,9 @@ class ScanLibraryFlow : Flow() {
         clock.pass(1.minutes)
         assertTrue("$this", BAR.none(::says))
         openTracking()
-        see("3 tracked · 1 to check")
-        tap("Scan")
-        until("a new end") { says("1 to check") && !says("Cancel") }
+        see("1 series to check")
+        tap("Show")
+        see("Tale 1, MyAnimeList, AniList")
         clock.pass(1.minutes)
         assertEquals("$this", 0, sites.asked.count { it.host == MANGABAKA })
         assertEquals(6, sites.sent.count { it.isNew })
@@ -87,7 +92,7 @@ class ScanLibraryFlow : Flow() {
 
 /**
  * What the scan tracked, title by title as it goes: one is taken back, and one with two of its name is chosen for. Later
- * the row in the settings has it all, and another scan leaves what was taken back alone.
+ * the page still has it all.
  */
 class TrackPageFlow : Flow() {
     override val comics = shelf
@@ -99,8 +104,7 @@ class TrackPageFlow : Flow() {
     }
 
     override val parts = listOf<Phone.() -> Unit>({
-        openTracking()
-        tap("Scan library")
+        scan()
         see("Tale 1, MyAnimeList, AniList")
         until("the end", within = 5.minutes) { says("Tracked 3 · 1 to check") }
         see("Today")
@@ -127,15 +131,12 @@ class TrackPageFlow : Flow() {
         back()
         see("Harbour, MyAnimeList, AniList")
         back()
-        see("Scan library")
+        see("1 series to check")
     }, {
         openTracking()
-        tap("Scan library")
+        tap("Show")
         see("Harbour, MyAnimeList, AniList")
         assertTrue("$this", !says("Cancel"))
-        back()
-        tap("Scan")
-        until("a new end", within = 5.minutes) { says("to check") && !says("Cancel") }
         tap("Not tracked")
         see("Tale 2, Tracking removed")
         assertEquals("$this", 8, sites.sent.count { it.isNew })
@@ -160,8 +161,7 @@ class CheckFlow : Flow() {
     }
 
     override val parts = listOf<Phone.() -> Unit>({
-        openTracking()
-        tap("Scan library")
+        scan()
         until("the end", within = 5.minutes) { says("3 to check") }
         tap("Check")
         see("MangaBaka")
@@ -188,8 +188,8 @@ class CheckFlow : Flow() {
     }, {
         openTracking()
         // What he settled in Check counts too
-        see("1 tracked")
-        tap("Scan")
+        see("1 series not on")
+        tap("Add")
         see("Not tracked")
         clock.pass(1.minutes)
         assertTrue("$this", !says("Cancel") && !says("Check"))
@@ -212,8 +212,7 @@ class HeldTrackPageFlow : Flow() {
 
     override val parts = listOf<Phone.() -> Unit>({
         val titles = comics.map { it.title }
-        openTracking()
-        tap("Scan library")
+        scan()
         see("Tale")
         drag(-0.1f) {
             val before = places(titles)
@@ -321,8 +320,7 @@ class EditedTrackFlow : Flow() {
         assertEquals("$this", emptyList<Any>(), sites.sent)
         back()
 
-        openTracking()
-        tap("Scan library")
+        scan()
         until("the end", within = 5.minutes) { says("1 to check") }
         see("Mine, MangaBaka: Emma, Manga")
         clock.pass(2.seconds)
@@ -433,9 +431,6 @@ class TrackSelectionFlow : Flow() {
         back()
         // Nothing is selected any more
         see("Home")
-    }, {
-        openTracking()
-        see("1 tracked")
     })
 }
 
@@ -454,7 +449,7 @@ class ChooseSeriesFlow : Flow() {
         tap("Choose series")
         see("Track 3")
         back()
-        see("Ask first")
+        see("Not now")
         assertTrue("$this", sites.sent.isEmpty())
         tap("Choose series")
         see("Track 3")
@@ -462,7 +457,7 @@ class ChooseSeriesFlow : Flow() {
         tap("Track 2")
         until("on the lists") { sites.sent.count { it.isNew } == 3 }
         back()
-        seeNo("Ask first")
+        seeNo("Not now")
         see("Home")
         clock.pass(10.minutes)
         assertTrue("$this", !says("Set up") && sites.sent.none { it.id == 101L })

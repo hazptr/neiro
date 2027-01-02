@@ -34,7 +34,7 @@ class CloudflareCheckFlow : Flow() {
         openPage("Emma")
         tap("Tracking, Anime-Planet")
         tap("On hold")
-        see("Anime-Planet: Cloudflare check needed")
+        see("Anime-Planet: Human check")
         tap("Open")
         opensSite()
     }, {
@@ -47,8 +47,7 @@ class CloudflareCheckFlow : Flow() {
         assertTrue("Logged out\n$this", !says("logged out"))
         tap("Settings")
         tap("Tracking")
-        swipe(-0.4f)
-        tap("Cloudflare check needed")
+        tap("Human check")
         see("Log out")
         tap("Open")
         opensSite()
@@ -57,7 +56,7 @@ class CloudflareCheckFlow : Flow() {
         // As the site's page does it once he passed
         val _ = MainScope().launch { graph.trackerManager.animePlanet.signIn() }
         until("both sent") { sites.sent.size == 2 }
-        seeNo("Cloudflare check needed")
+        seeNo("Human check")
         clock.pass(1.hours)
         assertEquals(setOf(7L to 6, 8L to 6), sites.sent.map { it.id to it.progress }.toSet())
         assertEquals(2, sites.sent.size)

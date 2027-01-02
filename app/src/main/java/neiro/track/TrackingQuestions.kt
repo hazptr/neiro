@@ -104,6 +104,7 @@ internal class TrackingQuestionsModel(
     private val auto: AutoTracking,
     private val scan: LibraryScan,
     private val answers: TrackingAnswers,
+    private val logins: Logins,
     private val asked: TrackingAnswers.Questions = answers.openNow(),
 ) : ViewModel() {
     private var counting: Job? = null
@@ -146,8 +147,6 @@ internal class TrackingQuestionsModel(
 
             is TrackingQuestion.Library -> {
                 scan.trackLibrary(asked.trackers, isYes)
-                // Ask first, whatever the switch said before
-                if (!isYes) answers.asksToTrack.set(true)
                 isOver = true
             }
 
@@ -181,7 +180,7 @@ internal class TrackingQuestionsModel(
     }
 
     private fun library() = TrackingQuestion.Library(
-        names = answers.ownTrackers().filter { it.id in asked.trackers }.map { it.name },
+        names = logins.own().filter { it.id in asked.trackers }.map { it.name },
         goesOn = auto.followsReading,
     )
 }
@@ -194,7 +193,7 @@ internal fun TrackingQuestionsScreen(isAgain: Boolean = false) {
     val model = viewModel {
         context.metroGraph<AutoTrackingGraph>().run {
             val asked = trackingAnswers.run { if (isAgain) notTracked() else openNow() }
-            TrackingQuestionsModel(autoTracking, libraryScan, trackingAnswers, asked)
+            TrackingQuestionsModel(autoTracking, libraryScan, trackingAnswers, logins, asked)
         }
     }
     val question by model.question.collectAsStateWithLifecycle()
@@ -238,11 +237,7 @@ internal fun TrackingQuestionPage(
         },
         foot = {
             StartButton(stringResource(MR.strings.neiro_tracking_yes)) { answer(true) }
-            val no = when (question) {
-                TrackingQuestion.MangaBaka -> MR.strings.action_not_now
-                is TrackingQuestion.Library -> MR.strings.neiro_tracking_ask_first
-            }
-            SecondButton(stringResource(no)) { answer(false) }
+            SecondButton(stringResource(MR.strings.action_not_now)) { answer(false) }
         },
     )
 }

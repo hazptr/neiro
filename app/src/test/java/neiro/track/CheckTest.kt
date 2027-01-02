@@ -361,8 +361,8 @@ class CheckTest {
     }
 
     @Test
-    fun `nor one he skipped meanwhile`() = runBlocking<Unit> {
-        val _ = afterLogin { world.auto.skip(world.series.value.getValue(1), setOf(2)) }
+    fun `nor one he left out meanwhile`() = runBlocking<Unit> {
+        val _ = afterLogin { world.finder.leaveOut(world.series.value.getValue(1), setOf(2)) }
         world.tries.shouldBeEmpty()
     }
 

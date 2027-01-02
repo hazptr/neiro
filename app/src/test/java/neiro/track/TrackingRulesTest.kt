@@ -234,14 +234,14 @@ class TrackingRulesTest {
         world.scan.trackLibrary(listOf(2), true)
         world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.links.value.size shouldBe 1
-        auto.awaitsLogin.first() shouldBe setOf(2L)
+        world.logins.awaited.first() shouldBe setOf(2L)
 
         world.refusing.clear()
         world.isScanWaiting.shouldBeFalse()
         world.loggedOut.clear()
         world.trackPreferences.setCredentials(world.aniList, "me", "two")
         world.isScanWaiting.shouldBeTrue()
-        auto.awaitsLogin.first().shouldBeEmpty()
+        world.logins.awaited.first().shouldBeEmpty()
         world.scanned() shouldBe AutoTracking.Outcome.DONE
         world.links.value.map { it.remoteId } shouldContainExactlyInAnyOrder listOf(11L, 12L, 13L)
     }
@@ -255,7 +255,7 @@ class TrackingRulesTest {
             world.scan.trackLibrary(listOf(2), true)
             world.scanned() shouldBe AutoTracking.Outcome.DONE
             world.tries shouldBe listOf(2L)
-            auto.awaitsLogin.first() shouldBe setOf(2L)
+            world.logins.awaited.first() shouldBe setOf(2L)
             // The same one again is no reason to
             world.trackPreferences.setCredentials(world.aniList, "me", "one")
             world.isScanWaiting.shouldBeFalse()
@@ -277,7 +277,7 @@ class TrackingRulesTest {
         pick(1, Pick(2, "6"))
         failuresOf(auto.picks(1).first()) shouldBe mapOf(Failure.LoggedOut to listOf(2L))
         world.tries shouldBe listOf(2L)
-        auto.awaitsLogin.first().shouldBeEmpty()
+        world.logins.awaited.first().shouldBeEmpty()
     }
 
     @Test
@@ -634,7 +634,7 @@ class TrackingRulesTest {
         world.byId = { _, _ -> listOf(world.entry(aniList = 5, mal = 6, shikimori = 8)) }
         world.onList(2, 5) { private = true }
         // The app reads this one first
-        world.trackerManager.loggedInTrackers().first() shouldBe world.mal
+        world.logins.own().first().id shouldBe world.mal.id
         read()
         world.linked() shouldBe mapOf(2L to 5L, 4L to 8L)
         world.lists[1].orEmpty().shouldBeEmpty()
@@ -691,7 +691,7 @@ class TrackingRulesTest {
         world.loggedOut += 2
         world.work() shouldBe AutoTracking.Outcome.DONE
         world.linked() shouldBe mapOf(1L to 6L)
-        auto.awaitsLogin.first() shouldBe setOf(2L)
+        world.logins.awaited.first() shouldBe setOf(2L)
         // And one that comes later
         read(2)
         world.linked(2) shouldBe mapOf(1L to 16L)

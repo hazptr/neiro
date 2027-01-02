@@ -26,13 +26,13 @@ class LoggedOutFlow : Flow() {
         clock.pass(10.minutes)
         assertEquals(12, sites.sent.count { it.isNew })
         tap("More")
-        see("1 tracker logged out")
+        see("AniList logged out")
     }, {
         tap("More")
-        see("1 tracker logged out")
+        see("AniList logged out")
         sites.refused.clear()
         logIn("another")
-        seeNo("1 tracker logged out")
+        seeNo("AniList logged out")
         until("all on AniList", within = 10.minutes) { sites.sent.count { it.isNew } == 24 }
         clock.pass(10.minutes)
         assertEquals(24, sites.sent.filter { it.isNew }.distinctBy { it.id }.size)

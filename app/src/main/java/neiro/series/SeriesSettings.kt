@@ -38,7 +38,6 @@ import logcat.LogPriority
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.library.SeriesKey
-import neiro.series.SeriesSettingStore.OfLinked
 import neiro.series.SeriesSettingStore.Pin
 import neiro.track.MatchedLinks
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -238,10 +237,6 @@ class SeriesSettings internal constructor(
                 if (defaultSet) restoreDefault()
             }
         }
-    }
-
-    override suspend fun ofLinked(name: String): List<OfLinked> = db.query(OF_LINKED, name) {
-        OfLinked(getString(0)!!, mangaId = getLong(1)!!, trackerId = getLong(2)!!, remoteId = getLong(3)!!)
     }
 
     /** What [slot] has in the table, or is about to. */
@@ -530,12 +525,6 @@ class SeriesSettings internal constructor(
                 AND user_chapter_flags & ? = ?
         """
         private const val DELETE_FOLLOWING = "DELETE FROM neiro_series_setting WHERE name = ? AND value = ?"
-        private const val OF_LINKED = """
-            SELECT s.value, t.manga_id, t.tracker_id, t.remote_id FROM neiro_series_setting s
-            JOIN manga m ON m.source_id = s.source_id AND m.remote_url = s.url
-            JOIN manga_track t ON t.manga_id = m.id
-            WHERE s.name = ?
-        """
         private const val SWEEP = """
             DELETE FROM neiro_series_setting WHERE NOT EXISTS (
                 SELECT 1 FROM manga

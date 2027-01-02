@@ -53,9 +53,7 @@ enum class NewSetting(val title: StringResource, val since: Int, val page: Setti
     Look(MR.strings.neiro_look, 3947, SettingsPage.APPEARANCE),
     AppIcon(MR.strings.neiro_icon, 3947, SettingsPage.APPEARANCE),
     HideBars(MR.strings.neiro_hide_bars, 3947),
-    TrackLibrary(MR.strings.neiro_track_library, 3948, SettingsPage.TRACKING),
-    MatchMangaBaka(MR.strings.neiro_match_mangabaka, 3948, SettingsPage.TRACKING),
-    AskToTrack(MR.strings.neiro_tracking_ask_to_track, 4150, SettingsPage.TRACKING),
+    TrackNewSeries(MR.strings.neiro_tracking_auto, 4151, SettingsPage.TRACKING),
     ;
 
     companion object {

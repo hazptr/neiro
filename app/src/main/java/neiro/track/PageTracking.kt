@@ -20,7 +20,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neiro.look.ListUnfolds
 import neiro.look.UnfoldSlot
-import neiro.trackers.siteOf
 
 /** What a tap beside the popup does: with [isAll] nothing but close it. */
 internal enum class TapBeside(val closes: Boolean, val isAll: Boolean) {
@@ -43,21 +42,8 @@ internal enum class TapBeside(val closes: Boolean, val isAll: Boolean) {
 /** What the popup under the cover is for. */
 sealed interface TrackPopup {
 
-    /** Whether the series is to be tracked on [trackerIds]: these may come by themselves. */
-    sealed interface Question : TrackPopup {
-        val trackerIds: List<Long>
-
-        /** Those too it may go on yet. */
-        val all: List<Long> get() = trackerIds
-    }
-
-    /** Its ids lead to [trackerIds], and MangaBaka is still asked for those on [looking]. */
-    data class Named(override val trackerIds: List<Long>, val looking: List<Long> = emptyList()) : Question {
-        override val all get() = trackerIds + looking
-    }
-
-    /** Whether [match] is the series. */
-    data class Same(val match: Match, override val trackerIds: List<Long>) : Question
+    /** Whether [match] is the series, to be tracked on [trackerIds]. It may come by itself. */
+    data class Same(val match: Match, val trackerIds: List<Long>) : TrackPopup
 
     /** One of [all]. */
     data class Status(val all: List<ListStatus>) : TrackPopup
@@ -115,24 +101,19 @@ class PageTracking internal constructor(
         this.popup = popup
         this.isUnasked = isUnasked
         isOpen = true
-        if (popup !is TrackPopup.Question) return
+        if (popup !is TrackPopup.Same) return
         hasAsked = true
         // One that came by itself counts once it was seen, or answered
         if (!isUnasked) tracking.asked(popup.trackerIds)
     }
 
     /** What the open popup asks by itself, null for nothing. */
-    internal val question: TrackPopup.Question?
-        get() = (popup as? TrackPopup.Question)?.takeIf { isOpen && isUnasked }
-
-    /** MangaBaka said more: the open popup asks [now]. */
-    internal fun update(now: TrackPopup.Named) {
-        popup = now
-    }
+    internal val question: TrackPopup.Same?
+        get() = (popup as? TrackPopup.Same)?.takeIf { isOpen && isUnasked }
 
     /** The user did something about the [question], if only by closing it. */
     internal fun answered() {
-        question?.let { tracking.asked(it.all) }
+        question?.let { tracking.asked(it.trackerIds) }
     }
 
     internal fun shut() {
@@ -170,10 +151,6 @@ class PageTracking internal constructor(
     }
 
     fun tracker(id: Long): Tracker? = trackerManager.get(id)
-
-    /** Those of the user's that [match] has the series on. */
-    internal fun trackersOf(match: Match): List<Tracker> =
-        trackerManager.loggedInTrackers().filter { siteOf(it.id) in match.ids }
 
     internal fun namesOf(ids: List<Long>): List<String> = ids.mapNotNull { tracker(it)?.name }
 

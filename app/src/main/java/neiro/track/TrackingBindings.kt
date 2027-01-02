@@ -5,11 +5,16 @@ import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.CoroutineScope
+import mihon.core.metro.AppCoroutineScope
 import neiro.category.CategoryParents
 import neiro.data.db.NeiroDb
 import neiro.details.SeriesEditStore
 import neiro.library.LibraryViewUpdate
 import neiro.series.SeriesSettingStore
+import neiro.trackers.MihonTracker
 import tachiyomi.core.common.preference.PreferenceStore
 
 /** Hands `:neiro:tracking` what it needs, and its parts to the app. */
@@ -24,7 +29,19 @@ object TrackingBindings {
         edits: SeriesEditStore,
         settings: SeriesSettingStore,
         preferences: PreferenceStore,
-    ): Tracking = Tracking(db, edits, settings, preferences)
+        trackerManager: TrackerManager,
+        trackPreferences: TrackPreferences,
+        @AppCoroutineScope scope: CoroutineScope,
+    ): Tracking {
+        val trackers = trackerManager.trackers.map { MihonTracker(it, trackPreferences) }
+        return Tracking(db, edits, settings, preferences, trackers, scope)
+    }
+
+    @Provides
+    fun providesLogins(tracking: Tracking): Logins = tracking.logins
+
+    @Provides
+    fun providesTrackingAnswers(tracking: Tracking): TrackingAnswers = tracking.answers
 
     @Provides
     fun providesScanStore(tracking: Tracking): ScanStore = tracking.scans

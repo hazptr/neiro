@@ -11,6 +11,7 @@ import neiro.home.HomePreferences
 import neiro.look.Look
 import neiro.look.LookPreferences
 import neiro.series.FakeSharedPreferences
+import neiro.track.Logins
 import neiro.track.ScanNews
 import neiro.track.ScanState
 import neiro.updates.RunningUpdate
@@ -197,8 +198,12 @@ class SetupTest {
 
     @Test
     fun `the rest in order`() {
-        needs(NeedFacts(notRestored = 3, folderGone = true, loggedOut = 2)) shouldBe
-            listOf(Need.NotRestored(3), Need.FolderGone, Need.LoggedOut(2))
+        val lost = listOf(Logins.Lost(2, "AniList", isPutOff = true), Logins.Lost(3, "Kitsu", isPutOff = false))
+        needs(NeedFacts(notRestored = 3, folderGone = true, loggedOut = lost, unlinked = 5)) shouldBe
+            listOf(Need.NotRestored(3), Need.FolderGone, Need.LoggedOut(lost), Need.Unlinked(5))
+        // A new one is said over the tabs again, with the one he put off
+        Need.LoggedOut(lost).isPutOff shouldBe false
+        Need.LoggedOut(lost.take(1)).isPutOff shouldBe true
     }
 
     @Test
