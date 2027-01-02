@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.migration.models.MigrationFlag
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import neiro.chapters.isRecognizedNumber
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.ChapterUpdate
@@ -60,7 +61,8 @@ class MigrateMangaUseCase(
 
                 val chapterUpdates = mangaChapters
                     .mapNotNull { mangaChapter ->
-                        val number = mangaChapter.number ?: return@mapNotNull null
+                        val number =
+                            mangaChapter.number?.takeIf { mangaChapter.isRecognizedNumber } ?: return@mapNotNull null
                         val prevChapter = prevMangaChapters
                             .find { it.isDuplicateOf(mangaChapter) }
 

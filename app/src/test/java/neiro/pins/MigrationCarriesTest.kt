@@ -67,6 +67,19 @@ class MigrationCarriesTest {
     }
 
     @Test
+    fun `a chapter without a number isn't read because others are`() = pinned {
+        prepare()
+        // As the database of older versions has it
+        val none = MangaOrdinal("-2")
+        chapter(15, OLD, 9) { copy(number = none, bookmark = true) }
+        chapter(26, NEW, 9) { copy(number = none) }
+        now.migrate(OLD, NEW)
+        now.chapter(23).read shouldBe true
+        now.chapter(26).read shouldBe false
+        now.chapter(26).bookmark shouldBe false
+    }
+
+    @Test
     fun `Copy takes along the same but the reading log, and is new in the library`() = pinned {
         prepare()
         val had = belongings(OLD)

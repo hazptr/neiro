@@ -6,6 +6,7 @@ import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import logcat.LogPriority
+import neiro.chapters.isRecognizedNumber
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
@@ -31,7 +32,7 @@ class SyncChapterProgressWithTrack(
         }
 
         val sortedChapters = getChaptersByMangaId.await(mangaId)
-            .filter { it.number != null }
+            .filter { it.isRecognizedNumber }
             .sortedBy { it.number }
 
         val chapterUpdates = sortedChapters
