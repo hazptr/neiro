@@ -174,9 +174,10 @@ fun neiroHome(tabNavigator: Navigator): Boolean {
         // A backup brings its own
         LaunchedEffect(opensOn, bar) { tabNavigator.restart(HomeTabs.start(opensOn, bar)) }
     }
+    // Also under the page of a restore, which offers them too
+    LaunchedEffect(Unit) { context.metroGraph<SetupGraph>().missingSources.goOn() }
     // Its page is over the app; what the app draws would only be done again with each part of the backup
     if (remember { Restore.instance }.stage.collectAsStateWithLifecycle().value != RestoreStage.NONE) return true
-    LaunchedEffect(Unit) { context.metroGraph<SetupGraph>().missingSources.goOn() }
     Box {
         if (stage != SetupStage.FIRST) {
             SetupWays(isOn = stage == SetupStage.UPDATED, tabNavigator) { SetUpHome(tabNavigator, bar) }
