@@ -53,6 +53,7 @@ internal val TRACKING = mapOf(
     SeriesSettings.TRACKERS_MATCHED to encode(listOf("2:500")),
     SeriesSettings.TRACKING_ASKED to encode(listOf("volumes")),
     SeriesSettings.TRACKING_SCORE to "8",
+    SeriesSettings.TRACKING_WAVED_OFF to "32.0",
     "picked links" to "[1 to 77]",
     "waits for its ids" to "true",
 )

@@ -55,7 +55,8 @@ its tests and a review. What we put right in Mihon's own tracker files is in [PO
 is about to be written, never before, and never answered from what a row or the scan knew.
 
 What the user said about a series is in its settings, and so in backups. `Wishes` alone writes them: the trackers it is kept off
-(`TRACKERS_UNLINKED`), what was asked and which entries it isn't (`TRACKING_ASKED`), and the score he picked (`TRACKING_SCORE`).
+(`TRACKERS_UNLINKED`), what was asked and which entries it isn't (`TRACKING_ASKED`), the score he picked
+(`TRACKING_SCORE`), and the chapter of a list he waved off on the page (`TRACKING_WAVED_OFF`).
 **What can't be read keeps the series off all trackers,** and is never read as "nothing said".
 
 ## Which entry it is

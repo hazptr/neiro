@@ -340,7 +340,7 @@ private fun MangaScreenSmallImpl(
             )
         },
         bottomBar = {
-            neiro.story.StoryFoot(story)
+            neiro.story.StoryFoot(story, snackbarHostState)
             SharedMangaBottomActionMenu(
                 notOnSource = notOnSource,
                 selected = state.selectedChapters,
@@ -528,7 +528,7 @@ fun MangaScreenLargeImpl(
             )
         },
         bottomBar = {
-            neiro.story.StoryFoot(story)
+            neiro.story.StoryFoot(story, snackbarHostState)
             // Aligned by its own modifier: a wrapper would always be laid out, and the scaffold then drops the
             // navigation bar inset under the FAB
             SharedMangaBottomActionMenu(

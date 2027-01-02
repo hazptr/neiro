@@ -504,6 +504,7 @@ class SeriesSettings internal constructor(
         const val TRACKERS_MATCHED = LinkProofs.TRACKERS_MATCHED
         const val TRACKING_ASKED = Wishes.TRACKING_ASKED
         const val TRACKING_SCORE = Wishes.TRACKING_SCORE
+        const val TRACKING_WAVED_OFF = Wishes.TRACKING_WAVED_OFF
 
         /** How long [allForBackup] waits for the queued writes. */
         val FLUSH_TIMEOUT = 30.seconds

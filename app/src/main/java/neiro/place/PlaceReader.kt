@@ -64,6 +64,13 @@ class PlaceReader(
         "SELECT manga_id, chapter_id FROM history WHERE read_at > 0 ORDER BY read_at DESC LIMIT 1",
     ) { getLong(0)!! to getLong(1)!! }?.let { (mangaId, chapterId) -> after(mangaId, chapterId) }
 
+    /** Whether one of the [lists] has [manga] read further than it is here, see [ReadOnList.of]. */
+    suspend fun onLists(manga: Manga, lists: List<ListSays>, wavedOff: Double?): ReadOnList? =
+        withContext(Dispatchers.IO) {
+            val now = Clock.System.now()
+            ReadOnList.of(lists, facts(manga, marks(manga), now), wavedOff, now)
+        }
+
     /** The chapters round the user's place in the series [mangaId]; null when it's gone. */
     suspend fun near(mangaId: Long): NearChapters? = withContext(Dispatchers.IO) {
         val now = Clock.System.now()

@@ -38,6 +38,7 @@ Before you write: which part owns this? If its answer is wrong, change it there.
 | In which order, and what the reader goes through and downloads ahead | `SeriesChapters` in `:neiro:series`, for the page and the reader. `ReadingList` gathers the facts for the reader |
 | What the reader skips, marks or deletes as the same chapter | `Duplicates` in `:neiro:series`: by `SameChapter`, as the list folds uploads, and stricter |
 | Where the user is in a series, what comes next, and when that changes | `SeriesStand` in `:neiro:series`. `PlaceReader` gathers the facts for it |
+| Whether a tracker has a series read further than it is here | `ReadOnList` in `:neiro:series`. `FurtherOnList` asks it for the page |
 | Which series of the library may have something to read | `StandQueries` in `:neiro:series` |
 | In which order chapters go by number | `NumberOrder`, in `domain` |
 | Which chapters to download | `SeriesDownloads`. The next ones are `PlaceReader.ahead` |
@@ -57,7 +58,7 @@ Before you write: which part owns this? If its answer is wrong, change it there.
 | The library scan, and what waits for the user's tick | `ScanStore` and `ReadyChoices` in `:neiro:tracking` |
 | Who the user is logged in as, and which login is lost | `Logins` in `:neiro:tracking` |
 | What he said about tracking, for all series | `TrackingAnswers` in `:neiro:tracking` |
-| What he said about one series: kept off, private, asked, not this entry | `Wishes` in `:neiro:tracking` |
+| What he said about one series: kept off, private, asked, not this entry, a chapter waved off | `Wishes` in `:neiro:tracking` |
 | Which entry a series is, and whether MangaBaka may be asked about it | `Identity` in `:neiro:tracking` |
 | What a link was made by | `LinkProofs` in `:neiro:tracking` |
 | Where a series may be tracked right now | `TrackFinder.open` |

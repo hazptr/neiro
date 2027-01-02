@@ -28,6 +28,7 @@ import eu.kanade.presentation.more.settings.PreferenceScaffold
 import kotlinx.coroutines.flow.MutableStateFlow
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
+import neiro.place.ReadOnList
 import neiro.story.StoryTrack
 import neiro.story.storyOf
 import neiro.track.Adding
@@ -139,6 +140,17 @@ internal fun Tracks(state: TrackState, popup: TrackPopup? = null, isUnasked: Boo
     }
     LaunchedEffect(model.isKnown) { model.tracking = page }
     Reading()
+}
+
+/** The series' page with a [tracker] that has it read from chapter 15 to [to]. */
+@Composable
+internal fun OnList(tracker: String, to: Double) {
+    val model = storyOf(Shelf.reading.id)
+    // What the page finds itself is none
+    LaunchedEffect(model.onList) {
+        if (model.onList == null) model.onList = ReadOnList(tracker, to, from = Shelf.READ + 1.0, emptyList())
+    }
+    Tracks(tracked(3, status = ListStatus.READING))
 }
 
 /** The list a series is picked from, with what was found by MangaBaka or [on] a tracker. */

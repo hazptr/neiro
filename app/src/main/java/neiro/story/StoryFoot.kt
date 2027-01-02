@@ -2,7 +2,7 @@ package neiro.story
 
 import android.os.Build
 import android.view.RoundedCorner
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Download
@@ -64,7 +66,7 @@ const val FOOT_READS = true
 
 /** The bar at the page's foot: the library, reading, downloads. While selecting, the actions for that lie over it. */
 @Composable
-fun StoryFoot(story: Story) {
+fun StoryFoot(story: Story, bar: SnackbarHostState) {
     val isSelecting = story.state.isAnySelected
     val picking = rememberPicking(isSelecting)
     val favorite = story.manga.favorite
@@ -122,12 +124,14 @@ fun StoryFoot(story: Story) {
     } else {
         Modifier
     }
-    Box(
+    Column(
         messagesOverThis()
             .onSizeChanged { story.view.footHeight = it.height }
             .then(sides)
             .untouched(isSelecting),
     ) {
+        // Over what the foot has fade in above it
+        OnListLine(story, bar, isHidden = isSelecting, Modifier.zIndex(1f))
         appLook.foot(
             foot,
             // What is behind it takes no taps through it
