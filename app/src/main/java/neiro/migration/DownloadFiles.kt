@@ -297,7 +297,10 @@ class DownloadFiles internal constructor(
         cancelQueued { it.manga.id == manga.id }
         val renamed = manga.asGiven().copy(title = title)
         val dir = provider.getMangaDir(title, source).getOrNull() ?: return
-        val _ = chapterFiles.look(renamed, folders.listedNames(dir.uri.toString()) ?: return)
+        val there = folders.listedNames(dir.uri.toString()) ?: return
+        // Before its title was saved this folder may not have been listed
+        chapterFiles.keepFrom(manga, DownloadIndex.folderKey(from.ref.source, dir.name.orEmpty()), there)
+        val _ = chapterFiles.look(renamed, there)
         val nameOf = chapterFiles.namer(renamed)
         val chapters = chapterRepository.getChapterByMangaId(manga.id).associateBy { it.url }
         val moving = chapterFiles.leaving(manga, folders.listedNames(from.uri).orEmpty()).files.map { name ->

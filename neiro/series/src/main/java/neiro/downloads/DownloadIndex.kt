@@ -229,8 +229,8 @@ class DownloadIndex(private val db: NeiroDb) {
                             owners[folder].orEmpty().containsAll(it.series)
                         )
             }
-            // Unclear again, one keeps the series it was between: the new look asks the library alone
-            val kept = again.filter { it.isUnclear && it.mayBe.isNotEmpty() }.map { it.copy(known = Known.NOBODY) }
+            // One keeps the series it may be of: the new look asks the library alone
+            val kept = again.filter { it.chapter == null && it.mayBe.isNotEmpty() }.map { it.copy(known = Known.NOBODY) }
             change(folder, put = kept, remove = again.map { it.name })
         }
     }

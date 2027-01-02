@@ -1,8 +1,10 @@
 package neiro.pins
 
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import neiro.downloads.KeptChapterBackup
 import neiro.downloads.KeptRow
 import neiro.explorer.ExplorerSelection
 import neiro.library.SeriesKey
@@ -125,5 +127,38 @@ class WhoseFileTest {
         row.manga shouldBe null
         now.explorer.delete(listOf(ExplorerSelection(row, row.chapters)))
         storage.names(OLD_FOLDER) shouldNotContain "Bonus"
+    }
+
+    @Test
+    fun `a restore doesn't give a file to a series that came to the folder of one only browsed`() = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE, title = "Lantern Bay", isInLibrary = false)
+        chapter(21, NEW, 1)
+        downloaded(bay, "Chapter 2")
+        now.index.rebuild()
+        rename(OLD, "Lantern Bay")
+        KeptChapterBackup.restoring(listOf<BackupManga>(backedUp(now.manga(OLD)))).restore()
+        now.index.rebuild()
+        now.deleteFromSeries(OLD, 12)
+        storage.names(bay) shouldBe listOf("Chapter 2")
+    }
+
+    @Test
+    fun `nor does a folder that couldn't be listed before its title was saved`() = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE, title = "Lantern Bay")
+        chapter(21, NEW, 1)
+        downloaded(OLD_FOLDER, "Chapter 1")
+        now.index.rebuild()
+        downloaded(bay, "Chapter 2")
+        val manga = now.manga(OLD)
+        storage.failList[bay] = 100
+        now.files.beforeRenaming(manga, "Lantern Bay")
+        storage.failList.clear()
+        data.exec("UPDATE manga SET remote_title = ? WHERE id = ?", "Lantern Bay", OLD)
+        now.downloads.renameManga(manga, "Lantern Bay")
+        now.index.rebuild()
+        now.deleteFromSeries(OLD, 12)
+        storage.names(bay) shouldContain "Chapter 2"
     }
 }
