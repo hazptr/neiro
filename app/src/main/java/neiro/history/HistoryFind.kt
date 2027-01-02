@@ -1,10 +1,10 @@
 package neiro.history
 
-import android.app.Application
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Stable
-import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.ContributesTo
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import kotlinx.coroutines.CoroutineScope
@@ -23,26 +23,32 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import mihon.core.metro.metroGraph
 import neiro.uploads.ChapterListCounts
-import neiro.uploads.SeriesLists
 import tachiyomi.core.common.util.lang.pausedWhileUnsubscribed
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.LocalSource
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /**
  * History's search: every series of [history], filtered and by title. What it is [asked] lives as long as it is open,
  * null while it isn't. [scope] is History's, which pauses with its screen.
  */
 @Stable
-class HistoryFind(history: Flow<List<HistoryUiModel>>, scope: CoroutineScope) {
+@AssistedInject
+class HistoryFind(
+    @Assisted history: Flow<List<HistoryUiModel>>,
+    @Assisted scope: CoroutineScope,
+    private val database: Database,
+    private val downloadCache: DownloadCache,
+    private val counts: ChapterListCounts,
+) {
 
-    private val graph = Injekt.get<Application>().metroGraph<HistoryFindGraph>()
+    @AssistedFactory
+    fun interface Factory {
+        fun create(history: Flow<List<HistoryUiModel>>, scope: CoroutineScope): HistoryFind
+    }
 
     private val _asked = MutableStateFlow<Asked?>(null)
     val asked: StateFlow<Asked?> = _asked.asStateFlow()
@@ -57,14 +63,14 @@ class HistoryFind(history: Flow<List<HistoryUiModel>>, scope: CoroutineScope) {
     private val unread: Flow<Set<Long>?> = _asked
         .map { it != null && FindWord.UNREAD in it.words }
         .distinctUntilChanged()
-        .flatMapLatest { if (it) unreadSeries(graph.database, SeriesLists.counts) else flowOf(null) }
+        .flatMapLatest { if (it) unreadSeries(database, counts) else flowOf(null) }
 
     /** Null until it is known, and while Find isn't open. */
     val found: StateFlow<Found?> = combineTransform(
         history,
         _asked,
         unread,
-        graph.downloadCache.changes.pausedWhileUnsubscribed(),
+        downloadCache.changes.pausedWhileUnsubscribed(),
     ) { rows, asked, unread, _ ->
         when {
             asked == null -> emit(null)
@@ -107,7 +113,7 @@ class HistoryFind(history: Flow<List<HistoryUiModel>>, scope: CoroutineScope) {
         val series = read.map {
             Manga.create().copy(id = it.item.mangaId, source = it.item.coverData.sourceId, title = it.item.sourceTitle)
         }
-        val counts = graph.downloadCache.getDownloadCounts(series)
+        val counts = downloadCache.getDownloadCounts(series)
         return series.filter { it.source == LocalSource.ID || counts.getValue(it.id) > 0 }.mapTo(HashSet()) { it.id }
     }
 }
@@ -132,9 +138,3 @@ internal fun countRead(database: Database): Flow<List<LibraryManga>> = database.
         )
     }
     .subscribeToList()
-
-@ContributesTo(AppScope::class)
-interface HistoryFindGraph {
-    val database: Database
-    val downloadCache: DownloadCache
-}

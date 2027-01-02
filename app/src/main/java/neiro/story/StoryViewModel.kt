@@ -31,6 +31,7 @@ import neiro.track.PageTracking
 import neiro.track.SeriesTrackings
 import neiro.track.SeriesTracks
 import neiro.track.TrackFinder
+import neiro.uploads.PickUpload
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.interactor.GetTracks
@@ -49,6 +50,7 @@ class StoryViewModel(
     private val trackings: SeriesTrackings,
     private val chapters: ChapterRepository,
     private val ahead: SeriesAhead,
+    internal val pickUpload: PickUpload,
 ) : ViewModel() {
 
     private var place: SeriesPlace? by mutableStateOf(null)

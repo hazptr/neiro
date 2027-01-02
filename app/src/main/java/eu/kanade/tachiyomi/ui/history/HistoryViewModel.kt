@@ -73,6 +73,7 @@ class HistoryViewModel(
     private val updateManga: UpdateManga,
     private val sourceManager: SourceManager,
     private val timeZoneContext: TimeZoneContext,
+    historyFind: neiro.history.HistoryFind.Factory,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -102,7 +103,7 @@ class HistoryViewModel(
         }
         .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, null)
 
-    val find = neiro.history.HistoryFind(history.filterNotNull(), viewModelScope + subscriberGate)
+    val find = historyFind.create(history.filterNotNull(), viewModelScope + subscriberGate)
 
     val state: StateFlow<State> = combine(
         searchQuery,
