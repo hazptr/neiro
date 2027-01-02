@@ -10,9 +10,23 @@ scripts/sync-mihon.sh v0.22.0     # or: scripts/sync-mihon.sh main
 ```
 
 The script merges Mihon into the current branch (merging, not rebasing, so history and release tags stay
-intact) and, when Mihon's version changed, resets `neiro.properties` to `release=1`. The **Mihon drift**
-workflow test-merges Mihon's main branch every week and lists the files that would conflict, so a
-conflict shows up before a release is cut.
+intact) and, when Mihon's version changed, resets `neiro.properties` to `release=1`. With conflicts it stops before the
+commit: resolve them, then `scripts/sync-mihon.sh --commit`. The **Mihon drift**
+workflow test-merges Mihon's main branch every week and lists the files that would conflict and Mihon's commits in the
+owned areas, so they show up before a release is cut.
+
+### Owned areas
+
+`scripts/owned-areas.txt` has the parts of Mihon that are Neiro's own by now, each with its old paths, where its code is now
+(both, as git follows a moved file and puts Mihon's lines into ours without a conflict), the Mihon commit looked at last, and
+what is still to come. An area without paths isn't taken yet.
+
+- `sync-mihon.sh` doesn't start while Mihon changed something there that nobody has looked at. Go through its commits: copied
+  with its test, or not needed, with a word why in the message of the commit that moves `seen` on. What can only be copied
+  after the merge, or belongs to a later step, gets an `open` line, which each merge shows again.
+- In the merge all of it stays as it was: files Mihon changed, those it has where we deleted them, and new ones of its own.
+  `--commit` refuses while anything there differs; `scripts/owned-areas put-back` takes that out.
+- It also stops when a file moved to a place the list doesn't have, by us or by Mihon.
 
 After the merge:
 
@@ -31,6 +45,9 @@ After the merge:
 5. Add a section for the new version to `NEIRO_CHANGES.md` and tag `v<mihon version>.<release>`.
 
 ## Rules for Neiro changes
+
+"Put code in Neiro's own files" and "Don't delete" hold outside the owned areas. Inside them there is no unused Mihon code. A hook
+there is a call on something the class was given, not on an object that fetches for itself.
 
 - **Put code in Neiro's own files.** Features live under `app/src/main/java/neiro/` (for example
   `neiro.bgm.ChapterAudioSupport`, `neiro.bgm.ReaderBgmController`). Mihon's files only get short hooks
