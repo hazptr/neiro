@@ -29,7 +29,6 @@ import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.chaptersFiltered
-import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.domain.track.interactor.RefreshTracks
@@ -105,7 +104,6 @@ import tachiyomi.domain.manga.interactor.GetMangaWithChapters
 import tachiyomi.domain.manga.interactor.SetMangaChapterFlags
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaWithChapterCount
-import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
@@ -1181,7 +1179,7 @@ class MangaViewModel(
             val listed by lazy { neiro.uploads.ChapterListFilter.list(chapters.fastMap { it.chapter }, listFilter) }
 
             val processedChapters by lazy {
-                chapters.applyFilters(manga).toList()
+                neiro.uploads.PageRows.of(chapters, manga, listFilter, downloadedOnly, listed)
             }
 
             val chapterThumbnailRatio by lazy {
@@ -1248,25 +1246,6 @@ class MangaViewModel(
             val filterActive: Boolean
                 get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly) ||
                     listFilter.locked != TriState.DISABLED
-
-            /**
-             * Applies the view filters to the list of chapters obtained from the database.
-             * @return an observable of the list of chapters filtered and sorted.
-             */
-            private fun List<ChapterList.Item>.applyFilters(manga: Manga): Sequence<ChapterList.Item> {
-                val isLocalManga = manga.isLocal()
-                val unreadFilter = manga.unreadFilter
-                val downloadedFilter = manga.downloadedFilter(downloadedOnly)
-                val bookmarkedFilter = manga.bookmarkedFilter
-                val chapterSort = getChapterSort(manga, map { it.chapter })
-                return asSequence()
-                    .let { listed.of(it, { item -> item.id }) { item, others -> item.copy(others = others) } }
-                    .let { neiro.chapters.LockedFilter.apply(it, listFilter.locked) { item -> item.chapter } }
-                    .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
-                    .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
-                    .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
-                    .sortedWith { (chapter1), (chapter2) -> chapterSort(chapter1, chapter2) }
-            }
         }
     }
 }

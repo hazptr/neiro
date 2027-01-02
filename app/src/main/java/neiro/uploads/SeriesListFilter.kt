@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import neiro.chapters.LockedFilter
 import neiro.chapters.LockedFilterPreferences
 import neiro.data.db.NeiroDb
 import neiro.details.sourceTitle
@@ -80,23 +79,6 @@ class SeriesListFilter(
     /** The ids of the downloaded ones of [chapters], all [manga]'s. */
     fun downloaded(manga: Manga, chapters: List<Chapter>): Set<Long> =
         SeriesDownloads(manga.sourceTitle, manga.source, manga.url, downloads)(chapters)
-
-    /** Those of [items] that [manga]'s list shows before Mihon's own filters. */
-    fun <T> listed(items: Sequence<T>, manga: Manga, chapterOf: (T) -> Chapter): Sequence<T> {
-        val settings = of(manga)
-        val shown = ChapterListFilter.apply(items.toList(), settings, chapterOf = chapterOf)
-        return LockedFilter.apply(shown.asSequence(), settings.locked, chapterOf)
-    }
-
-    /**
-     * What the reader goes through of [chapters], without what the Locked filter hides when it [skips] filtered ones:
-     * the one opened, [chapterId], stays.
-     */
-    fun forReader(chapters: List<Chapter>, manga: Manga, chapterId: Long, skips: Boolean): List<Chapter> {
-        val settings = of(manga)
-        val listed = ChapterListFilter.apply(chapters, settings, chapterId) { it }
-        return if (skips) LockedFilter.apply(listed, settings.locked, chapterId) else listed
-    }
 }
 
 /** The downloads of the series called [title] in [source]. Equal for one series, as [ChapterListFilter.Settings] are. */

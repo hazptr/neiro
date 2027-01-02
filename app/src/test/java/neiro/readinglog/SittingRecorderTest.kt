@@ -19,7 +19,6 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
-import io.mockk.mockkObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,13 +33,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import neiro.db.TestDatabase
-import neiro.uploads.SeriesListFilter
-import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.data.history.HistoryRepositoryImpl
-import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.UpsertHistory
 import tachiyomi.domain.manga.interactor.GetManga
@@ -143,12 +139,8 @@ class SittingRecorderTest {
     ) = runBlocking {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkConstructor(ChapterLoader::class)
-        mockkObject(SeriesLists)
         var model: Job? = null
         try {
-            val lists =
-                mockk<SeriesListFilter> { every { forReader(any(), any(), any(), any()) } answers { firstArg() } }
-            every { SeriesLists.filter } returns lists
             coEvery { anyConstructed<ChapterLoader>().loadChapter(any()) } answers {
                 val chapter = firstArg<ReaderChapter>()
                 chapter.state = ReaderChapter.State.Loaded(List(3) { ReaderPage(it).apply { this.chapter = chapter } })
@@ -177,10 +169,7 @@ class SittingRecorderTest {
                 trackPreferences = mockk(relaxed = true) { coEvery { autoUpdateTrack.get() } returns false },
                 trackChapter = mockk(relaxed = true),
                 getManga = mockk<GetManga> { coEvery { await(1) } returns Manga.create().copy(id = 1, url = "/m/1") },
-                getChaptersByMangaId = mockk<GetChaptersByMangaId> {
-                    coEvery { await(1, any()) } returns listOf(chapter)
-                },
-                getNextChapters = mockk(relaxed = true),
+                getChaptersByMangaId = mockk(relaxed = true),
                 upsertHistory = UpsertHistory(HistoryRepositoryImpl(t.database, log, t.edits)),
                 updateChapter = mockk(relaxed = true),
                 setMangaViewerFlags = mockk(relaxed = true),
@@ -192,12 +181,12 @@ class SittingRecorderTest {
                 updateManga = mockk(relaxed = true),
                 coverCache = mockk(relaxed = true),
                 chapterCache = mockk(relaxed = true),
-                downloadCache = mockk(relaxed = true),
                 chapterAudio = mockk(relaxed = true),
                 readingLog = log,
                 automaticMode = mockk(relaxed = true) { every { of(any()) } returns null },
                 autoTracking = mockk(relaxed = true),
                 seriesPictures = mockk(),
+                readingList = mockk { coEvery { of(any(), 1) } returns listOf(chapter) },
             )
             model = reader.viewModelScope.coroutineContext.job
             val open = withTimeout(10_000) { reader.state.first { it.viewerChapters != null || it.initError != null } }

@@ -68,11 +68,6 @@ object ChapterListFilter {
     class Listed internal constructor(val hidden: Set<Long>, private val copies: Map<Long, ChapterCopies>) {
         /** The other uploads of the shown chapter [id], the next best first; none in All uploads. */
         fun others(id: Long): List<Chapter> = copies[id]?.others.orEmpty()
-
-        /** The shown ones of [items], each through [withOthers] when its chapter has other uploads. */
-        fun <T> of(items: Sequence<T>, id: (T) -> Long, withOthers: (T, List<Chapter>) -> T): Sequence<T> = items
-            .filter { id(it) !in hidden }
-            .map { item -> others(id(item)).let { if (it.isEmpty()) item else withOthers(item, it) } }
     }
 
     /** What the list of [chapters] shows by [settings]. */
