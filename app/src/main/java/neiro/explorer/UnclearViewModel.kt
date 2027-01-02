@@ -21,11 +21,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
+import neiro.downloads.UnclearChoice
 import neiro.library.HiddenSeries
 import neiro.look.counted
 import neiro.look.dotted
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import kotlin.time.Instant
@@ -41,7 +42,7 @@ class UnclearViewModel(
     private val context: Context,
     private val explorer: DownloadsExplorer,
     private val pages: UnclearPages,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val uiPreferences: UiPreferences,
 ) : ViewModel() {
 
@@ -196,10 +197,10 @@ class UnclearViewModel(
             context.counted(MR.plurals.neiro_unclear_left, round.count(UnclearAnswer.LEFT)),
             context.counted(MR.plurals.neiro_unclear_deleted, round.count(UnclearAnswer.DELETED)),
         ).dotted().ifEmpty { return }
-        val undo = MigrationMessage.Action(context.stringResource(MR.strings.neiro_action_undo)) {
+        val undo = PillMessage.Action(context.stringResource(MR.strings.neiro_action_undo)) {
             if (viewModelScope.isActive) undo(asked = null, round) else explorer.start { putBack(round.undone()) }
         }
-        val _ = messages.messages.trySend(MigrationMessage(text, undo.takeIf { round.canUndo }))
+        val _ = messages.messages.trySend(PillMessage(text, undo.takeIf { round.canUndo }))
     }
 }
 

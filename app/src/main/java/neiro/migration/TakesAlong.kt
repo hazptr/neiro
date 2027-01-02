@@ -10,6 +10,8 @@ import neiro.data.db.NeiroDb
 import neiro.details.SeriesEditStore
 import neiro.downloads.MigrationEnd
 import neiro.library.SeriesKey
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import neiro.readinglog.ReadingLog
 import neiro.series.SeriesSettings
 import neiro.series.StoredSet
@@ -36,7 +38,7 @@ import kotlin.time.Instant
 @Inject
 class TakesAlong(
     private val context: Context,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val getManga: GetManga,
     private val updateManga: UpdateManga,
     private val coverCache: CoverCache,
@@ -109,7 +111,7 @@ class TakesAlong(
         } catch (e: IOException) {
             logcat(LogPriority.ERROR, e) { "Couldn't take a cover along" }
             val text = context.stringResource(MR.strings.notification_cover_update_failed)
-            messages.messages.trySend(MigrationMessage(text))
+            messages.messages.trySend(PillMessage(text))
         }
     }
 

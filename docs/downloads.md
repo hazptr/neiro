@@ -2,6 +2,16 @@
 
 Faults here delete people's files. A change to what is deleted, moved or renamed needs its tests and a review.
 
+## Who does what
+
+- `DownloadIndex.taken` says what of a folder may be taken. `SeriesFiles` is who to ask whether a chapter is downloaded (`of`,
+  `counts`, `changes`, `find`) and who deletes. `StoredFolders` knows where the folders are and what lies in them, not whose it is.
+- What the user picked in Manage downloads goes as `PickedFiles` to `SeriesFiles.delete`, `MovePicked` or `MoveToLocal`. What he
+  is asked about is in `UnclearDownloads`. The page knows no folder.
+- **Nothing is deleted or moved without a `Taken`.** It asks with what it wants (`Wanted`) and never works out by a name or a title
+  whose a file is. `scripts/check-boundaries` refuses `DownloadProvider`, `DownloadCache`, `DownloadIndex`, `MoveFs` and their
+  like outside `neiro.downloads`.
+
 ## Whose a file is
 
 - **Ask with the series and the chapter** (`SeriesFiles`). Mihon's `isChapterDownloaded` with five arguments has only a title,
@@ -10,7 +20,13 @@ Faults here delete people's files. A change to what is deleted, moved or renamed
   `DownloadCache` to say. So **nothing takes an entry out because a file is missing.**
 - **Whatever writes, renames or moves a file enters it before, and takes the old entry out after.**
 - A file that fits several chapters is unclear: shown for none of them. It is deleted only when the user picks it, or with all
-  of a series when it can be no other's (`FolderFiles.isSurely`).
+  of a series when it can be no other's (`Wanted.All`).
+- **"Nobody knows whose" never leads to a delete** of more than the file the user picked himself.
+- Whose an unclear file may be is settled when it is first looked at: of those in the library, and only where none fits of those
+  only browsed. A chapter that gets the file's name later has no claim on it.
+- A series that comes to a folder gets no claim on what lay there and fitted nobody (`ChapterFiles.keepFrom`). What renames or
+  joins folders calls it before. That note only ever takes claims away: it is no proof that a file is
+  somebody's.
 - A folder is named after the title the source gives, never the one the user gave: `sourceTitle`.
 - Before a new title from the source is saved, `DownloadFolders.beforeRenaming` runs. After that nobody can tell whose the files
   in the folder of the new title were.
@@ -30,6 +46,9 @@ pages.
 
 - All ways go through `SeriesFiles` (`delete`, `deleteAll`): queue, records, files, index and rows in one order. What Mihon
   changes in `DownloadManager.deleteChapters` or `deleteManga` goes there.
+- Whose the files are is asked under the folder's lock and after `recover`, which ends a move that was cut short. An answer from
+  before is out of date.
+- A folder goes as a whole only when nothing is in it but what was listed.
 - `stopAndRemove` waits until the downloader's job has ended, or it still writes where the files have just gone.
 - What writes, renames, moves or deletes in a series' folder holds its lock (`DownloadFolders`). A migration holds both series'.
 - Kept chapters aren't deleted along with read ones (`NotOnSource.withoutMarked`), and the user is asked first when one is

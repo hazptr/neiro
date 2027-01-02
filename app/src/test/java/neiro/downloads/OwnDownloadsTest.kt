@@ -69,9 +69,9 @@ class OwnDownloadsTest {
     }
     private val files = mockk<DownloadFiles>(relaxed = true) {
         every { locks } returns FolderLocks()
-        every { place(any()) } returns null
         coEvery { withFolders<Unit>(any(), any()) } coAnswers { secondArg<suspend () -> Unit>()() }
     }
+    private val folders = mockk<StoredFolders> { every { place(any()) } returns null }
     private val changes = MutableSharedFlow<Unit>(replay = 1)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -94,7 +94,7 @@ class OwnDownloadsTest {
 
     /** The app started again. */
     private fun restart() {
-        ownDownloads = OwnDownloads(context, preferences, files, manager, cache, location, store)
+        ownDownloads = OwnDownloads(context, preferences, files, folders, manager, cache, location, store)
         ownDownloads.storage = storage
     }
 

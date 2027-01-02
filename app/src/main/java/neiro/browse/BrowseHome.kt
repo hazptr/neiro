@@ -119,7 +119,9 @@ private fun BrowseHome() {
     val actions = remember(viewModel, navigator) {
         BrowseActions(
             openSource = { source ->
-                if (!viewModel.asksForFolder(source)) {
+                if (viewModel.needsFolder(source)) {
+                    viewModel.askForFolder()
+                } else {
                     navigator.push(BrowseSourceRoute(source.id, Listing.Popular.query))
                 }
             },

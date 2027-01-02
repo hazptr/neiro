@@ -1,4 +1,4 @@
-package neiro.explorer
+package neiro.migration
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe

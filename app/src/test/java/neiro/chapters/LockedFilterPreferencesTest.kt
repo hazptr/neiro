@@ -65,7 +65,7 @@ class LockedFilterPreferencesTest {
         ChapterLanguagePreferences(shared, settings),
         preferences,
         KeptChapters(t.db, scope),
-        mockk { every { getDownloadedChapterIds(any(), any(), any(), any()) } returns emptySet() },
+        mockk { every { of(any()) } returns { emptySet() } },
         mockk { coEvery { getMangaById(4) } returns manga(4) },
     )
 

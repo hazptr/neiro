@@ -83,7 +83,7 @@ class NotOnSourceHooksTest {
         downloader = downloader,
         pendingDeleter = pendingDeleter,
         neiroQueue = mockk(relaxed = true),
-        seriesFiles = SeriesFiles(fake.provider, cache, downloader, fake.chapterFiles),
+        seriesFiles = SeriesFiles(fake.provider, cache, downloader, fake.chapterFiles, mockk(relaxed = true), mockk()),
         neiroLocation = mockk(),
         folderRequest = mockk(),
     )

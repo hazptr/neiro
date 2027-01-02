@@ -81,14 +81,18 @@ class DownloadIndexTest {
         /** Alone in its folder, then with another there: whether each takes the file. */
         suspend fun taken(entry: FileEntry): List<Boolean> {
             index.change(folder, listOf(entry))
-            val files = index.folder(folder)
             return listOf(emptySet(), setOf(other)).flatMap { others ->
-                listOf(files.isSurely("One", series, others + series), files.isComing("One", series, others))
+                listOf(Wanted.All(series), Wanted.Leaving(series, others)).map { wanted ->
+                    "One" in index.taken(folder, listOf("One"), wanted, others + series)
+                }
             }
         }
         taken(FileEntry("One", address(1))) shouldBe listOf(true, true, true, true)
         taken(FileEntry("One", address(1, "/m/2"))) shouldBe listOf(false, false, false, false)
         taken(FileEntry("One", null, Known.NOBODY)) shouldBe listOf(true, true, false, false)
+        // That it may be its is no proof, that it may be another's counts
+        taken(FileEntry("One", null, Known.NOBODY, setOf(series))) shouldBe listOf(true, true, false, false)
+        taken(FileEntry("One", null, Known.NOBODY, setOf(other))) shouldBe listOf(false, false, false, false)
         // However it is known
         listOf(Known.NAME, Known.LEFT, Known.SAID).forEach { known ->
             fun unclear(vararg mayBe: SeriesKey) = FileEntry("One", null, known, mayBe.toSet())
@@ -98,6 +102,42 @@ class DownloadIndexTest {
             taken(unclear()) shouldBe listOf(true, true, false, false)
         }
     }
+
+    @Test
+    fun `a file that fitted no chapter is only for sure of a series that was there then`() {
+        val nobody = FileEntry("One", null, Known.NOBODY)
+        val left = nobody.copy(mayBe = setOf(series))
+        val (own, others) = listOf("/m/1", "/m/2").map { FileEntry("One", address(1, it), Known.NAME) }
+        listOf(nobody, own, others).map { it.after(nobody) } shouldBe listOf(nobody, own, others)
+        listOf(nobody, own).map { it.after(left) } shouldBe listOf(left, own)
+        others.after(left) shouldBe FileEntry("One", null, Known.NAME, setOf(series, other))
+    }
+
+    @Test
+    fun `picked one by one a file goes unless it is another's, and a listed row takes what it listed`() =
+        index { index ->
+            val mine = FileEntry("Mine", address(1))
+            val others = FileEntry("Others", address(1, "/m/2"))
+            val unclear = FileEntry("Unclear", null, Known.NAME, setOf(series, other))
+            val notes = FileEntry("Notes", null, Known.NOBODY, setOf(series))
+            index.change(folder, listOf(mine, others, unclear, notes))
+            val names = listOf("Mine", "Others", "Unclear", "New")
+            val owners = setOf(series, other)
+            fun taken(wanted: Wanted) = index.taken(folder, names, wanted, owners).files
+            taken(Wanted.Picked(series, names)) shouldBe listOf("Mine", "Unclear", "New")
+            taken(Wanted.Picked(series, listOf("unclear.cbz"))) shouldBe listOf("Unclear")
+            taken(Wanted.Picked(null, names)) shouldBe listOf("New")
+            taken(Wanted.OfChapters(series, names)) shouldBe listOf("Mine", "New")
+            index.taken(folder, listOf("Notes"), Wanted.Picked(null, listOf("Notes")), owners).files shouldBe
+                listOf("Notes")
+            // What it has got since is its own, and what nobody knows only where it was listed
+            taken(Wanted.All(series, listOf("Unclear"))) shouldBe listOf("Mine")
+            taken(Wanted.All(null, listOf("Mine"))) shouldBe emptyList()
+            taken(Wanted.All(null, listOf("New"))) shouldBe listOf("New")
+            index.taken(folder, listOf("Mine"), Wanted.All(series), setOf(series)).isFolder shouldBe false
+            index.taken(folder, names, Wanted.All(null), owners).isAllOf(listOf("New", "Mine")) shouldBe false
+            index.taken(folder, names, Wanted.All(null), owners).isAllOf(emptyList()) shouldBe false
+        }
 
     @Test
     fun `an unclear name stays so, an unknown one is looked up again, and a file keeps its chapter`() = index { index ->

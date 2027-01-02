@@ -1,7 +1,10 @@
 package neiro.explorer
 
+import android.content.Context
+import android.net.Uri
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.source.Source
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -12,7 +15,6 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
-import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
 import neiro.downloads.DownloadIndex
 import neiro.downloads.DownloadMoves
+import neiro.downloads.DownloadSizes
 import neiro.downloads.FakeDownloads
 import neiro.downloads.FakeJournals
 import neiro.downloads.FakeStorage
@@ -35,12 +38,16 @@ import neiro.downloads.LocalEnd
 import neiro.downloads.LocalSink
 import neiro.downloads.MatchedRows
 import neiro.downloads.MigratedRows
+import neiro.downloads.MoveToLocal
 import neiro.downloads.NotOnSource
 import neiro.downloads.Place
 import neiro.downloads.SeriesFiles
+import neiro.downloads.StoredFolders
 import neiro.migration.DownloadFiles
-import neiro.migration.MigrationMessages
+import neiro.migration.FolderChapters
 import neiro.migration.MoveDownloadsToTarget
+import neiro.migration.MovePicked
+import neiro.pill.PillMessages
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -49,6 +56,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.history.model.History
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.source.local.LocalSource
 import java.io.File
 import java.io.IOException
@@ -131,26 +139,50 @@ class ExplorerVerbsTest {
     private val targetPlace = Place(FolderRef("Moonrise (EN)", "Ember Peak"), t)
 
     private val files = mockk<DownloadFiles>(relaxed = true) {
-        every { fs } returns this@ExplorerVerbsTest.fs
         every { moves } returns this@ExplorerVerbsTest.moves
         coEvery { withFolders<Any?>(any(), any()) } coAnswers { secondArg<suspend () -> Any?>().invoke() }
+    }
+
+    private val downloader = mockk<Downloader> {
+        every { queueState } returns MutableStateFlow(emptyList())
+        coEvery { stopAndRemove(any()) } returns emptyList()
+    }
+
+    private val folders = spyk(
+        StoredFolders(
+            context = mockk(),
+            provider = fake.provider,
+            cache = fake.cache,
+            downloader = downloader,
+            sourceManager = mockk(),
+            location = mockk {
+                every { root() } returns
+                    mockk { every { uri } returns mockk { every { this@mockk.toString() } returns "" } }
+            },
+            fs = fs,
+        ),
+    ) {
         every { place(any()) } answers {
             val ref = firstArg<FolderRef>()
             val path = if (ref.isLocal) "/.local/${ref.series}" else "/${ref.source}/${ref.series}"
             if (raw.dir(path) != null) Place(ref, path) else null
         }
-        every { listedNames(any()) } answers { raw.names(firstArg()).filterNot { it.startsWith(".") }.toSet() }
+        // What the download cache has isn't looked at here, and a folder left empty stays
+        coEvery { refresh(*anyVararg()) } returns Unit
+        coEvery { resyncFolder(any()) } returns Unit
+        coEvery { removeIfEmpty(any()) } returns Unit
         // On a device the provider's folder and the storage's are one; here the chapters' files are the fake's
-        every { deleteFolder(any()) } answers {
-            val ref = firstArg<FolderRef>()
-            fs.delete("/${ref.source}", ref.series).also { gone ->
-                if (gone && ref == targetPlace.ref) {
+        every { deleteFolder(any(), any(), any()) } answers {
+            callOriginal().also { gone ->
+                if (gone && firstArg<FolderRef>() == targetPlace.ref) {
                     fake.folders.clear()
                     fake.seriesFolderPresent = false
                 }
             }
         }
     }
+
+    private val isFolderGoneAtOnce get() = ("/Moonrise (EN)" to "Ember Peak") in raw.deleted
 
     private val chapterRepository = fake.repository.also { repository ->
         coEvery { repository.updateAll(any()) } coAnswers {
@@ -172,8 +204,9 @@ class ExplorerVerbsTest {
             downloadManager = downloadManager,
             getChaptersByMangaId = mockk(relaxed = true),
             getManga = mockk(relaxed = true),
-            messages = MigrationMessages(),
+            messages = PillMessages(),
             files = files,
+            folders = folders,
             ends = mockk(relaxed = true),
             chapterRepository = chapterRepository,
             sourceManager = sourceManager,
@@ -200,38 +233,57 @@ class ExplorerVerbsTest {
 
     private fun localDir(name: String) = mockk<UniFile>(relaxed = true) {
         every { isDirectory } returns true
-        every { uri } returns mockk { every { this@mockk.toString() } returns "/.local/$name" }
+        every { uri } returns localUri(name)
     }
 
-    private val messages = MigrationMessages()
+    private fun localUri(name: String) = mockk<Uri> { every { this@mockk.toString() } returns "/.local/$name" }
+
+    private val messages = PillMessages()
 
     private val explorer by lazy {
+        val mangas = mockk<MangaRepository>(relaxed = true) {
+            coEvery { getMangaByUrlAndSourceId("Ember Peak", LocalSource.ID) } returns localManga
+        }
+        val context = mockk<Context>(relaxed = true) { every { noBackupFilesDir } returns temp }
+        val sizes = DownloadSizes(context, folders, mockk { every { root() } returns null }, fs)
         DownloadsExplorer(
-            context = mockk(relaxed = true) { every { noBackupFilesDir } returns temp },
-            provider = fake.provider,
-            downloadCache = fake.cache,
+            context = context,
             sourceManager = sourceManager,
-            getManga = mockk(relaxed = true),
-            mangaRepository = mockk(relaxed = true) {
-                coEvery { getMangaByUrlAndSourceId("Ember Peak", LocalSource.ID) } returns localManga
-            },
-            chapterRepository = chapterRepository,
-            db = fake.database.db,
-            files = files,
+            mangaRepository = mangas,
+            rows = mockk(relaxed = true),
+            sizes = sizes,
+            unclear = mockk(),
             seriesFiles = SeriesFiles(
                 fake.provider,
                 fake.cache,
-                mockk {
-                    every { queueState } returns MutableStateFlow(emptyList())
-                    coEvery { stopAndRemove(any()) } returns emptyList()
-                },
+                downloader,
                 fake.chapterFiles,
+                folders,
+                sourceManager,
             ),
-            migrate = migrate,
-            storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },
-            location = mockk(relaxed = true),
+            movePicked = MovePicked(
+                files,
+                folders,
+                sizes,
+                fake.chapterFiles,
+                migrate,
+                chapterRepository,
+                sourceManager,
+            ),
+            moveToLocal = MoveToLocal(
+                files = files,
+                folders = folders,
+                sizes = sizes,
+                fs = fs,
+                chapterFiles = fake.chapterFiles,
+                storageManager = mockk { every { getLocalSourceDirectory() } returns localRoot },
+                sourceManager = sourceManager,
+                mangaRepository = mangas,
+                chapterRepository = chapterRepository,
+                coverCache = mockk(relaxed = true),
+                messages = messages,
+            ),
             messages = messages,
-            coverCache = mockk(relaxed = true),
             scope = CoroutineScope(Dispatchers.Unconfined),
         )
     }
@@ -721,7 +773,7 @@ class ExplorerVerbsTest {
 
         fake.folders.keys.shouldBeEmpty()
         raw.names(t) shouldBe listOf("Other_Thing.cbz")
-        verify(exactly = 0) { files.deleteFolder(any()) }
+        isFolderGoneAtOnce shouldBe false
         messages.progress.value shouldBe null
         explorer.deleting.value.shouldBeEmpty()
         // Listed chapters keep their rows; the kept and the migrated row went with their files and records
@@ -731,7 +783,7 @@ class ExplorerVerbsTest {
 
     @Test
     fun `Delete of a whole series takes only the chapters it listed, and the hidden records once the folder goes`() {
-        coEvery { files.removeIfEmpty(any<FolderRef>()) } answers {
+        coEvery { folders.removeIfEmpty(any<FolderRef>()) } answers {
             if (raw.names(t).isEmpty() && fake.folders.isEmpty()) {
                 raw.root.children.remove("Moonrise (EN)")
                 fake.seriesFolderPresent = false
@@ -795,7 +847,7 @@ class ExplorerVerbsTest {
 
         runBlocking { explorer.delete(listOf(ExplorerSelection(series))) }
 
-        verify(exactly = 1) { files.deleteFolder(targetPlace.ref) }
+        isFolderGoneAtOnce shouldBe true
         coVerify(exactly = 0) { fake.provider.findChapterDirs(any(), any<Manga>(), any()) }
         fake.folders.keys.shouldBeEmpty()
         raw.dir(t) shouldBe null

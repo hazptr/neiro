@@ -29,11 +29,13 @@ import logcat.LogPriority
 import neiro.bgm.ChapterAudioSupport
 import neiro.downloads.DownloadLocation
 import neiro.downloads.FolderRequest
+import neiro.downloads.MoveFs
+import neiro.downloads.StoredFolders
 import neiro.explorer.DownloadsExplorer
 import neiro.library.HiddenSeries
 import neiro.migration.DownloadFiles
-import neiro.migration.MigrationMessage
-import neiro.migration.MigrationMessages
+import neiro.pill.PillMessage
+import neiro.pill.PillMessages
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -56,14 +58,16 @@ interface OldMusicGraph {
  */
 @Inject
 @SingleIn(AppScope::class)
-class OldMusic(
+class OldMusic internal constructor(
     private val context: Context,
     private val downloads: DownloadFiles,
+    folders: StoredFolders,
+    fs: MoveFs,
     private val storageManager: StorageManager,
     private val location: DownloadLocation,
     private val folderRequest: FolderRequest,
     private val explorer: DownloadsExplorer,
-    private val messages: MigrationMessages,
+    private val messages: PillMessages,
     private val readerPreferences: ReaderPreferences,
     private val mangaRepository: MangaRepository,
     chapterAudio: ChapterAudioSupport,
@@ -74,9 +78,9 @@ class OldMusic(
 
     private val work = OldMusicWork(
         file = File(context.filesDir, "neiro_old_music.json"),
-        fs = downloads.fs,
+        fs = fs,
         converter = MusicConverter(
-            downloads.fs,
+            fs,
             SafMusicFiles(context),
             xml,
             json,
@@ -85,7 +89,7 @@ class OldMusic(
                 downloads.withFolders(listOf(folder)) {
                     val isMoving = downloads.moves.openJournals().any { it.origin == folder || it.target == folder }
                     if (isMoving) {
-                        val _ = downloads.place(folder)?.let { downloads.recover(it) }
+                        val _ = folders.place(folder)?.let { downloads.recover(it) }
                     }
                     block()
                 }
@@ -267,8 +271,8 @@ class OldMusic(
     }
 
     private fun say(text: String, label: StringResource? = null, action: () -> Unit = {}) {
-        val button = label?.let { MigrationMessage.Action(context.stringResource(it)) { action() } }
-        messages.messages.trySend(MigrationMessage(text, button))
+        val button = label?.let { PillMessage.Action(context.stringResource(it)) { action() } }
+        messages.messages.trySend(PillMessage(text, button))
     }
 
     private fun isInFront() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)

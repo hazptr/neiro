@@ -221,9 +221,10 @@ class BrowseHomeViewModel(
 
     fun updatedSeen() = autoUpdates.clearUpdated()
 
-    /** Whether [source] can't be opened before the user picked a folder for it, which it then asks for. */
-    fun asksForFolder(source: Source): Boolean =
-        (source.isLocal() && !location.hasFolder()).also { if (it) folderRequest.ask() }
+    /** Whether [source] can't be opened before the user picked a folder for it ([askForFolder]). */
+    fun needsFolder(source: Source): Boolean = source.isLocal() && !location.hasFolder()
+
+    fun askForFolder() = folderRequest.ask()
 
     fun togglePin(source: Source) {
         val pinned = "${source.id}" !in sourcePreferences.pinnedSources.get()

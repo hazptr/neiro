@@ -10,7 +10,7 @@
 
 area files
 seen 465689475788040c22005ea8711081c732849526
-open 63a691cc9 ComicInfo.xml in the series' folder, left out of Mihon's download code until step 9b: the write in Downloader.createComicInfoFiles, and "a folder with only that is empty" in DownloadManager.deleteChapters. SeriesFiles and DownloadFiles ask for truly empty
+open 63a691cc9 ComicInfo.xml in the series' folder, left out of Mihon's download code until step 9b: the write in Downloader.createComicInfoFiles, and "a folder with only that is empty" in DownloadManager.deleteChapters. SeriesFiles and StoredFolders ask for truly empty
 
 area tracking
 seen 465689475788040c22005ea8711081c732849526

@@ -39,6 +39,20 @@ files neiro/downloads/NotOnSource.kt com.hippo.unifile.UniFile  # kept chapters,
 files neiro/downloads/OwnDownloads.kt com.hippo.unifile.UniFile  # moves the downloads to the folder picked
 files neiro/downloads/SeriesFiles.kt com.hippo.unifile.UniFile  # the one to ask for a series' files
 files neiro/downloads/StorageWrites.kt com.hippo.unifile.UniFile  # makes the downloader's files and folders
+files neiro/downloads/StoredFolders.kt com.hippo.unifile.UniFile  # finds and lists the folders
+files neiro/downloads/ToLocal.kt com.hippo.unifile.UniFile  # makes the folder in Local source's and its cover
+files neiro/live/LiveSeries.kt eu.kanade.tachiyomi.data.download.DownloadProvider  # hands it to the reader's page loader
+files neiro/match/MatchDownloads.kt eu.kanade.tachiyomi.data.download.DownloadProvider  # matching, goes with several sources per series
+files neiro/migration/DownloadFiles.kt eu.kanade.tachiyomi.data.download.DownloadCache, eu.kanade.tachiyomi.data.download.DownloadProvider, neiro.downloads.DownloadIndex, neiro.downloads.MoveFs, tachiyomi.domain.storage.service.StorageManager  # moves with their journal, comes to neiro.downloads next
+files neiro/migration/DownloadFolders.kt eu.kanade.tachiyomi.data.download.DownloadProvider  # moves with their journal, comes to neiro.downloads next
+files neiro/migration/LegacyLeftovers.kt neiro.downloads.MoveFs  # moves with their journal, comes to neiro.downloads next
+files neiro/migration/MoveDownloadsToTarget.kt eu.kanade.tachiyomi.data.download.DownloadProvider  # migration, goes with several sources per series
+files neiro/migration/SafStorage.kt neiro.downloads.RawStorage  # is the storage, comes to neiro.downloads next
+files neiro/migrators/MigratorStore.kt neiro.downloads.DownloadIndex  # tells it the new addresses with the rows' own, all or none
+files neiro/oldmusic/MusicConverter.kt neiro.downloads.MoveFs  # converts music of older versions
+files neiro/oldmusic/OldMusic.kt neiro.downloads.MoveFs, tachiyomi.domain.storage.service.StorageManager  # converts music of older versions
 files neiro/oldmusic/OldMusicFiles.kt com.hippo.unifile.UniFile  # converts music of older versions
+files neiro/oldmusic/OldMusicFiles.kt neiro.migration.SafStorage  # converts music of older versions
+files neiro/oldmusic/OldMusicWork.kt neiro.downloads.MoveFs  # converts music of older versions
 files neiro/setup/OtherApps.kt com.hippo.unifile.UniFile  # the folder picker
 files neiro/storage/OwnStorage.kt com.hippo.unifile.UniFile  # the app's own storage
