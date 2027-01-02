@@ -230,7 +230,9 @@ class DownloadIndex(private val db: NeiroDb) {
                         )
             }
             // One keeps the series it may be of: the new look asks the library alone
-            val kept = again.filter { it.chapter == null && it.mayBe.isNotEmpty() }.map { it.copy(known = Known.NOBODY) }
+            val kept = again.filter {
+                it.chapter == null && it.mayBe.isNotEmpty()
+            }.map { it.copy(known = Known.NOBODY) }
             change(folder, put = kept, remove = again.map { it.name })
         }
     }

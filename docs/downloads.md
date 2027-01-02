@@ -25,7 +25,8 @@ Faults here delete people's files. A change to what is deleted, moved or renamed
 - Whose an unclear file may be is settled when it is first looked at: of those in the library, and only where none fits of those
   only browsed. A chapter that gets the file's name later has no claim on it.
 - A series that comes to a folder gets no claim on what lay there and fitted nobody (`ChapterFiles.keepFrom`). What renames or
-  joins folders calls it before.
+  joins folders calls it before. That note only ever takes claims away: it is no proof that a file is
+  somebody's.
 - A folder is named after the title the source gives, never the one the user gave: `sourceTitle`.
 - Before a new title from the source is saved, `DownloadFolders.beforeRenaming` runs. After that nobody can tell whose the files
   in the folder of the new title were.
