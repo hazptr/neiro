@@ -1,0 +1,89 @@
+package neiro.place
+
+import neiro.live.isSold
+import neiro.uploads.ChapterListFilter
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ContentAccess
+import tachiyomi.domain.manga.model.Manga
+import kotlin.time.Instant
+
+/**
+ * A chapter in History: when it was last open and for how long in all (0 when unknown), in milliseconds. [moved] when a
+ * page of it is known to have been turned, or its strip scrolled.
+ */
+data class ReadMark(val chapterId: Long, val at: Long, val duration: Long, val moved: Boolean = false)
+
+/** What decides where the user is in [manga]. */
+class StandFacts(
+    val manga: Manga,
+    /** Its chapters without the groups the reader hid. */
+    val listed: List<Chapter>,
+    /** With those. */
+    val all: List<Chapter> = listed,
+    /** Its History, newest first. */
+    val marks: List<ReadMark> = emptyList(),
+    /** What its list goes by. */
+    val settings: ChapterListFilter.Settings,
+    /** The ids of the downloaded chapters, at least of those that are [sold], or of all with [onlyDownloaded]. */
+    val downloaded: Set<Long> = emptySet(),
+    /** Whether only downloaded chapters may be read. */
+    val onlyDownloaded: Boolean = false,
+) {
+    internal fun place(through: ReadThrough): Place = Place.of(through, downloaded.takeIf { onlyDownloaded })
+
+    /** The chapters to read next, each once: from where the user is, or from the start, as far as they can be read. */
+    fun ahead(now: Instant): List<Chapter> = place(ReadThrough.of(this, now)).ahead
+
+    /**
+     * The chapter someone goes on with who last had [chapterId] open, whatever they read before: that one until it's
+     * finished, then the one that follows it, read or not. Null when that one is locked.
+     */
+    fun after(chapterId: Long, now: Instant): Chapter? {
+        val mark = ReadMark(chapterId, at = 0, duration = 0, moved = true)
+        val through = ReadThrough.of(
+            StandFacts(manga, listed, all, listOf(mark), settings, downloaded, onlyDownloaded),
+            now,
+        )
+        val last = through.opened.firstOrNull()?.second ?: return null
+        if (!last.read && all.none { it.id == chapterId && it.read }) return last
+        val following = through.shown.dropWhile { it.id != last.id }
+            .firstOrNull { numberOrId(it) != numberOrId(last) } ?: return null
+        return through.locks.openUpTo(following)
+            .firstOrNull { !onlyDownloaded || it.id in downloaded }
+    }
+
+    /** The chapters round where the user is, to start from another. */
+    fun near(now: Instant): NearChapters {
+        val through = ReadThrough.of(this, now)
+        val place = place(through)
+        val chapters = through.shown.groupBy(::numberOrId).values.toList()
+        val id = (place.goesOn ?: place.anchor)?.id
+        val at = chapters.indexOfFirst { uploads -> uploads.any { it.id == id } }.coerceAtLeast(0)
+        return NearChapters(
+            chapters = chapters.subList(
+                fromIndex = (at - NEAR_BEFORE).coerceAtLeast(0),
+                toIndex = (at + NEAR_AFTER + 1).coerceAtMost(chapters.size),
+            ).flatten(),
+            here = place.goesOn?.id,
+        )
+    }
+
+    /** When the next of the locked chapters opens, if any source says. */
+    internal fun nextOpening(now: Instant): Instant? = listed
+        .mapNotNull { chapter ->
+            (chapter.contentAccess as? ContentAccess.Scheduled)?.takeIf { !chapter.read }?.unlockAt
+        }
+        .filter { it > now }
+        .minOrNull()
+
+    companion object {
+        private const val NEAR_BEFORE = 3
+        private const val NEAR_AFTER = 6
+
+        /** Those of [chapters] that can be read only if they are on the device. */
+        fun sold(chapters: List<Chapter>, now: Instant): List<Chapter> = chapters.filter { !it.read && it.isSold(now) }
+    }
+}
+
+/** A few [chapters] before the user's place and more after it, in reading order with all their uploads, and the id of the one there. */
+class NearChapters(val chapters: List<Chapter>, val here: Long?)

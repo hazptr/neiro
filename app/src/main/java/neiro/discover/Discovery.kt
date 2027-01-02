@@ -31,6 +31,8 @@ import neiro.home.HomePreferences
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.names.SeriesName
+import neiro.place.SeriesStand
+import neiro.place.StandQueries
 import neiro.related.RelatedTitlesStore
 import neiro.series.SeriesSettings
 import neiro.track.SourceLink
@@ -197,14 +199,10 @@ class Discovery internal constructor(
     suspend fun reading(usable: Boolean = true): List<ReadSeries> {
         val gates = gates.first()
         return db.query(
-            // Uploads of a chapter count once; one without a number is its own
             """
-            SELECT ${RelatedTitlesStore.MANGA_SELECT}, (
-                SELECT COUNT(DISTINCT COALESCE(c.remote_number, 'id ' || c.id)) FROM chapter c
-                WHERE c.manga_id = m.id AND c.user_read = 1
-            ) AS chapters
+            SELECT ${RelatedTitlesStore.MANGA_SELECT}, ${StandQueries.readChapters("m.id")} AS chapters
             FROM (SELECT manga_id, MAX(read_at) AS last FROM history GROUP BY manga_id) h JOIN manga m ON m.id = h.manga_id
-            WHERE h.last > ? AND chapters >= ${HomeChoice.STARTED} ORDER BY h.last DESC
+            WHERE h.last > ? AND chapters >= ${SeriesStand.BEGUN} ORDER BY h.last DESC
             """,
             now() - RECENT.inWholeMilliseconds,
         ) { ReadSeries(mangaMapper(this), getLong(CHAPTERS_COLUMN)!!.toInt()) }

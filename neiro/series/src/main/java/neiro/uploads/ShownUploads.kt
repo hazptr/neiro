@@ -41,12 +41,6 @@ class ShownUploads(
         }
     }
 
-    /** The first of [chapters], all of one series and in reading order, that its list shows. */
-    suspend fun next(chapters: List<Chapter>): Chapter? {
-        val first = chapters.firstOrNull() ?: return null
-        return only(first.mangaId, chapters).firstOrNull()
-    }
-
     /** [chapters] to mark as read or unread: unread goes for a chapter's every upload, or a read one would show. */
     suspend fun marked(read: Boolean, chapters: Array<out Chapter>): List<Chapter> {
         val marked = chapters.toList()

@@ -195,6 +195,7 @@ Where a merge that takes Mihon's side loses or spoils something for users.
 | `ApolloExtensions.dataOrElse` | A request that failed is an error, not "not on the list". AniList's "Invalid token" is a login to be made again |
 | `GetTracks.awaitOne` | Lets a cancellation through, or a worker that is replaced drops what waits |
 | `HistoryRepositoryImpl`, `ClearDatabaseViewModel` | The deletes of the reading log. A new way to remove history needs them too |
+| `LibraryViewModel.getNextUnreadChapter`, `HistoryViewModel` | `PlaceReader` in place of `GetNextChapters`, which goes by the list's filters and passes over locked chapters |
 | `SyncChaptersWithSource` | The order round `NotOnSource.refresh`, see [docs/downloads.md](docs/downloads.md#chapters-the-source-dropped) |
 | `DownloadCache`, `Downloader.archiveChapter` | Folders are listed with `listed()`: one that couldn't be read isn't an empty one |
 | `Downloader.stopAndRemove` | Waits until the job has ended before files go |

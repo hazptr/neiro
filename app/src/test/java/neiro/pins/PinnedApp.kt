@@ -337,10 +337,9 @@ internal class PinnedApp(
             data.db,
             DownloadedOnly(base, index),
             SavedPages(data.db, context),
+            getManga,
             getChapters,
             GetExcludedScanlators(mangas),
-            base,
-            downloads,
             lists,
         )
         val nextChapters = GetNextChapters(getChapters, getManga, history)

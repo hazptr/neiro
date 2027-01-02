@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import neiro.data.db.NeiroDb
-import neiro.place.Place
+import neiro.place.SeriesStand
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -39,7 +39,15 @@ class SeriesAheadTest {
         every { onMihonChange(*anyVararg(), listener = capture(listeners)) } returns AutoCloseable {}
     }
     private val ahead =
-        SeriesAhead(mangas, chapters, mockk { coEvery { of(any(), any(), any(), any()) } returns Place() }, db)
+        SeriesAhead(
+            mangas,
+            chapters,
+            mockk {
+                coEvery { of(any(), any(), any(), any()) } returns
+                    SeriesStand(SeriesStand.Kind.EMPTY)
+            },
+            db,
+        )
 
     @Test
     fun `what the finger's press read is there for everyone who asks`(): Unit = runBlocking {

@@ -142,13 +142,13 @@ class SameListTest {
         val manga = now.manga(1)
         now.uploads.titleMode(manga).set(ChapterUploads.Mode.ONE_PER_CHAPTER.name)
         now.settings.flush()
-        now.places.of(manga).ahead.map { it.id } shouldBe listOf(other.id, three.id)
+        now.places.ahead(manga).map { it.id } shouldBe listOf(other.id, three.id)
         PickUpload(now.uploads, now.chapters, now.scope)(manga, listOf(two, other), two)
         now.settings.flush()
-        now.places.of(manga).ahead shouldBe emptyList()
+        now.places.ahead(manga) shouldBe emptyList()
         // Begun
         now.chapters.update(ChapterUpdate(two.id) { lastPageRead = 3 })
-        now.places.of(manga).ahead.map { it.id } shouldBe listOf(two.id, three.id)
+        now.places.ahead(manga).map { it.id } shouldBe listOf(two.id, three.id)
     }
 
     @Test
@@ -172,7 +172,7 @@ class SameListTest {
         now.history.upsertHistory(HistoryUpdate(five.id, Instant.fromEpochMilliseconds(1), 60_000))
         val manga = now.manga(1)
         fun numbers(chapters: List<Chapter>) = chapters.map { "${it.number}" }
-        numbers(now.places.of(manga).ahead) shouldBe listOf("6", "7")
+        numbers(now.places.ahead(manga)) shouldBe listOf("6", "7")
         numbers(now.nextChapters.await(1, five.id)) shouldBe listOf("6", "7")
         numbers(now.chaptersOf(1).applyFilters(manga, false, now.downloads)) shouldBe listOf("7", "6", "5")
     }
@@ -198,7 +198,7 @@ class SameListTest {
                 withClue("Series $id with $settings") {
                     handed.filter { it.id in updates }.sortedWith(sort) shouldBe list
                     now.shown.only(id, now.nextChapters.await(id)) shouldBe list.filter { !it.read }
-                    // Mihon's button to go on and Home's count of what is left go by the Locked filter too
+                    // Mihon's button to go on goes by the Locked filter too
                     val filtered = handed.applyFilters(manga, false, now.downloads).sortedWith(sort)
                     list.containsAll(filtered) shouldBe true
                     handed.getNextUnread(manga, false, now.downloads) shouldBe filtered.firstOrNull { !it.read }
@@ -219,8 +219,12 @@ class SameListTest {
                     now.places.counts(manga) shouldBe counts
 
                     // Home goes on from where the series stands, each number once, up to one without an upload that isn't locked
-                    val place = now.places.of(manga)
-                    val at = place.goesOn?.let(::numberOrId) ?: return@withClue
+                    val stand = now.places.of(manga)
+                    val ahead = now.places.ahead(manga)
+                    val at = stand.goesOn?.let(::numberOrId)
+                    ahead.firstOrNull()?.let(::numberOrId) shouldBe at
+                    if (at == null) return@withClue
+                    stand.left shouldBe ahead.size
                     val cells = SameChapter.cells(now.chaptersOf(id))
 
                     // In All uploads they are rows of their own. One read in a hidden group is read
@@ -231,7 +235,7 @@ class SameListTest {
                     val open = own.dropWhile { numberOrId(it) != at }
                         .map { row -> if (isLocked(row)) otherUploads(row).firstOrNull { !isLocked(it) } else row }
                         .takeWhile { it != null }.filterNotNull()
-                    place.ahead.map(::numberOrId) shouldBe open.filter { !it.read }.map(::numberOrId).distinct()
+                    ahead.map(::numberOrId) shouldBe open.filter { !it.read }.map(::numberOrId).distinct()
                 }
             }
         }

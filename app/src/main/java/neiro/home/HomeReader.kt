@@ -249,8 +249,8 @@ object HomeReader {
             try {
                 val pages = graph.savedPages
                 // A chapter only opened, or one far ahead: the picture of where the user is stays
-                val place = graph.placeReader.of(manga, open = chapter to read)
-                if (!place.isAt(chapter.id)) {
+                val stand = graph.placeReader.of(manga, open = chapter to read)
+                if (!stand.isAt(chapter.id)) {
                     // Finished: Home goes on with the next chapter, which has no page yet
                     if (chapter.read) pages.drop(listOf(manga.id))
                     return

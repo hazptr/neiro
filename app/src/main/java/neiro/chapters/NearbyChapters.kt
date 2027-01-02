@@ -8,13 +8,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import mihon.core.metro.metroGraph
 import neiro.gestures.Gesture
 import neiro.home.HomeGraph
 import neiro.look.Hold
-import neiro.place.Place
+import neiro.place.NearChapters
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
@@ -27,18 +25,17 @@ internal fun rememberNearbyChapters(mangaId: Long, onRead: () -> Unit): Hold {
     val label = stringResource(Gesture.CONTINUE.does)
     if (isOpen) {
         val context = LocalContext.current
-        val place by produceState<Place?>(null, mangaId) {
-            val graph = context.metroGraph<HomeGraph>()
-            value = withContext(Dispatchers.IO) { graph.getManga.await(mangaId)?.let { graph.placeReader.of(it) } }
+        val near by produceState<NearChapters?>(null, mangaId) {
+            value = context.metroGraph<HomeGraph>().placeReader.near(mangaId)
         }
-        place?.let { at ->
+        near?.let { near ->
             ChapterPicker(
-                chapters = remember(at) { at.near() },
-                selected = at.goesOn?.id,
+                chapters = near.chapters,
+                selected = near.here,
                 onDismiss = { isOpen = false },
                 onPick = { chapter ->
                     isOpen = false
-                    if (chapter.id == at.goesOn?.id) {
+                    if (chapter.id == near.here) {
                         onRead()
                     } else {
                         context.startActivity(ReaderActivity.newIntent(context, chapter.mangaId, chapter.id))

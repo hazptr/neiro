@@ -44,7 +44,6 @@ import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
-import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.RemoveHistory
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -65,7 +64,7 @@ class HistoryViewModel(
     private val getDuplicateLibraryManga: GetDuplicateLibraryManga,
     private val getHistory: GetHistory,
     private val getManga: GetManga,
-    private val getNextChapters: GetNextChapters,
+    private val places: neiro.place.PlaceReader,
     private val libraryPreferences: LibraryPreferences,
     private val removeHistory: RemoveHistory,
     private val setMangaCategories: SetMangaCategories,
@@ -126,17 +125,13 @@ class HistoryViewModel(
     }
 
     suspend fun getNextChapter(): Chapter? {
-        return getNextChapters.await(onlyUnread = false)
-            .let { neiro.uploads.SeriesLists.shown.next(it) }
+        return places.afterLast()
             ?.takeUnless { neiro.library.HiddenSeries.awaitIsHidden(it.mangaId) }
     }
 
     fun getNextChapterForManga(mangaId: Long, chapterId: Long) {
         viewModelScope.launch {
-            sendNextChapterEvent(
-                getNextChapters.await(mangaId, chapterId, onlyUnread = false)
-                    .let { neiro.uploads.SeriesLists.shown.only(mangaId, it, keepId = chapterId) },
-            )
+            sendNextChapterEvent(listOfNotNull(places.after(mangaId, chapterId)))
         }
     }
 

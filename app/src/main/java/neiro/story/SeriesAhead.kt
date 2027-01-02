@@ -15,7 +15,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import neiro.data.db.NeiroDb
-import neiro.home.HomeChoice
 import neiro.place.PlaceReader
 import neiro.place.SeriesStand
 import tachiyomi.domain.chapter.model.Chapter
@@ -93,7 +92,7 @@ class SeriesAhead(
                 val all = chapters.getChapterByMangaId(mangaId)
                 val hidesGroups = mangas.getExcludedScanlators(mangaId).isNotEmpty()
                 val shown = if (hidesGroups) chapters.getChapterByMangaId(mangaId, true) else all
-                val stand = SeriesStand.of(places.of(manga, read = shown to all), manga.status in HomeChoice.FINISHED)
+                val stand = places.of(manga, read = shown to all)
                 Read(manga, shown, all, stand)
             }.getOrNull()
         }
