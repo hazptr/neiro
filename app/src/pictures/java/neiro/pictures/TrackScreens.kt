@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -146,9 +147,11 @@ internal fun Tracks(state: TrackState, popup: TrackPopup? = null, isUnasked: Boo
 @Composable
 internal fun OnList(tracker: String, to: Double) {
     val model = storyOf(Shelf.reading.id)
-    // What the page finds itself is none
-    LaunchedEffect(model.onList) {
-        if (model.onList == null) model.onList = ReadOnList(tracker, to, from = Shelf.READ + 1.0, emptyList())
+    // What the page finds itself is none. That may come right after this, so it's said with every composition, which
+    // an effect with the same key isn't
+    val found = model.onList
+    SideEffect {
+        if (found == null) model.onList = ReadOnList(tracker, to, from = Shelf.READ + 1.0, emptyList())
     }
     Tracks(tracked(3, status = ListStatus.READING))
 }
