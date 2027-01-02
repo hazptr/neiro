@@ -50,9 +50,10 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
     /** How long it wants to be left alone. */
     val restsFor: Duration get() = (-restsUntil.elapsedNow()).coerceAtLeast(Duration.ZERO)
 
-    /** The entries it finds for [words]. */
+    /** The entries it finds for [words], without novels. */
     suspend fun search(words: String): List<CatalogEntry> {
-        val url = url("series/search").addQueryParameter("q", words).addQueryParameter("limit", "$MOST").build()
+        val url = url("series/search").addQueryParameter("q", words).addQueryParameter("type_not", "novel")
+            .addQueryParameter("limit", "$MOST").build()
         return get(url, Search.serializer(), searchClient)?.data.orEmpty()
     }
 

@@ -106,7 +106,7 @@ class MatchList internal constructor(
         }
     }
 
-    /** What can be tracked, the comics of that name first and novels last. */
+    /** What can be tracked, the comics of that name first. */
     private suspend fun inCatalog(manga: Manga, words: String): List<Match> {
         val own = app.finder.own().keys
         val isByTitle = words == manga.title
@@ -151,23 +151,22 @@ class MatchList internal constructor(
         private fun noAnswer(isUnreached: Boolean, connection: Connection) =
             Results.NoAnswer(isUnreached, isOffline = isUnreached && connection.isLost())
 
-        /** What the catalog [found] for [words]: the comics of that name first and novels last. */
+        /** The comics the catalog [found] for [words], those of that name first. */
         internal fun ordered(words: String, found: List<CatalogEntry>): List<Match> {
             val named = SameSeries.named(words, found).toSet()
-            return found.sortedWith(compareBy({ it !in named }, { "novel" in it.type })).map(Match::of)
+            return found.filterNot { isNovel(it.type) }.sortedBy { it !in named }.map(Match::of)
         }
     }
 }
 
-/** [found] for [manga]'s own name: what has one of its names first, then its author's, novels last. */
+/** The comics [found] for [manga]'s own name: what has one of its names first, then its author's. */
 internal fun SameSeries.ordered(manga: Manga, found: List<TrackSearch>): List<TrackSearch> {
     val series = Known(manga)
-    return found.sortedWith(
-        compareBy({
-            "novel" in it.publishing_type.lowercase()
-        }, { !series.hasName(it) }, { !series.hasAuthor(it) }),
-    )
+    return found.filterNot { isNovel(it.publishing_type) }
+        .sortedWith(compareBy({ !series.hasName(it) }, { !series.hasAuthor(it) }))
 }
+
+private fun isNovel(type: String) = type.contains("novel", ignoreCase = true)
 
 private class Known(manga: Manga) {
     private val names = SeriesName.all(manga).mapTo(HashSet(), SeriesName::key)

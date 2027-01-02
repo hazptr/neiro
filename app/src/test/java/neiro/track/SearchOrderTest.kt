@@ -16,12 +16,12 @@ class SearchOrderTest {
     }
 
     @Test
-    fun `what has a name of the series comes first, then what its author made, novels last`() {
+    fun `what has a name of the series comes first, then what its author made, and no novels`() {
         val novel = found("Harbour", "Aoi Mori", "Light novel")
         val other = found("Harbour lights")
         val same = found("Other days", "Aoi Mori")
         val named = found("minato")
         val it = found("Harbour", "Aoi Mori")
-        SameSeries.ordered(manga, listOf(novel, other, same, named, it)) shouldBe listOf(it, named, same, other, novel)
+        SameSeries.ordered(manga, listOf(novel, other, same, named, it)) shouldBe listOf(it, named, same, other)
     }
 }
