@@ -10,6 +10,9 @@ its tests and a review. What we put right in Mihon's own tracker files is in [PO
   gives it, never as the app has it: a tracker gets status, progress, score and dates together.
 - The selectors for a chapter, score or date send `asListed(tracker, track)`, as the entry stored here may be older than the
   list.
+- How far a series is read is `ReadPlace`'s to say: up to the first chapter left out. Nothing sends more by itself.
+- A server of one's own (Komga, Kavita, Suwayomi) marks its chapters read up to what it is sent, so a status never sends it more
+  (`ListChanges.catchUp`).
 - **A request that failed is never "not on the list".** `listed` throws when it can't read the list, and `FailedAnswers.check`
   finds GraphQL's failures.
 - **Private entries hold adding back.** One private entry makes all new ones private. While a tracker with private entries can't

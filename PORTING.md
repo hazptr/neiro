@@ -177,10 +177,15 @@ Where a merge that takes Mihon's side loses or spoils something for users.
 | `AnilistUtils.toTrack` | A year alone is read as 1 January, not as no date |
 | `HikkaApi.addUserManga` | Its PUT replaces the whole entry. Mihon sends note and volumes back as they were, ours the dates too. `SiteDates` is asked before `getRead`, which makes the site's dates the known ones |
 | `Tracker.updateWithRefresh` | For trackers without volumes `asListed` reads the list first, and a check the user is told of anyway shows no toast |
-| `TrackStatusSelectorViewModel.setStatus` | `catchUp` before `setRemoteStatus`: a status that keeps the chapters sends those read here |
+| `TrackStatusSelectorViewModel.setStatus` | `catchUp` before `setRemoteStatus`: a status that keeps the chapters sends those read here. Not to Komga, Kavita and Suwayomi, which would mark them read |
+| `getChapterSort` | By number it goes by `NumberOrder`, not by Mihon's `Chapter.naturalSort`, which puts a chapter without a volume behind the last volume, where Continue and the reader pass it over |
+| `SyncChapterProgressWithTrack`, `MigrateMangaUseCase` | `isRecognizedNumber`, not only `number != null`: older versions stored -2 for none, which is below every chapter read |
+| `Manga.getComicInfo` | The details as the user sees them, not the source's |
 | `SmartSourceSearchEngine` | `neiroDefaults`, and a search for one name. Mihon's goes through all names by itself, ours by `SearchByName` |
 | `MyAnimeList.refresh` | Throws for an entry taken off the list, instead of adding it again |
-| `MUListItem.copyTo` | A wish-list entry has chapter 0 only where the site says 1 |
+| `AddTracks.bind` | Sends the chapters read up to the first one left out (`ReadPlace`), and the volume those reach, not the highest: too few are put right by the next one read, too many never |
+| `MUListItem.copyTo` | A wish-list entry has volume and chapter 0 only where the site says 1 or less, or the next update takes what was read there away |
+| `MangaUpdates.bind` | Only a 404 means "not on the list". Any other failure stops it, or the entry there is overwritten |
 | `MangaUpdatesApi.getSeriesRating` | Throws when the rating couldn't be read, or the next update deletes it |
 | `BangumiApi.statusLibManga` | Keeps `private` |
 | `ApolloExtensions.dataOrElse` | A request that failed is an error, not "not on the list". AniList's "Invalid token" is a login to be made again |

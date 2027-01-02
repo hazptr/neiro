@@ -13,6 +13,18 @@
   goes by the old sort.
 - Blocked groups are added to a series the first time it lists them (`ChapterUploadsSeeder`).
 
+## Numbers and order
+
+- Mihon's `Chapter.volume` and `number` are `MangaOrdinal`, where 1.10 comes after 1.9 and 19a isn't 19.1. Ours reckon with a
+  plain number, by `neiro.chapters.ChapterNumbers`: 1.10 is 1.1 there and 19a is 19.1. Our tables and backup fields keep them as
+  text.
+- An older version may have stored -2 for a chapter without a number: ask `isRecognizedNumber`, not whether `number` is null.
+- `NumberOrder` alone says how chapters go by number. Volumes come first only where every chapter with a number has one, and that
+  is asked of the whole list, not of what a filter left. So `getChapterSort` wants all chapters but the excluded groups'.
+- Mihon's `Chapter.isDuplicateOf`, by which a refresh hands read marks, bookmarks and dates on, isn't `ChapterIdentity.same`,
+  which moves downloads: that also wants the same groups, language and name, and with a volume on one side only it is another
+  chapter.
+
 ## The page
 
 - `neiro.story` draws all but the chapters' actions. `Story` is made once from `MangaScreen`'s parameters and handed to both

@@ -36,6 +36,7 @@ Before you write: which part owns this? If its answer is wrong, change it there.
 |---|---|
 | Which chapters a series shows, and how many | `SeriesListFilter`. Its rule is `ChapterListFilter` in `:neiro:series`, `ShownUploads` and `ChapterListCounts` go by it |
 | Where the user is in a series | `PlaceReader` reads the `Place`, `SeriesStand` says what that means |
+| In which order chapters go by number | `NumberOrder`, in `domain` |
 | Which chapters to download next | `SeriesDownloads` |
 | Whose a downloaded file is, whether a chapter is downloaded, deleting files | `SeriesFiles`, over `DownloadIndex` in `:neiro:series` |
 | Which folder downloads are in | `DownloadLocation`. `FolderRequest` asks the user for one |
