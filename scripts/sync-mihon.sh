@@ -31,7 +31,7 @@ if ! git "${keep_ours[@]}" merge --no-ff --no-edit -m "Merge Mihon $ref" "$targe
     echo "Conflicts to resolve:"
     git diff --name-only --diff-filter=U | sed 's/^/  /'
     echo
-    echo "Resolve them keeping Neiro's hooks (see PORTING.md), then: git add -A && git commit --no-edit"
+    echo "Resolve them keeping Neiro's calls (see PORTING.md), then: git add -A && git commit --no-edit"
     exit 1
 fi
 
@@ -43,4 +43,4 @@ if [ "$before" != "$after" ]; then
     echo "Mihon $before -> $after: neiro.properties reset to release=1"
 fi
 
-echo "Merged Mihon $ref. Next: build, run the tests and the device checks in PORTING.md."
+echo "Merged Mihon $ref. Next: the list in PORTING.md."

@@ -99,7 +99,7 @@ You need a JDK (the version is in [.java-version](.java-version)) and the Androi
     cd neiro
     ./gradlew assembleDebug
 
-[CONTRIBUTING](CONTRIBUTING.md) has the rest, and [PORTING](../PORTING.md) shows how the code is laid out.
+[CONTRIBUTING](CONTRIBUTING.md) has the rest, and [AGENTS](../AGENTS.md) shows how the code is laid out.
 
 Something broken? Open an [issue](https://github.com/hazptr/neiro/issues).
 
