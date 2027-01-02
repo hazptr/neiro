@@ -25,6 +25,7 @@ import neiro.migration.DownloadFolders
 import neiro.migration.MigrationMessage
 import neiro.migration.MigrationMessages
 import neiro.migration.TakesAlong
+import neiro.track.AutoTracking
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
@@ -68,6 +69,7 @@ class LibraryMerger(
     private val downloadFiles: DownloadFiles,
     private val messages: MigrationMessages,
     private val takesAlong: TakesAlong,
+    private val autoTracking: AutoTracking,
     private val db: NeiroDb,
     private val context: Context,
 ) {
@@ -77,7 +79,8 @@ class LibraryMerger(
     internal suspend fun apply(plan: MigrationPlan, target: Source, results: Map<Long, SManga>) {
         val left = leftBehind(plan, target)
         val moved = plan.groups.filter { it.moved }
-        store.move(target.id, moved.associate { it.keeperId to it.url })
+        val urls = moved.associate { it.keeperId to it.url }
+        autoTracking.whileMoving(urls.keys) { store.move(target.id, urls) }
         // Before the rest, which may fail
         sayLeft(left)
         // One that fails holds up neither the others nor the queue

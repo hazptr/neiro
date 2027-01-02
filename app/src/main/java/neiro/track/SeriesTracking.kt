@@ -35,6 +35,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import neiro.chapters.ReadPlace
 import neiro.library.HiddenSeries
+import neiro.library.SeriesKey
 import neiro.network.AsksUser
 import neiro.story.StoryTrack
 import neiro.trackers.siteOf
@@ -120,6 +121,7 @@ class SeriesTrackings(
                 isInLibrary = manga.favorite,
                 isKept = isKept,
                 isThoughHidden = isHidden,
+                series = SeriesKey.of(manga),
             )
         }
         val to = picks.mapTo(HashSet()) { it.trackerId }
@@ -177,6 +179,7 @@ class SeriesTrackings(
                 proof = work.proofOn(site).takeIf { it.isSure } ?: Proof.HIS,
                 isInLibrary = true,
                 isKept = true,
+                series = SeriesKey.of(manga),
             )
         }
         if (picks.isEmpty()) {
@@ -551,6 +554,7 @@ class SeriesTracking internal constructor(
             isChange = isChange,
             isInLibrary = manga.favorite,
             isThoughHidden = app.finder.isHidden(manga),
+            series = SeriesKey.of(manga),
         )
         app.auto.track(mangaId, listOf(pick))
     }

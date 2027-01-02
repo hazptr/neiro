@@ -81,6 +81,7 @@ object NeiroStartup {
      * app goes to the background (the process' ON_STOP) waits up to [FLUSH_ON_STOP] for the settings' queued writes, if
      * there are any. Stores the colors picked and not stored yet ([LookDraft]). Starts publishing the series locked library views hide, and locks those views again at ON_STOP.
      * Finishes the marks the app was closed under. Finds out whose the downloads may be that an older version left unclear.
+     * Drops what was picked on trackers for a series whose library id is another's by now.
      * Keeps every language enabled while All languages is on. Keeps Home's saved pages to what may be kept. Gives a new install
      * its own defaults ([Setup.onAppStart]).
      * Keeps activities behind the system bars ([EdgeToEdge]), and the launcher icon the one picked ([LauncherIconSwitch]), and says what toasts would ([Messages]). Android waits for SharedPreferences' queued writes earlier, at each activity's onStop.
@@ -100,6 +101,7 @@ object NeiroStartup {
             app.metroGraph<AutoTrackingGraph>().trackingAnswers.carryOld()
         }
         TrackingAnswers.deleteOld(preferenceStore)
+        scope.launch(Dispatchers.IO) { guarded(Unit) { app.metroGraph<AutoTrackingGraph>().autoTracking.dropStrays() } }
         // The pictures of categories, until 0.21.3.42
         scope.launch(Dispatchers.IO) { val _ = File(app.filesDir, "neiro_view_images").deleteRecursively() }
         Setup.onAppStart(preferenceStore, app.appGraph.basePreferences)

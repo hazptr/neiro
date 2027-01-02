@@ -77,6 +77,7 @@ class LibraryMergerTest {
         downloadFiles = downloadFiles,
         messages = messages,
         takesAlong = mockk(relaxed = true),
+        autoTracking = mockk { coEvery { whileMoving(any(), any()) } coAnswers { secondArg<suspend () -> Unit>()() } },
         db = mockk(relaxed = true),
         context = mockk(relaxed = true),
     )

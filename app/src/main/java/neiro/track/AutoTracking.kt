@@ -38,6 +38,7 @@ import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
 import neiro.chapters.ReadPlace
+import neiro.library.SeriesKey
 import neiro.track.Wishes.LeftOut
 import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
@@ -213,6 +214,7 @@ class AutoTracking(
      */
     fun onMigrated(current: Manga, target: Manga, linked: Set<Long>, leftOut: LeftOut, ownLeftOut: LeftOut? = null) {
         fun LeftOut.has(trackerId: Long) = finder.tracker(trackerId)?.let { has(it) } == true
+        val to = SeriesKey.of(target)
         val open = picked.get()[target.id].orEmpty().filterNot { it.hasFailed }.mapTo(HashSet()) { it.trackerId }
         val picks = picked.get()[current.id].orEmpty().filterNot { pick ->
             val id = pick.trackerId
@@ -222,7 +224,7 @@ class AutoTracking(
         val line = waiting.get()[current.id]
         if (picks.isNotEmpty() || leftOut.isPrivate) {
             change(target.id) { own ->
-                val all = own.replacedBy(picks)
+                val all = own.replacedBy(picks.map { it.copy(series = to) })
                 if (leftOut.isPrivate) all.privately() else all
             }
         }
@@ -235,6 +237,33 @@ class AutoTracking(
         } else if (picks.isNotEmpty()) {
             AutoTrackingWorker.start(context)
         }
+    }
+
+    /**
+     * Runs [move], which gives the series [mangaIds] other addresses in place: what was picked for them stays theirs. No
+     * pick is held against the address of a series meanwhile.
+     */
+    suspend fun whileMoving(mangaIds: Set<Long>, move: suspend () -> Unit) = linking.withLock {
+        val before = mangaIds.filter { it in picked.get() }.associateWith { keyOf(it) }
+        withContext(NonCancellable) {
+            move()
+            for ((id, was) in before) {
+                val now = keyOf(id)
+                change(id) { all -> all.map { if (it.series == was) it.copy(series = now) else it } }
+            }
+        }
+    }
+
+    private suspend fun keyOf(mangaId: Long): SeriesKey? = getManga.await(mangaId)?.let { SeriesKey.of(it) }
+
+    /** Drops what was picked for series whose library ids are another's by now. */
+    suspend fun dropStrays() = picked.get().keys.forEach { val _ = ownOf(it) }
+
+    /** What was picked for the series that is [mangaId] now. What was picked for another is gone. */
+    private suspend fun ownOf(mangaId: Long): List<Pick> = linking.withLock {
+        val now = keyOf(mangaId)
+        change(mangaId) { all -> all.mapNotNull { it.of(now) } }
+        picked.get()[mangaId].orEmpty()
     }
 
     /** What was picked for the series [mangaId], until it is linked. */
@@ -448,7 +477,8 @@ class AutoTracking(
                 for ((id, picks) in picked.get().entries.sortedBy { (_, picks) -> picks.all { it.isKept } }) {
                     isLong = tried.isNotEmpty() && began.elapsedNow() > longest
                     if (isLong) break
-                    for (pick in picks) {
+                    if (picks.all { it.hasFailed || (id to it) in tried }) continue
+                    for (pick in ownOf(id)) {
                         if (pick.hasFailed || !tried.add(id to pick)) continue
                         if (link(id, pick)) hasLinked = true
                     }
@@ -642,6 +672,7 @@ class AutoTracking(
                 isMatched = proof != null,
                 proof = proof,
                 account = logins.accountOf(tracker.id),
+                series = SeriesKey.of(manga),
             )
             val link = ask(tracker, pick) {
                 val entry = finder.entry(tracker, id) ?: return@ask Link.None

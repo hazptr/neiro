@@ -568,6 +568,7 @@ internal class PinnedApp(
             downloadFiles = files,
             messages = messages,
             takesAlong = takesAlong,
+            autoTracking = auto,
             db = data.db,
             context = context,
         )

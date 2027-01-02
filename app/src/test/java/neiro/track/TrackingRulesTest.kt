@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import neiro.library.HiddenSeries
+import neiro.library.SeriesKey
 import neiro.network.Refused
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -536,6 +537,16 @@ class TrackingRulesTest {
         world.work() shouldBe AutoTracking.Outcome.DONE
         (1L..4L).map { world.linked(it) } shouldBe
             listOf(emptyMap(), mapOf(2L to 9L), emptyMap(), mapOf(1L to 6L))
+    }
+
+    @Test
+    fun `what was picked isn't put on for another series that has the library id by now`() = runBlocking<Unit> {
+        world.has(world.manga(1))
+        auto.track(1, listOf(Pick(2, "9", series = SeriesKey.of(page()))))
+        world.has(page().copy(url = "/another"))
+        world.work() shouldBe AutoTracking.Outcome.DONE
+        world.lists.shouldBeEmpty()
+        auto.picks(1).first().shouldBeEmpty()
     }
 
     @Test

@@ -36,6 +36,7 @@ class MoveInPlaceTest {
         now.manga(OLD).let { it.source to it.url } shouldBe (NEW_SOURCE to there)
         lost(had, OLD) shouldBe setOf("no ids there")
         restart()
+        now.auto.dropStrays()
         lost(had, OLD) shouldBe setOf("no ids there")
     }
 

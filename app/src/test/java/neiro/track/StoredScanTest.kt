@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.manga.model.MangaTracker.AniList
 import tachiyomi.domain.manga.model.MangaTracker.MangaBaka
 import kotlin.time.Clock
@@ -52,6 +53,23 @@ class StoredScanTest {
         }
         reopen()
     }
+
+    @Test
+    fun `picks of 0_21_3_50 and Next 26 are for the series that has the library id at the first start`() =
+        runBlocking<Unit> {
+            // Both wrote the same
+            val picks = """{"1":[{"trackerId":2,"id":"9","isMatched":true}],"2":[{"trackerId":2,"id":"8"}]}"""
+            val preferences = mapOf(Preference.appStateKey("neiro_tracking_picked") to picks)
+            TrackingWorld(Dispatchers.Unconfined, FakeSharedPreferences(preferences, tellsAtOnce = true)).use { world ->
+                world.has(world.manga(1), world.manga(2))
+                world.auto.dropStrays()
+                // Cleared from the database, and the next series got its id
+                world.has(world.manga(1).copy(url = "/another"))
+                val _ = world.work()
+                world.linked(1) shouldBe emptyMap()
+                world.linked(2) shouldBe mapOf(2L to 8L)
+            }
+        }
 
     @Test
     fun `it goes on where it was, with what it found, its doors and his choices`() = runBlocking<Unit> {

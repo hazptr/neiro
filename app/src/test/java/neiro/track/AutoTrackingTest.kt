@@ -392,12 +392,12 @@ class AutoTrackingTest {
         auto.track(1, listOf(Pick(2, "5"), Pick(1, "6")))
         auto.run() shouldBe AutoTracking.Outcome.LATER
         linked shouldBe listOf(1L to "id:6")
-        picks() shouldBe listOf(Pick(2, "5"))
+        picks().map { it.trackerId to it.hasFailed } shouldBe listOf(2L to false)
 
         // The first did something
         repeat(4) { auto.run() shouldBe AutoTracking.Outcome.LATER }
         auto.run() shouldBe AutoTracking.Outcome.FAILED
-        picks() shouldBe listOf(Pick(2, "5", hasFailed = true))
+        picks().map { it.trackerId to it.hasFailed } shouldBe listOf(2L to true)
         // Nothing is left to try
         auto.run() shouldBe AutoTracking.Outcome.DONE
         auto.forgetFailed(1)
@@ -414,7 +414,7 @@ class AutoTrackingTest {
         manga = manga.copy(id = 2)
         auto.track(1, listOf(Pick(1, "6")))
         auto.run() shouldBe AutoTracking.Outcome.DONE
-        picks().map { it.trackerId } shouldBe listOf(2L)
+        picks().shouldBeEmpty()
         linked.shouldBeEmpty()
     }
 

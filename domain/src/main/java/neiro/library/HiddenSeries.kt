@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.history.model.HistoryWithRelations
@@ -155,6 +156,7 @@ object HiddenSeries {
 }
 
 /** A series by Mihon's own key for it, its [source] and [url], which name it before it has a library id. */
+@Serializable
 data class SeriesKey(val source: Long, val url: String) {
     companion object {
         fun of(manga: Manga) = SeriesKey(manga.source, manga.url)
