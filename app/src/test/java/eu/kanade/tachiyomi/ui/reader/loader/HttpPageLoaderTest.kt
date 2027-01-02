@@ -9,9 +9,11 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mihon.data.cache.ChapterCache
@@ -219,5 +221,34 @@ class HttpPageLoaderTest {
         select(pages[0])
         pages[0].load()
         pages[0].imageUrl shouldBe "new"
+    }
+
+    @Test
+    fun `a page asked for again the moment it fails loads again`() = test.runTest {
+        val pages = open()
+        select(pages[0])
+        val asksAgain = launch(UnconfinedTestDispatcher(testScheduler)) {
+            pages[0].statusFlow.first { it is Page.State.Error }
+            select(pages[0])
+        }
+        val failed = downloads.remove(0)!!
+        val _ = failed.completeExceptionally(IOException())
+        test.runCurrent()
+        asksAgain.join()
+        asked shouldBe listOf(0, 0)
+    }
+
+    @Test
+    fun `a page he has turned past isn't left without its image`() = test.runTest {
+        val pages = open()
+        select(pages[0])
+        pages[0].load()
+        val look = CompletableDeferred<Boolean>()
+        coEvery { cache.isImageInCache("0") } coAnswers { look.await() }
+        select(pages[0])
+        select(pages[1])
+        val _ = look.complete(false)
+        test.runCurrent()
+        pages[0].status shouldBe Page.State.Ready
     }
 }

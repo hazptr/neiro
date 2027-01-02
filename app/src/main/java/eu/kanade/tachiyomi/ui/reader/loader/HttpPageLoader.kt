@@ -17,6 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -89,7 +90,7 @@ internal class HttpPageLoader(
     override suspend fun loadPage(page: ReaderPage) {
         asked += page.index
         withContext(dispatcher) {
-            requeueIfNeeded(page)
+            if (isLost(page)) page.status = Page.State.Queue
             awaitOpenedPage()
             val job = launchLoadOnce(page)
             if (!isBeingRead()) {
@@ -107,10 +108,11 @@ internal class HttpPageLoader(
     override fun onPageSelected(page: ReaderPage) {
         selectedIndex = page.index
         scope.launch {
-            requeueIfNeeded(page)
+            val isLost = isLost(page)
             synchronized(planLock) {
                 // A newer selection plans instead, else this one would cancel its downloads
                 if (page.index != selectedIndex) return@launch
+                if (isLost) page.status = Page.State.Queue
                 // Planning walks the whole chapter, so don't make the page being read wait on it
                 launchLoadOnce(page)
                 loadAround(page.index)
@@ -181,20 +183,12 @@ internal class HttpPageLoader(
     }
 
     /**
-     * Puts [page] back in the queue if it failed or its image was evicted from the cache.
+     * Whether [page] has to load again, as it failed or its image was evicted from the cache.
      */
-    private suspend fun requeueIfNeeded(page: ReaderPage) {
+    private suspend fun isLost(page: ReaderPage): Boolean {
         val imageUrl = page.imageUrl
-
-        // Check if the image has been deleted
-        if (page.status == Page.State.Ready && imageUrl != null && !chapterCache.isImageInCache(imageUrl)) {
-            page.status = Page.State.Queue
-        }
-
-        // Automatically retry failed pages when subscribed to this page
-        if (page.status is Page.State.Error) {
-            page.status = Page.State.Queue
-        }
+        return page.status is Page.State.Error ||
+            (page.status == Page.State.Ready && imageUrl != null && !chapterCache.isImageInCache(imageUrl))
     }
 
     /**
@@ -256,9 +250,11 @@ internal class HttpPageLoader(
         val pageIndex = page.index
         // A page already loading still counts as one of those loading at once. Not isActive, which is also false before a claimed job
         // starts.
-        val previous = downloadJobs[pageIndex]
+        val (previous, isWaiting) = synchronized(page) {
+            downloadJobs[pageIndex] to (page.status is Page.State.Queue || page.status is Page.State.Error)
+        }
         if (previous != null && !previous.isCancelled && !previous.isCompleted) return previous
-        if (previous == null && page.status !is Page.State.Queue && page.status !is Page.State.Error) return null
+        if (previous == null && !isWaiting) return null
 
         // A cancelled download only puts its page back in the queue once it ends
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -323,7 +319,7 @@ internal class HttpPageLoader(
                     throw e
                 }
             }
-            page.status = Page.State.Ready
+            page.endLoad(Page.State.Ready)
             // After the image and beside the next pages, so a track never delays a page
             chapterAudio.preload(scope, page, source)
         } catch (e: Throwable) {
@@ -334,13 +330,22 @@ internal class HttpPageLoader(
             if (e is CancellationException || !currentCoroutineContext().isActive) {
                 // Downloads get cancelled when the reader moves away, so a cancelled page isn't an error. Put it back in
                 // the queue, otherwise it's stuck in a state no later pass will pick up.
-                page.status = Page.State.Queue
+                page.endLoad(Page.State.Queue)
                 currentCoroutineContext().ensureActive()
                 throw e
             }
             val isRead = isBeingRead()
             if (!isRead) hasFailedAhead = true
-            page.status = if (isRead || page.index in asked) Page.State.Error(e) else Page.State.Queue
+            page.endLoad(if (isRead || page.index in asked) Page.State.Error(e) else Page.State.Queue)
+        }
+    }
+
+    /** Together, or who sees [state] and asks for the page again gets this download, which does nothing more. */
+    private suspend fun ReaderPage.endLoad(state: Page.State) {
+        val job = currentCoroutineContext().job
+        synchronized(this) {
+            downloadJobs.remove(index, job)
+            status = state
         }
     }
 }
