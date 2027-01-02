@@ -1,5 +1,7 @@
 package neiro.match
 
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.uploads.ChapterUploads
 import tachiyomi.domain.chapter.model.Chapter
 

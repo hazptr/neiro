@@ -6,6 +6,13 @@
   POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
   stored: chapter 6.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- the next one, of volume 2
+  POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
+  POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":6.0}
+  POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[106]}
+  POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
+  POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
+  stored: chapter 6.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
 - the first one
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":1.0}
@@ -71,7 +78,7 @@
   POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[101,102,103,104,105]}
   POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 5.0, of 10, status 1, score -1.0, from null, to null, private 0, entry null, at http://home:5000/manga/7
+  stored: chapter 5.0, of 10, status 2, score -1.0, from null, to null, private 0, entry null, at http://home:5000/manga/7
 - none read, 5 there
   marks read here: 5
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
@@ -91,7 +98,7 @@
   POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[106,107,108,109,110]}
   POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 10.0, of 10, status 2, score -1.0, from null, to null, private 0, entry null, at http://home:5000/manga/7
+  stored: chapter 10.0, of 10, status 3, score -1.0, from null, to null, private 0, entry null, at http://home:5000/manga/7
 # A refresh
 - further there
   marks read here: 0
@@ -123,45 +130,45 @@
 - status 1
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":5.0}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - status 2
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":5.0}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 5.0, of 10, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - status 3
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":10.0}
   POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[106,107,108,109,110]}
   POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 10.0, of 10, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
 - completed on a day
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":10.0}
   POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[106,107,108,109,110]}
   POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 10.0, of 10, status 3, score 0.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
 - chapter 0
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":0.0}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 0.0, of 10, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 0.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 6
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":6.0}
   POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[106]}
   POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 6.0, of 10, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 6.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 10
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":10.0}
   POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[106,107,108,109,110]}
   POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 10.0, of 10, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
 - chapter 12
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":12.0}
   POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[106,107,108,109,110]}
   POST http://home:5000/api/graphql SuwayomiUpdateMangaProgress {"mangaId":7}
   POST http://home:5000/api/graphql SuwayomiGetManga {"mangaId":7}
-  stored: chapter 12.0, of 10, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 12.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 1 of one not started
   POST http://home:5000/api/graphql SuwayomiGetMangaUnreadChapters {"mangaId":7,"chapterNumber":1.0}
   POST http://home:5000/api/graphql SuwayomiMarkChaptersRead {"chapters":[101]}

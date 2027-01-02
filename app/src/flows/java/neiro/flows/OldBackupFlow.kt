@@ -30,7 +30,14 @@ class OldBackupFlow : Flow() {
             runBlocking { KEPT.map { (sql, columns) -> old.rows(sql, columns) } }
         }
         fun written(all: List<List<List<String?>>>) = all.joinToString("\n\n") { it.joinToString("\n") }
-        assertEquals(written(before), written(KEPT.map { (sql, columns) -> home.rows(sql, columns) }))
+        assertEquals(
+            written(before),
+            written(
+                KEPT.map { (sql, columns) ->
+                    home.rows(sql.replace("last_chapter_read", "last_read_chapter"), columns)
+                },
+            ),
+        )
     })
 
     private companion object {

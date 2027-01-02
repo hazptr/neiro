@@ -25,7 +25,8 @@ class WaitingChaptersTest {
             // From before the days were kept
             putFloat("2", 10.3f)
         }
-        val waiting = DelayedTrackingStore(mockk { every { getSharedPreferences("tracking_queue", any()) } returns file })
+        val waiting =
+            DelayedTrackingStore(mockk { every { getSharedPreferences("tracking_queue", any()) } returns file })
 
         waiting.getItems()
             .map { listOf(it.trackId, "${it.lastChapterRead}", it.firstReadDate, it.lastReadDate) }
@@ -40,7 +41,7 @@ class WaitingChaptersTest {
             )
 
         // One further on goes over it and keeps the first day; once sent nothing of it is left
-        waiting.add(1, 7.0, TrackDate.Day(LocalDate(2026, 12, 21)))
+        waiting.add(1, 2.0, 7.0, TrackDate.Day(LocalDate(2026, 12, 21)))
         waiting.getItems().single { it.trackId == 1L }.let { it.lastChapterRead to it.firstReadDate }
             .let { (chapter, first) -> "$chapter $first" } shouldBe "7.0 2026-12-01"
         waiting.remove(1)

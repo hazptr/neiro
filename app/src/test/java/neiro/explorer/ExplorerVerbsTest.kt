@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import mihon.core.common.MangaOrdinal
 import neiro.downloads.ChapterAddress
 import neiro.downloads.CheckedMoveFs
 import neiro.downloads.Crash
@@ -259,7 +260,7 @@ class ExplorerVerbsTest {
             mangaId = mangaId,
             url = url,
             name = "Chapter $number",
-            number = "$number",
+            number = MangaOrdinal.parse("$number"),
             scanlators = listOf(group),
             sourceOrder = (10 - number).toLong(),
         )

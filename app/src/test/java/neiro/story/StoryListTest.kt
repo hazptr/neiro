@@ -3,6 +3,8 @@ package neiro.story
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import neiro.place.SeriesStand
 import neiro.place.SeriesStand.Kind
 import neiro.preview.GroupCredit
@@ -13,7 +15,7 @@ import tachiyomi.domain.chapter.model.Chapter
 class StoryListTest {
 
     private fun chapter(id: Int, read: Boolean) =
-        Chapter.create().copy(id = id.toLong(), number = id.toString(), read = read)
+        Chapter.create().copy(id = id.toLong(), number = MangaOrdinal.parse(id.toString()), read = read)
 
     private fun row(id: Int, read: Boolean = id < 4): ChapterList =
         ChapterList.Item(chapter(id, read), Download.State.NOT_DOWNLOADED)
@@ -93,7 +95,11 @@ class StoryListTest {
     private fun sources(vararg others: Double, hidden: Set<String> = setOf("B")): StoryList.Sources {
         val shown = listed.filterIsInstance<ChapterList.Item>().map { it.chapter.copy(scanlators = listOf("A")) }
         val more = others.mapIndexed { i, number ->
-            Chapter.create().copy(id = 100L + i, number = number.toString(), scanlators = listOf("B"))
+            Chapter.create().copy(
+                id = 100L + i,
+                number = MangaOrdinal.parse(number.toString()),
+                scanlators = listOf("B"),
+            )
         }
         return StoryList.Sources(GroupFacts.of(shown + more, emptySet()), hidden)
     }

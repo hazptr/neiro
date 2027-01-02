@@ -1,6 +1,8 @@
 package neiro.match
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 
@@ -8,7 +10,7 @@ class MatchSheetModelTest {
 
     private fun chapter(id: Long, number: Double?, vararg groups: String, name: String? = null) = Chapter.create().copy(
         id = id,
-        number = number?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: Chapter.NAN,
+        number = number?.let(MangaOrdinal::of),
         scanlators = groups.toList(),
         name = name ?: "Ch. ${number?.toLong()}",
         // Site order: newest first

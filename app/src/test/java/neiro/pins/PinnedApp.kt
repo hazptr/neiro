@@ -58,7 +58,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.Json
 import mihon.domain.migration.usecases.MigrateMangaUseCase
@@ -139,6 +138,7 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.ShouldUpdateDbChapter
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ReadingProgress
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -224,12 +224,11 @@ internal class PinnedApp(
         val chapters = ChapterRepositoryImpl(data.database)
         val mangas: MangaRepository = object : MangaRepository by MangaRepositoryImpl(
             data.database,
-            TimeZoneContext.System,
             data.edits,
         ) {
             override suspend fun updateAll(mangaUpdates: List<MangaUpdate>): Boolean {
                 if (diesAtLibraryChange || isKilled) throw Crash()
-                return MangaRepositoryImpl(data.database, TimeZoneContext.System, data.edits).updateAll(mangaUpdates)
+                return MangaRepositoryImpl(data.database, data.edits).updateAll(mangaUpdates)
             }
         }
         val tracks = TrackRepositoryImpl(data.database)
@@ -240,7 +239,7 @@ internal class PinnedApp(
         private val getChapters = GetChaptersByMangaId(chapters)
         private val getTracks = GetTracks(tracks)
         private val updateManga =
-            UpdateManga(mangas, FetchInterval(getChapters), timeZoneContext = TimeZoneContext.System)
+            UpdateManga(mangas, FetchInterval(getChapters))
 
         val kept = KeptChapters(data.db, scope)
         val settings = SeriesSettings(data.db, preferences, scope, isRestoring = { false })
@@ -288,7 +287,6 @@ internal class PinnedApp(
             coEvery { failed(any(), any<Throwable>()) } answers { failure = secondArg() }
         }
         private val downloader = Downloader(
-            timeZoneContext = TimeZoneContext.System,
             scope = scope,
             context = context,
             provider = provider,
@@ -472,7 +470,13 @@ internal class PinnedApp(
             getTracks = getTracks,
             trackChapter = mockk<TrackChapter> {
                 coEvery { await(any(), any(), any(), any(), any()) } answers {
-                    synchronized(told) { told += secondArg<Long>() to thirdArg<Double>() }
+                    synchronized(told) { told += secondArg<Long>() to thirdArg<ReadingProgress>().number!! }
+                }
+            },
+            trackers = mockk<TrackerManager> {
+                every { get(any<Long>()) } returns mockk<BaseTracker> {
+                    every { supportsVolumes } returns false
+                    every { supportsFractionalChapters } returns true
                 }
             },
             trackPreferences = tracking,
@@ -549,7 +553,6 @@ internal class PinnedApp(
             context = context,
         )
         val sync = SyncChaptersWithSource(
-            timeZoneContext = TimeZoneContext.System,
             downloadManager = downloads,
             downloadProvider = provider,
             chapterRepository = chapters,

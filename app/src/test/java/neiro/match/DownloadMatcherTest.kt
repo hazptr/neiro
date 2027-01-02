@@ -1,6 +1,7 @@
 package neiro.match
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import neiro.downloads.ChapterIdentity
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -18,11 +19,11 @@ class DownloadMatcherTest {
         numberText: String? = null,
     ) = Chapter.create().copy(
         id = id,
-        number = numberText ?: number?.let(::numberText) ?: Chapter.NAN,
+        number = (numberText ?: number?.let(::numberText))?.let(MangaOrdinal::parse),
         scanlators = groups.toList(),
         name = name,
         sourceOrder = order,
-        volume = volume ?: Chapter.NAN,
+        volume = volume?.let(MangaOrdinal::parse),
         language = language,
     )
 

@@ -85,6 +85,7 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.model.toReadingProgress
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.history.interactor.GetNextChapters
@@ -753,8 +754,7 @@ class ReaderViewModel(
             getUnfilteredChapterList()
                 .filter {
                     it.id != chapterToDelete.chapter.id &&
-                        it.isRecognizedNumber &&
-                        it.chapterNumber == chapterToDelete.chapter.chapterNumber
+                        it.isDuplicateOf(chapterToDelete.chapter)
                 }
                 // The list is loaded once, before these were marked read along with chapterToDelete
                 .map { it.copy(read = true) }
@@ -841,11 +841,7 @@ class ReaderViewModel(
 
         val duplicateUnreadChapters = getUnfilteredChapterList()
             .mapNotNull { chapter ->
-                if (
-                    !chapter.read &&
-                    chapter.isRecognizedNumber &&
-                    chapter.chapterNumber == readerChapter.chapter.chapterNumber
-                ) {
+                if (!chapter.read && chapter.isDuplicateOf(readerChapter.chapter)) {
                     ChapterUpdate(chapter.id) { read = true }
                 } else {
                     null
@@ -1193,10 +1189,11 @@ class ReaderViewModel(
         if (!trackPreferences.autoUpdateTrack.get()) return
 
         val manga = manga ?: return
+        val progress = readerChapter.chapter.toReadingProgress()
 
         // Reading the last page and leaving right away is common, so it outlives the reader
         appScope.launch {
-            trackChapter.await(context, manga.id, readerChapter.chapter.chapterNumber)
+            trackChapter.await(context, manga.id, progress)
         }
     }
 

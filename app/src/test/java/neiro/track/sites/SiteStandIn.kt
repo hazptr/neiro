@@ -22,7 +22,7 @@ internal data class Standing(
     val chapters: Double = 0.0,
     /** How many chapters it has, null while the site doesn't know. */
     val total: Int? = TOTAL,
-    val volumes: Int = 1,
+    val volumes: Int = if (chapters > 0) 1 else 0,
     val score: Double = 0.0,
     val start: String? = null,
     val end: String? = null,

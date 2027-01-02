@@ -5,10 +5,10 @@ import app.cash.sqldelight.db.SqlCursor
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
+import neiro.chapters.toChapterNumber
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.details.SeriesEditStore
-import tachiyomi.domain.chapter.model.toChapterNumber
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.MangaStatus
 import kotlin.time.Duration.Companion.days

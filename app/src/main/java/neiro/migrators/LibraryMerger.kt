@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomain
+import neiro.chapters.chapterNumber
 import neiro.data.db.NeiroDb
 import neiro.details.asGiven
 import neiro.details.sourceTitle

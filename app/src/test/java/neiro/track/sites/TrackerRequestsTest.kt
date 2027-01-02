@@ -17,7 +17,6 @@ import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.mockUri
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
-import eu.kanade.tachiyomi.data.track.timeZoneContext
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
@@ -30,6 +29,7 @@ import io.mockk.unmockkStatic
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+import mihon.core.common.MangaOrdinal
 import neiro.db.TestDatabase
 import neiro.network.FailedAnswers
 import neiro.series.FakeSharedPreferences
@@ -44,6 +44,7 @@ import tachiyomi.data.track.TrackRepositoryImpl
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ReadingProgress
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.model.History
 import tachiyomi.domain.manga.model.Manga
@@ -74,7 +75,9 @@ class TrackerRequestsTest {
     private var chapters = emptyMap<Double, Boolean>()
     private val getChapters = mockk<GetChaptersByMangaId> {
         coEvery { await(any(), any()) } answers {
-            chapters.map { (number, isRead) -> Chapter.create().copy(number = "$number", read = isRead) }
+            chapters.map { (number, isRead) ->
+                Chapter.create().copy(number = MangaOrdinal.parse("$number"), read = isRead)
+            }
         }
     }
     private val getHistory = mockk<GetHistory> {
@@ -127,6 +130,7 @@ class TrackerRequestsTest {
         told.appendLine("# A chapter is read")
         val reading = tracker.getReadingStatus()
         reads("the next one", Standing(reading, 5.0), 6.0)
+        reads("the next one, of volume 2", Standing(reading, 5.0), 6.0, volume = 2.0)
         reads("the first one", Standing(site.planned ?: 1, 0.0), 1.0)
         reads("half a chapter on", Standing(reading, 5.0), 5.5)
         reads("half a chapter back", Standing(reading, 5.0), 4.5)
@@ -163,6 +167,7 @@ class TrackerRequestsTest {
         links("not on the list, none read", null, upTo(0))
         links("not on the list, 5 read", null, upTo(5))
         links("not on the list, 5 and a half read", null, upTo(5, 5.5))
+        links("not on the list, 5 read and the 8th", null, upTo(5, 8.0))
         links("not on the list, all read", null, upTo(10))
         links("not on the list, all read, without a total", null, upTo(10), total = 0)
         links("not on the list, read past the last", null, upTo(12))
@@ -252,10 +257,16 @@ class TrackerRequestsTest {
         }
     }
 
-    private suspend fun reads(what: String, there: Standing?, chapter: Double, stored: Double? = there?.chapters) =
-        case(what, there, stored ?: 5.0) {
-            TrackChapter(GetTracks(tracks), manager(), UpsertTrack(tracks), waiting).await(mockk(), 1, chapter)
-        }
+    private suspend fun reads(
+        what: String,
+        there: Standing?,
+        chapter: Double,
+        stored: Double? = there?.chapters,
+        volume: Double? = null,
+    ) = case(what, there, stored ?: 5.0) {
+        TrackChapter(GetTracks(tracks), manager(), UpsertTrack(tracks), waiting)
+            .await(mockk(), 1, ReadingProgress(volume, chapter))
+    }
 
     private suspend fun links(
         what: String,
@@ -330,7 +341,6 @@ class TrackerRequestsTest {
                 networkHelper = lazyOf(mockk { every { client } returns site.client }),
                 addTracks = lazyOf(addTracks),
                 upsertTrack = lazyOf(UpsertTrack(tracks)),
-                timeZoneContext = timeZoneContext(KIRITIMATI),
             ),
         )
         addTracks = AddTracks(UpsertTrack(tracks), sync(), getChapters, manager(), getHistory)
@@ -358,7 +368,9 @@ class TrackerRequestsTest {
         library_id = 5
         status = at.status
         score = at.score
+        last_volume_read = at.volumes.toDouble()
         last_chapter_read = chapters
+        total_volumes = if (tracker.supportsVolumes) Standing.VOLUMES.toLong() else 0
         started_reading_date = at.start?.let(::date)
         finished_reading_date = at.end?.let(::date)
         private = at.isPrivate
@@ -378,12 +390,13 @@ class TrackerRequestsTest {
         tracking_url = site.seriesUrl
     }
 
-    /** The link as the table has it. Its id there, address and title only when they aren't the series' own. */
+    /** The link as the table has it. Its id there, address and title only when they aren't the series' own, volumes only when it has some. */
     private suspend fun row(): String {
         val row = database.rows("SELECT ${COLUMNS.keys.joinToString()} FROM manga_track", COLUMNS.size).singleOrNull()
             ?: return "nothing"
         val own = listOf("${SiteStandIn.ID}", site.seriesUrl, SiteStandIn.TITLE)
-        return COLUMNS.values.zip(row).filter { (_, value) -> value !in own }
+        return COLUMNS.values.zip(row)
+            .filterNot { (column, value) -> value in own || ("volume" in column && value?.toDouble() == 0.0) }
             .joinToString { (column, value) -> "$column $value" }
     }
 
@@ -404,8 +417,10 @@ class TrackerRequestsTest {
 
         /** The columns of a link, and what they are called here. */
         val COLUMNS = mapOf(
-            "last_chapter_read" to "chapter",
+            "last_read_chapter" to "chapter",
             "total_chapters" to "of",
+            "last_read_volume" to "volume",
+            "total_volumes" to "of volumes",
             "status" to "status",
             "score" to "score",
             "start_date" to "from",

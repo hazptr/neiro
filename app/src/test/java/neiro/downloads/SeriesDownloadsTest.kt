@@ -10,6 +10,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import mihon.core.common.MangaOrdinal
 import neiro.place.Place
 import neiro.place.PlaceReader
 import org.junit.jupiter.api.Test
@@ -20,7 +21,9 @@ import tachiyomi.domain.manga.model.Manga
 class SeriesDownloadsTest {
 
     private val manga = Manga.create().copy(id = 1)
-    private val chapters = (1L..9L).map { Chapter.create().copy(id = it, mangaId = 1, number = "$it") }
+    private val chapters = (1L..9L).map {
+        Chapter.create().copy(id = it, mangaId = 1, number = MangaOrdinal.parse("$it"))
+    }
 
     private val manager = mockk<DownloadManager>(relaxed = true) {
         every { getQueuedDownloadsByChapterId() } returns emptyMap()

@@ -1,6 +1,7 @@
 package neiro.uploads
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 
@@ -8,7 +9,7 @@ class ChapterUploadsTest {
 
     private fun chapter(id: Long, number: Double, vararg groups: String, order: Long = id) = Chapter.create().copy(
         id = id,
-        number = number.toString(),
+        number = MangaOrdinal.parse(number.toString()),
         scanlators = groups.toList(),
         sourceOrder = order,
     )

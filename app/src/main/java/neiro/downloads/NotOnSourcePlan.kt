@@ -1,5 +1,7 @@
 package neiro.downloads
 
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import kotlin.math.abs

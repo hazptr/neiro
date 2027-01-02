@@ -3,6 +3,7 @@ package neiro.preview
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import mihon.core.common.MangaOrdinal
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterStats
 import tachiyomi.domain.chapter.model.ChapterThumbnail
@@ -95,15 +96,15 @@ internal data class LegacyChapterMeta(
     @Serializable
     data class Stats(val views: Long? = null, val likes: Long? = null)
 
-    val domainNumber: String? get() = number?.takeIf(Chapter.numberPattern::matches)
+    val domainNumber: MangaOrdinal? get() = number?.let(MangaOrdinal::parse)?.takeIf { it.isKnown }
 
     /**
      * [current] unless it is empty or only what Mihon's migration 22 made of the old number column, the same number
      * rounded to 3 decimals: then this one, as the source gave it.
      */
-    fun numberOver(current: String?): String? {
+    fun numberOver(current: MangaOrdinal?): MangaOrdinal? {
         val number = domainNumber ?: return current
-        val migrated = number.trimEnd { it.isLetter() }.toDoubleOrNull()?.let(ChapterRecognition::fromDouble)
+        val migrated = number.copy(part = null).value.let(ChapterRecognition::fromDouble)
         return if (current == null || current == migrated) number else current
     }
 
@@ -117,7 +118,7 @@ internal data class LegacyChapterMeta(
         return if (current.isEmpty() || current == migrated) scanlators else current
     }
 
-    val domainVolume: String? get() = volume?.takeIf(Chapter.numberPattern::matches)
+    val domainVolume: MangaOrdinal? get() = volume?.let(MangaOrdinal::parse)?.takeIf { it.isKnown }
 
     /** A Scheduled chapter without its time reads as Locked, as Mihon reads its own column. */
     val domainAccess: ContentAccess

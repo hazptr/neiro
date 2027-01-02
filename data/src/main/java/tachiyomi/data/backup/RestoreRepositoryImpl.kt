@@ -199,18 +199,13 @@ class RestoreRepositoryImpl(
                     return@mapNotNull null
                 }
 
-                chapter
-                    .copyFrom(dbChapter)
-                    .copy(
-                        id = dbChapter.id,
-                        read = chapter.read || dbChapter.read,
-                        bookmark = chapter.bookmark || dbChapter.bookmark,
-                        lastPageRead = max(chapter.lastPageRead, dbChapter.lastPageRead),
-                        dateFetch = dbChapter.dateFetch,
-                        sourceOrder = dbChapter.sourceOrder,
-                        // Merge both backup and local data with local winning
-                        memo = JsonObject(chapter.memo + dbChapter.memo),
-                    )
+                dbChapter.copy(
+                    read = chapter.read || dbChapter.read,
+                    bookmark = chapter.bookmark || dbChapter.bookmark,
+                    lastPageRead = max(chapter.lastPageRead, dbChapter.lastPageRead),
+                    // Merge both backup and local data with local winning
+                    memo = JsonObject(chapter.memo + dbChapter.memo),
+                )
             }
             .partition { it.id > 0 }
 
@@ -299,10 +294,15 @@ class RestoreRepositoryImpl(
                         mangaId = manga.id,
                     )
 
-                if (track.lastChapterRead <= dbTrack.lastChapterRead) return@mapNotNull null
+                val hasNewVolume = track.lastReadVolume > dbTrack.lastReadVolume
+                val hasNewChapter = track.lastReadChapter > dbTrack.lastReadChapter
+                if (!hasNewVolume && !hasNewChapter) return@mapNotNull null
 
                 // Update to an existing track
-                dbTrack.copy(lastChapterRead = track.lastChapterRead)
+                dbTrack.copy(
+                    lastReadVolume = maxOf(track.lastReadVolume, dbTrack.lastReadVolume),
+                    lastReadChapter = maxOf(track.lastReadChapter, dbTrack.lastReadChapter),
+                )
             }
             .partition { it.id > 0 }
 
@@ -317,7 +317,9 @@ class RestoreRepositoryImpl(
                 remoteId = track.remoteId,
                 libraryId = track.libraryId,
                 title = track.title,
-                lastChapterRead = track.lastChapterRead,
+                lastReadVolume = track.lastReadVolume,
+                lastReadChapter = track.lastReadChapter,
+                totalVolumes = track.totalVolumes,
                 totalChapters = track.totalChapters,
                 status = track.status,
                 score = track.score,

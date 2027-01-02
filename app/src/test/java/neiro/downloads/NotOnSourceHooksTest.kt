@@ -26,7 +26,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import kotlinx.datetime.TimeZoneContext
+import mihon.core.common.MangaOrdinal
 import neiro.migration.DownloadFolders
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -48,7 +48,7 @@ class NotOnSourceHooksTest {
         mangaId = manga.id,
         url = url,
         name = "Chapter $id",
-        number = "$id",
+        number = MangaOrdinal.parse("$id"),
         scanlators = listOf("Alpha"),
     )
 
@@ -170,7 +170,7 @@ class NotOnSourceHooksTest {
     fun `deleting a marked download never touches the folder of a listed chapter of the same name`() {
         // Marked "Chapter 5" downloaded with hashing on; hashing off, the listed "Chapter 5" downloaded plain
         val marked5 = chapter(5, "/c5-old").copy(name = "Chapter 5")
-        val listed5 = chapter(6, "/c5").copy(name = "Chapter 5", number = "5")
+        val listed5 = chapter(6, "/c5").copy(name = "Chapter 5", number = MangaOrdinal.parse("5"))
         fake.download(marked5)
         fake.hashing = false
         fake.download(listed5)
@@ -183,7 +183,7 @@ class NotOnSourceHooksTest {
         fake.fileOf(manga, listed5) shouldBe "Alpha_Chapter 5"
 
         // A second marked "Chapter 5" without a folder of its own: its row goes, the listed folder stays
-        val other5 = chapter(7, "/c5-older").copy(name = "Chapter 5", number = "5")
+        val other5 = chapter(7, "/c5-older").copy(name = "Chapter 5", number = MangaOrdinal.parse("5"))
         fake.db += other5
         fake.keep(manga, marked + "/c5-older")
         runBlocking { downloadManager.deleteChapters(listOf(other5), manga, source) }
@@ -316,7 +316,6 @@ class NotOnSourceHooksTest {
                 notifier = mockk(relaxed = true),
                 neiroQueue = mockk(relaxed = true),
                 chapterFiles = fake.chapterFiles,
-                timeZoneContext = TimeZoneContext.System,
             )
             val c5 = chapter(5, "/c5")
             runBlocking { real.queueChapters(manga, listOf(c4, c5), autoStart = false) }
@@ -388,7 +387,7 @@ class NotOnSourceHooksTest {
         fake.fileOf(manga, kept5) shouldBe "Alpha_Chapter 5_/c5-old"
         // A pending row of a different chapter takes the shared file, which the listed one then doesn't
         fake.folders.remove("Alpha_Chapter 5_/c5-old")
-        val other = kept5.copy(name = "Chapter 5", number = "-1")
+        val other = kept5.copy(name = "Chapter 5", number = MangaOrdinal.parse("-1"))
         fake.db = fake.db.map { if (it.id == other.id) other else it }
         fake.forget(manga)
         fake.fileOf(manga, other) shouldBe "Alpha_Chapter 5"
@@ -397,7 +396,7 @@ class NotOnSourceHooksTest {
 
     /** A kept "Chapter 5" whose rename is pending on the plain name, and a different, listed "Chapter 5". */
     private fun pendingKept(): Pair<Chapter, Chapter> {
-        val kept5 = chapter(5, "/c5-old").copy(name = "Chapter 5", number = "-1")
+        val kept5 = chapter(5, "/c5-old").copy(name = "Chapter 5", number = MangaOrdinal.parse("-1"))
         val listed5 = chapter(6, "/c5").copy(name = "Chapter 5")
         fake.hashing = false
         fake.download(kept5)

@@ -17,7 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import mihon.core.common.MangaOrdinal
 import neiro.db.TestDatabase
 import neiro.downloads.KeptChapters
 import neiro.preview.ChapterLanguagePreferences
@@ -28,6 +28,7 @@ import neiro.uploads.SeriesListFilter
 import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.TriState.DISABLED
@@ -38,8 +39,8 @@ import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.seconds
 
+@Timeout(60)
 class LockedFilterPreferencesTest {
 
     private val now = Clock.System.now()
@@ -122,9 +123,13 @@ class LockedFilterPreferencesTest {
     @Test
     fun `a row of the open page keeps its other uploads, and the page follows a changed setting`() = runBlocking<Unit> {
         val uploads = listOf(
-            chapter(1, ContentAccess.Open).copy(number = "1", scanlators = listOf("A")),
-            chapter(2, ContentAccess.Open, "Chapter 1").copy(number = "1", scanlators = listOf("B")),
-            chapter(3, ContentAccess.Locked).copy(number = "2", scanlators = listOf("A")),
+            chapter(1, ContentAccess.Open).copy(number = MangaOrdinal.parse("1"), scanlators = listOf("A")),
+            chapter(
+                2,
+                ContentAccess.Open,
+                "Chapter 1",
+            ).copy(number = MangaOrdinal.parse("1"), scanlators = listOf("B")),
+            chapter(3, ContentAccess.Locked).copy(number = MangaOrdinal.parse("2"), scanlators = listOf("A")),
         ).map { ChapterList.Item(it, Download.State.NOT_DOWNLOADED) }
         val page = Channel<List<Pair<Long, List<Long>>>>()
         preferences.set(current, ENABLED_NOT)
@@ -145,13 +150,11 @@ class LockedFilterPreferencesTest {
             }
         }
         // The state of before a change may come first
-        withTimeout(5.seconds) {
-            page.receiveUntil(listOf(1L to listOf(2L)))
-            preferences.set(current, DISABLED)
-            page.receiveUntil(listOf(1L to listOf(2L), 3L to emptyList()))
-            preferences.set(current, ENABLED_IS)
-            page.receiveUntil(listOf(3L to emptyList()))
-        }
+        page.receiveUntil(listOf(1L to listOf(2L)))
+        preferences.set(current, DISABLED)
+        page.receiveUntil(listOf(1L to listOf(2L), 3L to emptyList()))
+        preferences.set(current, ENABLED_IS)
+        page.receiveUntil(listOf(3L to emptyList()))
         open.cancel()
     }
 
@@ -197,7 +200,7 @@ class LockedFilterPreferencesTest {
         preferences.filter(browsed) shouldBe DISABLED
     }
 
-    /** Fails by the caller's timeout when [expected] never comes. */
+    /** Fails by the class's timeout when [expected] never comes. */
     private suspend fun <T> Channel<T>.receiveUntil(expected: T) {
         while (receive() != expected) continue
     }

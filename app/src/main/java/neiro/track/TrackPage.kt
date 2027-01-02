@@ -62,6 +62,7 @@ import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
@@ -154,7 +155,7 @@ internal fun TrackPageScreen(route: TrackPageRoute) {
             TrackPageModel(
                 scan = libraryScan,
                 app = seriesTrackings,
-                zone = context.appGraph.timeZoneContext.currentTimeZone(),
+                zone = TimeZoneContext.System.currentTimeZone(),
                 sourceName = { sources.getOrStub(it).name },
                 opened = route.door,
                 isAnswer = route.isAnswer,

@@ -1,5 +1,7 @@
 package neiro.place
 
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.library.ContinueChapter
 import neiro.live.firstFree
 import tachiyomi.domain.chapter.model.Chapter

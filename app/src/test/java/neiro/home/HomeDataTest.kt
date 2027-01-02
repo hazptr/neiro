@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
+import mihon.core.common.MangaOrdinal
 import neiro.db.TestDatabase
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
@@ -99,7 +100,7 @@ class HomeDataTest {
             Chapter.create().copy(
                 id = id * 100 + it,
                 mangaId = id,
-                number = "$it",
+                number = MangaOrdinal.parse("$it"),
                 read = it <= 5,
                 dateFetch = Instant.fromEpochMilliseconds(ago(if (it > 5) fetched else 200)),
             )
@@ -145,7 +146,7 @@ class HomeDataTest {
         val next = dayIn(due)
         series(id, lastRead) { change(it.copy(nextUpdate = next)) }
         test.exec("UPDATE manga SET state_chapter_next_update = ? WHERE id = ?", next.toEpochDays(), id)
-        val end = Chapter.create().copy(id = id * 100 + 10, number = "10", read = true)
+        val end = Chapter.create().copy(id = id * 100 + 10, number = MangaOrdinal.parse("10"), read = true)
         places[id] = Place(anchor = end, readCount = 10)
     }
 
@@ -256,7 +257,7 @@ class HomeDataTest {
     fun `with everything read the last one stays, until a new chapter comes`() = runBlocking<Unit> {
         listOf(1L, 2L).forEach {
             series(it, lastRead = it.toInt())
-            places[it] = Place(anchor = Chapter.create().copy(id = it * 100 + 10, number = "10"))
+            places[it] = Place(anchor = Chapter.create().copy(id = it * 100 + 10, number = MangaOrdinal.parse("10")))
         }
         ready()
         content().reading.single().let {

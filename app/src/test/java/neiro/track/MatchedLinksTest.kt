@@ -30,9 +30,9 @@ class MatchedLinksTest {
 
     private suspend fun link(mangaId: Long, tracker: Long, remoteId: Long) = base.exec(
         """
-        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read, total_chapters,
-            status, score)
-        VALUES (?, ?, ?, '', '', 0, 0, 0, 0)
+        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_read_chapter,
+            total_chapters, last_read_volume, total_volumes, status, score)
+        VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0, 0)
         """.trimIndent(),
         mangaId,
         tracker,

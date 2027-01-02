@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import neiro.chapters.chapterNumber
 import neiro.network.FailedAnswers
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -94,6 +95,7 @@ class ListEntry(
             entry.copyPersonalFrom(listed)
             entry.library_id = listed.library_id ?: entry.library_id
             if (listed.total_chapters > 0) entry.total_chapters = listed.total_chapters
+            if (listed.total_volumes > 0) entry.total_volumes = listed.total_volumes
             true
         }
 

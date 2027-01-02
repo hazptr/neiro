@@ -1,6 +1,8 @@
 package neiro.uploads
 
 import androidx.compose.runtime.Immutable
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.preview.ChapterLanguageFilter
 import tachiyomi.domain.chapter.model.Chapter
 import kotlin.math.floor

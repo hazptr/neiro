@@ -3,6 +3,10 @@
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"6"}}
   stored: chapter 6.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the next one, of volume 2
+  GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
+  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"6"}}
+  stored: chapter 6.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
 - the first one
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"1"}}
@@ -62,32 +66,32 @@
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PUT https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"status":1,"progress":null}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
 - not on the list, 5 and a half read
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PUT https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"status":1,"progress":null}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5.5"}}
-  stored: chapter 5.5, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  stored: chapter 5.5, of 10, status 1, score 0.0, from null, to null, private 0, entry null
+- not on the list, 5 read and the 8th
+  GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
+  PUT https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"status":1,"progress":null}
+  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"8"}}
+  stored: chapter 8.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
 - not on the list, all read
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PUT https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"status":1,"progress":null}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":2,"progress":{"number":"10"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":2,"progress":{"number":"10"}}
-  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01, to 2026-12-10, private 0, entry null
+  stored: chapter 10.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
 - not on the list, all read, without a total
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PUT https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"status":1,"progress":null}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"10"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"10"}}
-  stored: chapter 10.0, of 0, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  stored: chapter 10.0, of 0, status 1, score 0.0, from null, to null, private 0, entry null
 - not on the list, read past the last
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PUT https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"status":1,"progress":null}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"12"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"12"}}
-  stored: chapter 12.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  stored: chapter 12.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
 - on the list, none read
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
@@ -96,43 +100,36 @@
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"7"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"7"}}
-  stored: chapter 7.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  stored: chapter 7.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
 - on the list, half a chapter further here
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5.5"}}
-  stored: chapter 5.5, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  stored: chapter 5.5, of 10, status 1, score 0.0, from null, to null, private 0, entry null
 - on the list, further there
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"7"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"7"}}
-  stored: chapter 7.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry null
+  stored: chapter 7.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
 - on the list, all read here
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"9"}}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":2,"progress":{"number":"10"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":2,"progress":{"number":"10"}}
-  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01, to 2026-12-10, private 0, entry null
+  stored: chapter 10.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
 - planned, further here
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":5,"progress":{"number":"0"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":5,"progress":{"number":"5"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":5,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 5, score 0.0, from 2026-12-01, to null, private 0, entry null
+  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
 - on hold, further here
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":3,"progress":{"number":"3"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":3,"progress":{"number":"5"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":3,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 3, score 0.0, from 2026-12-01, to null, private 0, entry null
+  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry null
 - completed, further here
   GET https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":2,"progress":{"number":"10"}}
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":2,"progress":{"number":"12"}}
-  PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":2,"progress":{"number":"12"}}
-  stored: chapter 12.0, of 10, status 2, score 0.0, from 2026-12-01, to null, private 0, entry null
+  stored: chapter 12.0, of 10, status 2, score 0.0, from null, to null, private 0, entry null
 # Neiro links a series
 - not on the list, none read
   new on the list: true
@@ -192,53 +189,53 @@
 # A dialog
 - status 1
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":1,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - status 2
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":2,"progress":{"number":"10"}}
-  stored: chapter 10.0, of 10, status 2, score 7.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 2, score 7.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
 - status 3
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":3,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 3, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 3, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - status 4
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":4,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 4, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 4, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - status 5
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":5,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 5, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 5, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - completed on a day
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":2,"progress":{"number":"10"}}
-  stored: chapter 10.0, of 10, status 2, score 7.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 2, score 7.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
 - chapter 0
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":1,"progress":{"number":"0"}}
-  stored: chapter 0.0, of 10, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 0.0, of 10, volume 1.0, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 6
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":1,"progress":{"number":"6"}}
-  stored: chapter 6.0, of 10, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 6.0, of 10, volume 1.0, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 10
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":2,"progress":{"number":"10"}}
-  stored: chapter 10.0, of 10, status 2, score 7.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 2, score 7.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
 - chapter 12
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":1,"progress":{"number":"12"}}
-  stored: chapter 12.0, of 10, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 12.0, of 10, volume 1.0, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 1 of one not started
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"1"}}
   stored: chapter 1.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
 - chapter 6 of one on hold
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":3,"progress":{"number":"6"}}
-  stored: chapter 6.0, of 10, status 3, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 6.0, of 10, volume 1.0, status 3, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - completed, without a total
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":2,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 0, status 2, score 7.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+  stored: chapter 5.0, of 0, volume 1.0, status 2, score 7.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
 - chapter 10, without a total
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":1,"progress":{"number":"10"}}
-  stored: chapter 10.0, of 0, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 10.0, of 0, volume 1.0, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - score 7
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":7,"status":1,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
 - no score
   PATCH https://api.comick.dev/integrations/v1/me/library/AAAAAAAH {"rating":null,"status":1,"progress":{"number":"5"}}
-  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - taken off the list
   DELETE https://api.comick.dev/integrations/v1/me/library/AAAAAAAH
-  stored: chapter 5.0, of 10, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 7.0, from 2026-11-01, to null, private 0, entry 5
 # What the requests ask

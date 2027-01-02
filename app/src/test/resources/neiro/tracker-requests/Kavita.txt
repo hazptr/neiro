@@ -8,6 +8,15 @@
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
   stored: chapter 6.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
+- the next one, of volume 2
+  GET http://home:5000/api/Series/7
+  GET http://home:5000/api/Series/volumes?seriesId=7
+  GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
+  POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=6.0 {}
+  GET http://home:5000/api/Series/7
+  GET http://home:5000/api/Series/volumes?seriesId=7
+  GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
+  stored: chapter 6.0, of 10, status 2, score -1.0, from null, to null, private 0, entry 5
 - the first one
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
@@ -101,7 +110,7 @@
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 5.0, of 10, status 1, score -1.0, from null, to null, private 0, entry null, id 0
+  stored: chapter 5.0, of 10, status 2, score -1.0, from null, to null, private 0, entry null, id 0
 - none read, 5 there
   marks read here: 5
   GET http://home:5000/api/Series/7
@@ -131,7 +140,7 @@
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 10.0, of 10, status 2, score -1.0, from null, to null, private 0, entry null, id 0
+  stored: chapter 10.0, of 10, status 3, score -1.0, from null, to null, private 0, entry null, id 0
 # A refresh
 - further there
   marks read here: 0
@@ -179,49 +188,49 @@
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - status 2
   POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=5.0 {}
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 5.0, of 10, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 5.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - status 3
   POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=10.0 {}
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 10.0, of 10, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
 - completed on a day
   POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=10.0 {}
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 10.0, of 10, status 3, score 0.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
 - chapter 0
   POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=0.0 {}
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 0.0, of 10, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 0.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 6
   POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=6.0 {}
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 6.0, of 10, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 6.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 10
   POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=10.0 {}
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 10.0, of 10, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+  stored: chapter 10.0, of 10, volume 1.0, status 3, score 0.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
 - chapter 12
   POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=12.0 {}
   GET http://home:5000/api/Series/7
   GET http://home:5000/api/Series/volumes?seriesId=7
   GET http://home:5000/api/Tachiyomi/latest-chapter?seriesId=7
-  stored: chapter 12.0, of 10, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
+  stored: chapter 12.0, of 10, volume 1.0, status 2, score 0.0, from 2026-11-01, to null, private 0, entry 5
 - chapter 1 of one not started
   POST http://home:5000/api/Tachiyomi/mark-chapter-until-as-read?seriesId=7&chapterNumber=1.0 {}
   GET http://home:5000/api/Series/7

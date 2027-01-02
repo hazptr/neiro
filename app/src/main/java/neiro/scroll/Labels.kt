@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.tachiyomi.util.lang.toRelativeString
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZoneContext
 import mihon.app.di.appGraph
 import neiro.look.appLocale
 import java.text.Collator
@@ -30,7 +29,7 @@ internal fun rememberDayText(): (LocalDate) -> String {
         val preferences = context.appGraph.uiPreferences
         val isRelative = preferences.relativeTime.get()
         val format = UiPreferences.dateFormat(preferences.dateFormat.get(), locale)
-        ({ day -> day.toRelativeString(context, isRelative, format, TimeZoneContext.System.currentTimeZone()) })
+        ({ day -> day.toRelativeString(context, isRelative, format) })
     }
 }
 

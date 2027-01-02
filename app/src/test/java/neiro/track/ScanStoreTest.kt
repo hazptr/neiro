@@ -38,8 +38,8 @@ class ScanStoreTest {
 
     private suspend fun link(id: Long, tracker: Long = 2, remoteId: Long = 5) = base.exec(
         """
-        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read, total_chapters,
-            status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0)
+        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_read_chapter,
+            total_chapters, last_read_volume, total_volumes, status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0, 0, 0)
         """,
         id,
         tracker,

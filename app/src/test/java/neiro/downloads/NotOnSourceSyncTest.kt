@@ -23,8 +23,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.TimeZoneContext
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import neiro.chapters.isRecognizedNumber
 import neiro.library.SeriesKey
 import neiro.migration.DownloadFolders
 import org.junit.jupiter.api.AfterEach
@@ -64,7 +64,6 @@ class NotOnSourceSyncTest {
         libraryPreferences = mockk {
             every { markDuplicateReadChapterAsRead } returns mockk { every { get() } returns emptySet() }
         },
-        timeZoneContext = TimeZoneContext.System,
     )
 
     @BeforeEach

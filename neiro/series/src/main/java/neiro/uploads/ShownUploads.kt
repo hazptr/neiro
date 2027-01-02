@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import logcat.LogPriority
+import mihon.core.common.MangaOrdinal
 import neiro.data.db.NeiroDb
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -136,8 +137,8 @@ class ShownUploads(
         url = getString(2)!!,
         name = getString(3)!!,
         scanlators = groups(getString(4)!!),
-        volume = getString(5),
-        number = getString(6),
+        volume = getString(5)?.let(MangaOrdinal::parse),
+        number = getString(6)?.let(MangaOrdinal::parse),
         language = getString(7),
         sourceOrder = getLong(8)!!,
         contentAccess = ContentAccess.of(getLong(9)!!.toInt(), getLong(10)?.let(Instant::fromEpochMilliseconds)),

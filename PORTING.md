@@ -177,7 +177,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   local chapter's pages carry the stored track in `ReaderPage.musicFile`, which `InsertPage` passes on. Downloads list
   their music in ComicInfo.xml in the format of our open Mihon pull request (`ComicInfo.Music`; its `core-metadata` code
   and `ComicInfoMusicTest` are taken as they are): when Mihon merges it, take its side there. `LocalSource` sets
-  `hasMusic` from it. `neiro.oldmusic` converts the downloads of Neiro up to 0.21.3.45 (`bgm.json`, `bgm_*`) to it
+  `hasMusic` from it. **Left out** of Mihon's ComicInfo change (63a691cc9), both halves: the file with the details of the
+  entry in the series' folder (`Downloader.createComicInfoFile` writes the chapter's only), and a folder with nothing but that
+  counting as empty (`DownloadManager.deleteChapters`, where ours asks `SeriesFiles`). They come with what reads it, in step 9b;
+  `scripts/owned-areas.txt` shows it at each merge until then. `neiro.oldmusic` converts the downloads of Neiro up to 0.21.3.45 (`bgm.json`, `bgm_*`) to it
   once, composed by `MigrationHost`, without a hook of its own in Mihon's files. To be deleted in 2027 with `Need.OldMusic` and
   the `neiro_old_music_*` strings, and `File(app.filesDir, "neiro_old_music.json").delete()` added to `NeiroStartup`;
   `ChapterAudioSupport.isAudioFile` keeps the old names. The preferences are in
@@ -266,7 +269,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `List<Chapter>` one moves Mihon's `filter` call to the next line) and `forReader` in `ReaderViewModel.loadChapterList` ahead of
   Mihon's skip filters (keeps the opened chapter). In `MangaViewModel`, `State.Success.listed` holds the list's choice:
   its private `applyFilters` starts with it and gives each `ChapterList.Item` its `others`, and `allChapters` leaves out
-  what it hides.
+  what it hides. **Left out on purpose:** Mihon's 7542439ae, which puts `ChapterFilter.kt`'s `applyFilters` there instead. With it a
+  row has no `others`, and the list goes by the stored settings and not by those in the page's state
+  (test: `LockedFilterPreferencesTest`).
   What handles chapters outside the list asks `SeriesLists.shown` (`ShownUploads`), one call each: `SyncChaptersWithSource`'s
   returned new chapters (notifications, automatic downloads), `SetReadStatus.await` (unread goes for every upload),
   `HistoryViewModel`'s two next chapters, `UpdatesViewModel`'s feed and
@@ -411,6 +416,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   - `ChapterLoader.getPageLoader`: a first `when` branch, a kept chapter reads through `NotOnSource.pageLoader`.
   - `ChapterSort`: the source branch's two lines call `compareSourceOrder` (end of the file), which breaks
     source-order ties by chapter number, then fetch date.
+  - **Numbers:** Mihon's `Chapter.volume` and `number` are `MangaOrdinal`, where 1.10 comes after 1.9 and 19a isn't 19.1. Ours
+    reckon with a plain number, by the extensions of `neiro.chapters.ChapterNumbers` (`chapterNumber`, `isRecognizedNumber`):
+    1.10 is 1.1 there and 19a is 19.1, as before. Neiro's tables and backup fields keep them as text. Mihon's `Chapter.isDuplicateOf` (a refresh
+    hands read marks, bookmarks and dates on by it) isn't `ChapterIdentity.same`, which moves downloads and stays ours: that
+    also wants the same groups, language and name, and a volume on one side only is another chapter there, for Mihon the same one.
   - `MangaViewModel`: `runChapterDownloadActions`' delete goes through `NotOnSource.asks`, which reads the records away from
     the main thread and then asks or deletes (Mihon's own delete stays for a page without a series);
     `toggleFavorite`'s snackbar message is `NotOnSource.deleteDownloadsMessage`. `UpdatesViewModel.downloadChapters`:
@@ -563,7 +573,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   once per search and passes `defaults.filterList(source)` instead of `source.getFilterList()`;
   `SearchItemResult.Success` has a `filteredBy` field, set from `defaults.appliedName`, which `GlobalSearchScreen` passes
   to `GlobalSearchResultItem` (a `filteredBy` parameter; its title is `neiro.filters.FilteredTitle`).
-  `SmartSourceSearchEngine` has a `neiroDefaults` property used in `makeSearchAction`; `MigrationListViewModel` copies
+  `SmartSourceSearchEngine` has a `neiroDefaults` property used in `makeSearchAction`, and its `regularSearch` and `deepSearch`
+  for one name (Mihon's `search` goes through all names of a series by itself, ours by `SearchByName`); `MigrationListViewModel` copies
   its `appliedName` into `MigratingManga.SearchResult.Success.filteredBy` (one field), which `MigrationListItem` shows
   through `FilteredTitle`.
 - **Migration, downloads:** `neiro.migration` takes the old entry's downloads along.
@@ -1206,8 +1217,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   before). Strings `neiro_series_unlock`.
 - **Series by any name:** `neiro.names`. `SeriesName` compares and finds series by title, other names and tracker ids
   (Try next's duplicates too, no hook); `SearchByName` searches by the other names when nothing found by the title has a
-  name of the series, three at most. Hooks: `QueryNodeExtensions`' `MangaField.TITLE` line gains
-  `|| SeriesName.hasOther(manga, value)`, and its field query one line before the `return` (`title:`);
+  name of the series, three at most. The library's and the history's own search by other names is Mihon's. Hooks:
   `SearchViewModel`'s `getSearchManga` call is wrapped in `SearchByName.page(state.value.from, query) { ... }` (`from` is only set when
   migrating); `MigrationListViewModel.searchSource` picks its result in `SearchByName.one(manga) { name -> ... }`.
 - **Tracking the entry the source names:** `neiro.track.SourceLink`. One line: `TrackInfoDialogHomeScreen`'s `onNewSearch`
@@ -1249,12 +1259,16 @@ The changes inside Mihon's files, so a conflict is quick to place:
     reads as "not on the list". Above it `checkRefused`, before `onException`: what a tracker turned down (`Refused`) isn't
     tried again, and is shown in its words.
   - `BaseTracker.updateRemote`: `FailedAnswers.pass` first in its `catch`, so `ListChanges` can say which tracker it was.
-  - `TrackStatusSelectorViewModel.setStatus`: one line before `setRemoteStatus`, `withReadHere`. As from the row under the
-    cover, a status that keeps the chapters sends those read here where the list is behind. The selectors for chapter, score and
-    dates and the date remover send `neiro.track.asListed(tracker, track)`: the entry stored here may be older than the list.
+  - `TrackStatusSelectorViewModel.setStatus`: one line before `setRemoteStatus`, `neiro.track.catchUp`. As from the row under the
+    cover, a status that keeps the chapters sends those read here where the list is behind.
+  - Mihon's `Tracker.updateWithRefresh` is what all selectors, the date remover and the private switch send through: the
+    entry stored here may be older than the list. Mihon reads the list first only for a tracker with volumes, and stops when it can't;
+    the others take `neiro.track.asListed` there (one line). One more line: a check the user is told of anyway shows no toast.
   - What Mihon writes wrongly to a list, put right in its own files (tests: `ListEntryTest`, `ReadChapterTest`); keep these in a merge:
     - `TrackChapter.await`: no check against the stored chapter before the request, which may be behind or ahead of the list;
-      after `refresh`, a list that is at the chapter or further is only taken over (progress went back, On hold became Reading).
+      after `refresh`, a list that is at the chapter and the volume or further is only taken over (progress went back, On hold
+      became Reading). Whether it is, Mihon's `hasNewChapter` and `hasNewVolume` say: to a site of whole numbers 10.5 after 10 is nothing new.
+    - Volumes: `ListEntry.readList` takes the total along, `ListEntry.add` and `ListChanges.catchUp` send none of their own.
     - `AnilistApi` and `MyAnimeListApi`: `neiro.track.SiteDates` knows the dates the site gave, and only one changed here is
       sent (a year alone was lost or became 1 January). So `$startedAt` and `$completedAt` in `AniListUpdateManga.graphql`
       aren't required. An entry it doesn't know yet is sent with its dates, those it has none of too.
@@ -1265,8 +1279,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
       be finished a start of the app later.
     - `MyAnimeList.refresh` throws instead of adding an entry that was taken off the list on the site.
     - `MUListItem.copyTo`: a wish-list entry has chapter 0 only where the site says 1, which it gives each new one; more is kept.
-    - `HikkaApi.addUserManga`: its PUT replaces the whole entry, so note, volumes and dates (`SiteDates`) not changed here go
-      back as `getRead` gives them just before.
+    - `HikkaApi.addUserManga`: its PUT replaces the whole entry. Mihon sends the note and the volumes back as `getRead` gives them,
+      ours the dates not changed here (`SiteDates`, asked before `getRead`, which makes the site's the known ones).
     - `ApolloExtensions.dataOrElse` by `checkRefused`: AniList's 400 "Invalid token" is a 401, a login to be made again.
   - `BangumiApi.statusLibManga` keeps `private`; `MangaUpdatesApi.getSeriesRating` throws when the rating couldn't be read
     (the next update would delete it).

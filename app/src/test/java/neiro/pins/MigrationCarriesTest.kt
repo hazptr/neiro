@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import mihon.core.common.MangaOrdinal
 import neiro.details.Edit
 import neiro.details.SeriesEdits
 import neiro.downloads.Crash
@@ -117,7 +118,7 @@ class MigrationCarriesTest {
         storage.names(OLD_FOLDER) shouldBe emptyList()
         data.exec("DELETE FROM neiro_open_journal")
         restart()
-        now.chaptersOf(NEW).filter { it.number == "9" }.map { it.url } shouldBe listOf("/c16#$OLD_SOURCE")
+        now.chaptersOf(NEW).filter { it.number == MangaOrdinal("9") }.map { it.url } shouldBe listOf("/c16#$OLD_SOURCE")
     }
 
     @Test
@@ -145,7 +146,7 @@ class MigrationCarriesTest {
             prepare()
             now.auto.track(OLD, listOf(Pick(2, "78")))
             now.auto.track(NEW, listOf(Pick(1, "79")))
-            now.tracks.upsert(Track(0, NEW, 2, 600, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, false))
+            now.tracks.upsert(Track(0, NEW, 2, 600, null, "Ember Peak", 0.0, 1.0, 0, 0, 1, 7.0, "", null, null, false))
             val key = SeriesKey.of(now.manga(NEW))
             now.settings.setNow(key, SeriesSettings.TRACKING_SCORE, "3")
             now.settings.setNow(key, SeriesSettings.TRACKERS_UNLINKED, encodeSet(listOf("3")))
@@ -510,7 +511,10 @@ class MigrationCarriesTest {
                 pinned {
                     twoSources()
                     now.tracks.upsert(
-                        Track(0, private, 3, 5, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, private = true),
+                        Track(
+                            0, private, 3, 5, null, "Ember Peak", 0.0, 1.0, 0, 0, 1, 7.0, "", null, null,
+                            private = true,
+                        ),
                     )
                     now.auto.track(OLD, listOf(Pick(1, "77"), Pick(2, "78")))
                     picksMigrated(isMerge) shouldBe listOf("2 to 78 private")
@@ -550,7 +554,7 @@ class MigrationCarriesTest {
                     now.auto.pending(OLD).first().map { it.trackerId }.toSet() shouldBe setOf(1L, 2L)
                     if (isLinked) {
                         now.tracks.upsert(
-                            Track(0, NEW, 2, 5, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, false),
+                            Track(0, NEW, 2, 5, null, "Ember Peak", 0.0, 1.0, 0, 0, 1, 7.0, "", null, null, false),
                         )
                     } else {
                         keptOff(NEW, "2")
@@ -568,7 +572,7 @@ class MigrationCarriesTest {
         chapter(16, OLD, 9) { copy(read = true, lastPageRead = 2) }
         downloaded(OLD_FOLDER, "Chapter 9")
         now.migrate(OLD, NEW)
-        val row = now.chaptersOf(NEW).single { it.number == "9" }
+        val row = now.chaptersOf(NEW).single { it.number == MangaOrdinal("9") }
         row.url shouldBe "/c16#$OLD_SOURCE"
         row.read shouldBe true
         now.kept.shown(now.manga(NEW)).mapValues { it.value.origin } shouldBe mapOf(row.url to "Northwind")

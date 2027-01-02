@@ -192,8 +192,13 @@ class DatabaseBindingsTest {
         t.column("PRAGMA foreign_key_check").shouldBeEmpty()
         before.minus("neiro_schema").forEach { (table, old) ->
             val (columns, rows) = old
-            withClue(table) { t.values(table, columns) shouldBe rows }
+            // Mihon's migration 25 renamed it
+            val now = columns.map { if (it == "last_chapter_read") "last_read_chapter" else it }
+            withClue(table) { t.values(table, now) shouldBe rows }
         }
+        // What reads the links runs on new databases in its tests: this one's table is no other
+        val table = "SELECT name, type, `notnull`, dflt_value, pk FROM pragma_table_info('manga_track')"
+        t.rows(table, 5) shouldBe TestDatabase().use { it.rows(table, 5) }
         t.exec("DELETE FROM manga WHERE id = 1")
         t.column("SELECT manga_id FROM manga_track") shouldBe listOf("2")
         t.column("SELECT manga_id FROM neiro_scan_series") shouldBe listOf("2")

@@ -7,6 +7,8 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import neiro.downloads.KeptRow
 import neiro.library.SeriesKey
 import neiro.place.numberOrId
@@ -54,11 +56,11 @@ class SameListTest {
                 Chapter.create().copy(
                     mangaId = id,
                     url = "/$id/$n/$upload",
-                    number = if (oneIn(50)) null else written(n, upload),
+                    number = if (oneIn(50)) null else MangaOrdinal.parse(written(n, upload)),
                     name = if (oneIn(6)) "Chapter $n special 1" else "Chapter $n",
                     scanlators = groups.shuffled(random).take(listOf(0, 1, 1, 1, 1, 1, 2).random(random)),
                     language = listOf(null, "en", "en", "en", "fr", "es").random(random),
-                    volume = "${n / 10 + 1}".takeIf { oneIn(5) },
+                    volume = MangaOrdinal("${n / 10 + 1}").takeIf { oneIn(5) },
                     sourceOrder = (count - n) * 10L + upload,
                     read = isRead,
                     bookmark = oneIn(12),

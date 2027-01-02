@@ -41,7 +41,6 @@ internal fun rememberReadDay(): (LocalDate) -> String {
                         context,
                         isRelative,
                         short,
-                        TimeZoneContext.System.currentTimeZone(),
                     )
 
                     day.year == today.year -> short.format(day.toJavaLocalDate())

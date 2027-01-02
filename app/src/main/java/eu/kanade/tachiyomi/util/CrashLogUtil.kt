@@ -27,7 +27,6 @@ class CrashLogUtil(
     private val extensionManager: ExtensionManager,
     private val preferences: BasePreferences,
     private val networkPreferences: NetworkPreferences,
-    private val timeZoneContext: TimeZoneContext,
 ) {
 
     @IgnorableReturnValue
@@ -58,7 +57,7 @@ class CrashLogUtil(
 
     fun getDebugInfo(): String {
         val now = Clock.System.now()
-        val tz = timeZoneContext.currentTimeZone()
+        val tz = TimeZoneContext.System.currentTimeZone()
         return """
             App ID: ${BuildConfig.APPLICATION_ID}
             App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.COMMIT_SHA}, ${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TIME})
