@@ -40,9 +40,9 @@ import tachiyomi.source.local.LocalSource
 class HistoryFind(
     @Assisted history: Flow<List<HistoryUiModel>>,
     @Assisted scope: CoroutineScope,
-    private val database: Database,
+    database: Database,
     private val downloadCache: DownloadCache,
-    private val counts: ChapterListCounts,
+    counts: ChapterListCounts,
 ) {
 
     @AssistedFactory

@@ -13,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,20 +45,19 @@ data class SeriesUploads(val manga: Manga, val copies: ChapterCopies) {
 }
 
 /**
- * The uploads of a chapter by group, date and whether they're downloaded, the shown one ticked. [message]: what failed,
- * for which there is [onRetry].
+ * The uploads of a chapter by group, date and whether they're in [downloaded], the shown one ticked; nothing until that is
+ * known. [message]: what failed, for which there is [onRetry].
  */
 @Composable
 fun UploadList(
     uploads: SeriesUploads,
-    downloaded: suspend (SeriesUploads) -> Set<Long>,
+    downloaded: Set<Long>?,
     onPick: (Chapter) -> Unit,
     message: String? = null,
     onRetry: () -> Unit = {},
 ) {
     val (shown, others) = uploads.copies
-    val known by produceState<Set<Long>?>(null, uploads) { value = downloaded(uploads) }
-    val ids = known ?: return
+    val ids = downloaded ?: return
     val look = appLook
     Column(
         modifier = Modifier

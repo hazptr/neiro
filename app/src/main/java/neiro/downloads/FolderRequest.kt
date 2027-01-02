@@ -38,7 +38,7 @@ fun interface StartFolder {
 @Inject
 @SingleIn(AppScope::class)
 class FolderRequest(
-    private val context: Context,
+    context: Context,
     private val location: DownloadLocation,
     private val preferences: StoragePreferences,
     private val downloadCache: DownloadCache,
