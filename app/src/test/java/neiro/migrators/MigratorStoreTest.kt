@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -133,7 +134,7 @@ class MigratorStoreTest {
             t.db,
             t.edits,
             mockk(relaxed = true),
-            mockk(relaxed = true),
+            InMemoryPreferenceStore(),
             emptyList(),
             backgroundScope,
         ).sourceAsked
