@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
@@ -104,6 +105,7 @@ import neiro.migrators.Resolved
 import neiro.migrators.planMigration
 import neiro.place.PlaceReader
 import neiro.preview.ChapterLanguagePreferences
+import neiro.reader.ReadingList
 import neiro.readinglog.ReadingLog
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
@@ -327,15 +329,18 @@ internal class PinnedApp(
         )
 
         // The real one asks Android for more than there is
-        private val base = mockk<BasePreferences> {
+        val base = mockk<BasePreferences> {
             every { downloadedOnly } returns store.getBoolean("downloaded_only", false)
         }
         val lists = SeriesListFilter(uploads, languages, lockedFilter, kept, index, mangas)
         val shown = SeriesListBindings.providesShownUploads(lists, mangas, chapters, data.db)
         val counts = SeriesListBindings.providesChapterListCounts(lists, shown, mangas)
+        private val onlyDownloaded = DownloadedOnly(base, index)
+        val readerPreferences = ReaderPreferences(store)
+        val reading = ReadingList(readerPreferences, lists, onlyDownloaded, chapters)
         val places = PlaceReader(
             data.db,
-            DownloadedOnly(base, index),
+            onlyDownloaded,
             SavedPages(data.db, context),
             getManga,
             getChapters,

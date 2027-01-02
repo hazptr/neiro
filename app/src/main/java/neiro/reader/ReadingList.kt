@@ -2,12 +2,15 @@ package neiro.reader
 
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
 import neiro.downloads.DownloadedOnly
 import neiro.uploads.ReadingRules
 import neiro.uploads.SeriesChapters
 import neiro.uploads.SeriesListFilter
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.model.Manga
@@ -27,18 +30,17 @@ class ReadingList(
         val opened = listed.find { it.id == openedId }
             ?: chapters.getChapterById(openedId)?.takeIf { it.mangaId == manga.id }
             ?: error("Requested chapter of id $openedId not found in chapter list")
-        val skipsFiltered = preferences.skipFiltered.get()
         val downloadedAlone = downloadedOnly.of(manga, listed)
-        val asksDownloads = skipsFiltered && manga.downloadedFilterRaw != Manga.SHOW_ALL
         SeriesChapters.reading(
             manga = manga,
             chapters = listed,
             settings = lists.of(manga),
-            downloaded = downloadedAlone ?: if (asksDownloads) downloadedOnly.stored(manga, listed) else emptySet(),
+            // Asked in any case: it waits for the downloads, by which the list chooses between uploads
+            downloaded = downloadedAlone ?: downloadedOnly.stored(manga, listed),
             opened = opened,
             rules = ReadingRules(
                 skipsRead = preferences.skipRead.get(),
-                skipsFiltered = skipsFiltered,
+                skipsFiltered = preferences.skipFiltered.get(),
                 skipsDuplicates = preferences.skipDupe.get(),
                 onlyDownloaded = downloadedAlone != null,
             ),
@@ -46,7 +48,7 @@ class ReadingList(
     }
 
     /** The first [amount] chapters to download ahead in [manga], from the one that comes [next] on. */
-    suspend fun ahead(manga: Manga, next: Chapter, amount: Int): List<Chapter> = withContext(Dispatchers.IO) {
+    suspend fun ahead(manga: Manga, next: Chapter, amount: Int): List<Chapter> = orNone {
         SeriesChapters.ahead(
             manga = manga,
             chapters = chapters.getChapterByMangaId(manga.id, applyScanlatorFilter = true),
@@ -54,5 +56,17 @@ class ReadingList(
             next = next,
             skipsDuplicates = preferences.skipDupe.get(),
         ).take(amount)
+    }
+
+    /** For what goes on beside reading, which a database that can't be read mustn't end. */
+    private suspend fun orNone(read: suspend () -> List<Chapter>): List<Chapter> = withContext(Dispatchers.IO) {
+        try {
+            read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "The reader can't read the chapters" }
+            emptyList()
+        }
     }
 }
