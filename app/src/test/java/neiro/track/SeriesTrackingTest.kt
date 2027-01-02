@@ -514,6 +514,20 @@ class SeriesTrackingTest {
     }
 
     @Test
+    fun `in incognito its ids lead where his tap would, and without one nobody is asked`() = test(Kitsu to "3") {
+        world.incognito.value = true
+        open() shouldBe TrackState.Untracked(listOf(2))
+        world.asked.shouldBeEmpty()
+    }
+
+    @Test
+    fun `it has no match only once MangaBaka was asked`() = test(Kitsu to "3") {
+        world.loggedIn.value = listOf(world.bangumi)
+        open() shouldBe TrackState.Untracked()
+        world.asked.shouldBeEmpty()
+    }
+
+    @Test
     fun `ids that lead nowhere leave only Track, and the list starts on the tracker`() = test(Kitsu to "3") {
         open() shouldBe TrackState.Untracked(listOf(2))
         page.track()

@@ -112,7 +112,7 @@ class TrackFinder(
         if (trackers.isEmpty()) return trackers
         val links = tracks.getTracksByMangaId(manga.id)
         val ids = identity.idsOf(manga, links)
-        val reach = identity.reachOf(manga, ids)
+        val reach = identity.reachOf(manga, ids, isHisWord = isByHand)
         return reachable(trackers, links, ids, reach.takeIf { !isSure || it.proof.isSure }, isByHand)
     }
 

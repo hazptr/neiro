@@ -1,6 +1,7 @@
 package neiro.track
 
 import eu.kanade.tachiyomi.network.HttpException
+import io.kotest.assertions.withClue
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.MangaTracker.AniList
 import tachiyomi.domain.manga.model.MangaTracker.Kitsu
+import tachiyomi.domain.manga.model.MangaTracker.MangaUpdates
 import tachiyomi.domain.manga.model.MangaTracker.MyAnimeList
 import tachiyomi.domain.manga.model.MangaTracker.Shikimori
 import java.io.IOException
@@ -398,6 +400,29 @@ class TrackingRulesTest {
         world.work() shouldBe AutoTracking.Outcome.DONE
         world.listed shouldBe mapOf(2L to setOf(5L, 7L, 8L))
     }
+
+    @Test
+    fun `his own tap has MangaBaka asked for a series that is locked or in incognito, nothing else has`() =
+        runBlocking<Unit> {
+            yes(2)
+            world.said.setMangaBaka(true)
+            world.byId = { _, _ -> listOf(world.entry(aniList = 5)) }
+            world.has(world.manga(1, MangaUpdates to "6"), world.manga(2, MangaUpdates to "6"))
+            HiddenSeries.publish(hidden = emptySet(), locked = setOf(1))
+            suspend fun tapped(id: Long) {
+                read(id)
+                world.asked.shouldBeEmpty()
+                world.linked(id) shouldBe emptyMap()
+                auto.trackByIds(page(id))
+                world.work() shouldBe AutoTracking.Outcome.DONE
+                world.asked.size shouldBe 1
+                world.linked(id) shouldBe mapOf(2L to 5L)
+                world.asked.clear()
+            }
+            withClue("locked") { tapped(1) }
+            world.incognito.value = true
+            withClue("incognito") { tapped(2) }
+        }
 
     @Test
     fun `incognito turned on while MangaBaka is asked stops what he had tracked`() = runBlocking<Unit> {

@@ -97,8 +97,8 @@ class IdentityTest {
         totalChapters = chapters?.let(::JsonPrimitive),
     )
 
-    private suspend fun byIds(of: Manga = series) =
-        identity.ids(of, setOf(MangaTracker.MangaBaka)).ids[MangaTracker.MangaBaka]
+    private suspend fun byIds(of: Manga = series, isHisWord: Boolean = false) =
+        identity.ids(of, setOf(MangaTracker.MangaBaka), isHisWord).ids[MangaTracker.MangaBaka]
 
     /** The entries its name has, by their ids there. */
     private suspend fun byName(of: Manga = series) =
@@ -113,7 +113,7 @@ class IdentityTest {
                 byName() shouldBe null
                 identity.heard(series, entries)
                 identity.knownByName(series) shouldBe null
-                identity.reachOf(series, identity.idsOf(series)).sites.shouldBeEmpty()
+                identity.reachOf(series, identity.idsOf(series), isHisWord = false).sites.shouldBeEmpty()
                 asked.shouldBeEmpty()
             }
             isHidden = true
@@ -121,6 +121,7 @@ class IdentityTest {
             isHidden = false
             parts.answers.setMangaBaka(false)
             withClue("no") { nothing() }
+            withClue("his tap doesn't answer that") { byIds(isHisWord = true) shouldBe null }
             parts.answers.setMangaBaka(true)
             byIds() shouldBe "9"
             byName() shouldBe listOf("9")

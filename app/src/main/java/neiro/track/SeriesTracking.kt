@@ -162,7 +162,7 @@ class SeriesTrackings(
         val left = on - auto.pickedOn(manga.id)
         val trackers = finder.open(manga, isAgain = true, isPrivate).filterValues { it.id in left }
         val work = try {
-            identity.ids(manga, trackers.keys)
+            identity.ids(manga, trackers.keys, isHisWord = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -356,7 +356,10 @@ class SeriesTracking internal constructor(
             return Basis.Named(byIds.map { it.id }, named.map { it.id })
         }
         val ids = trackers.mapValues { it.value.id }
-        if (app.identity.isKnownById(manga)) return Basis.NotFound
+        // It has none only if it was asked
+        if (app.identity.isKnownById(manga)) {
+            return if (app.identity.hasAnswer(manga)) Basis.NotFound else Basis.Plain
+        }
         if (!app.identity.mayAsk(manga) || app.wishes.asked(manga).isGivenUp) return Basis.Plain
         // What he wants private isn't asked about with a button that makes it public
         val isAskedAbout = !app.wishes.asked(manga).wasShown && !app.finder.isPrivate(manga)

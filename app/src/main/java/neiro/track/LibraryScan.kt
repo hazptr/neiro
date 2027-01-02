@@ -464,7 +464,8 @@ class LibraryScan(
                 // Meanwhile he asked for it by a door: what is left is his to pick, in its turn there
                 if (!isPicked && store.isAwaited(id)) return
                 asked = null
-                val work = if (others.isEmpty()) null else identity.ids(manga, others.mapTo(HashSet()) { it.key })
+                val sites = others.mapTo(HashSet()) { it.key }
+                val work = if (sites.isEmpty()) null else identity.ids(manga, sites, isHisWord = false)
                 // Meanwhile he may have answered
                 val stillOpen = finder.open(manga) - auto.pickedOn(id).mapNotNull(::siteOf)
                 val left = others.filter { it.key in work?.ids.orEmpty() && it.key in stillOpen }
@@ -490,7 +491,7 @@ class LibraryScan(
         private suspend fun offer(manga: Manga): Boolean {
             val leftOut = finder.leftOutAs(manga) ?: return false
             val again = finder.readyAgain(manga)
-            val ids = if (again.isEmpty()) emptyMap() else identity.ids(manga, again.keys).ids
+            val ids = if (again.isEmpty()) emptyMap() else identity.ids(manga, again.keys, isHisWord = false).ids
             val on = again.filterKeys { it in ids }.ifEmpty { return false }
             store.found(manga.id, on.values.associate { it.id to OnTracker.READY }, now())
             settle(manga.id, ScanResult.READY, leftOut)

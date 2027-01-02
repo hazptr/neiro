@@ -135,7 +135,10 @@ class TrackingWorld(
     val mal = tracker(1, "MyAnimeList")
     val shikimori = tracker(4, "Shikimori")
     val animePlanet = mockedTracker<AnimePlanet>(AnimePlanet.ID, "Anime-Planet")
-    private val sites = listOf(aniList, mal, shikimori, animePlanet)
+
+    /** MangaBaka has no ids for this one. */
+    val bangumi = tracker(5, "Bangumi")
+    private val sites = listOf(aniList, mal, shikimori, animePlanet, bangumi)
 
     /** Those the user is logged in to, in any order: the app has its own ([ORDER]). */
     val loggedIn = MutableStateFlow<List<BaseTracker>>(listOf(aniList))
@@ -486,7 +489,8 @@ class TrackingWorld(
             base.exec("UPDATE chapter SET remote_number = ? WHERE id = ?", "$CHAPTERS", manga.id)
         }
         base.exec(
-            "UPDATE manga SET remote_title = ?, remote_trackers = ?, user_favorite_at = ?, remote_memo = CAST('{}' AS BLOB) WHERE id = ?",
+            "UPDATE manga SET remote_url = ?, remote_title = ?, remote_trackers = ?, user_favorite_at = ?, remote_memo = CAST('{}' AS BLOB) WHERE id = ?",
+            manga.url,
             manga.sourceTitle,
             Json.encodeToString(manga.trackers.mapKeys { it.key.key }),
             manga.favoriteAt?.toEpochMilliseconds(),

@@ -730,7 +730,7 @@ class AutoTracking(
         var end: Fill? = null
         try {
             asks(null)
-            val work = identity.ids(manga, unnamed)
+            val work = identity.ids(manga, unnamed, isHisWord = line.isThoughHidden)
             unread.retainAll(work.ids.keys)
             for ((site, tracker) in others) {
                 val id = work.ids[site] ?: continue

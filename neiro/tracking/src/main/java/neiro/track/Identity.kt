@@ -39,7 +39,11 @@ class Identity internal constructor(
     val restsFor: Duration get() = catalog.restsFor
 
     /** Whether MangaBaka may be asked about [manga] without the user doing it. */
-    suspend fun mayAsk(manga: Manga): Boolean = answers.matchesWithMangaBaka() && !isHidden(manga)
+    suspend fun mayAsk(manga: Manga): Boolean = mayAsk(manga, isHisWord = false)
+
+    /** As above, or as [his word][isHisWord]: he tapped Track for this series, and knows that it is hidden. */
+    private suspend fun mayAsk(manga: Manga, isHisWord: Boolean): Boolean =
+        answers.matchesWithMangaBaka() && (isHisWord || !isHidden(manga))
 
     // By its ids
 
@@ -66,19 +70,22 @@ class Identity internal constructor(
         fun proofOn(site: MangaTracker): Proof = if (isNamed(site)) Proof.SOURCE_ID else proof
     }
 
-    /** The ids of [manga]: with those MangaBaka has, if it is needed for any of [wanted] and may be asked. */
-    suspend fun ids(manga: Manga, wanted: Set<MangaTracker>): Work {
+    /**
+     * The ids of [manga]: with those MangaBaka has, if it is needed for any of [wanted] and may be asked. That is so for a
+     * hidden series only as [his word][isHisWord], a tap on Track for this one.
+     */
+    suspend fun ids(manga: Manga, wanted: Set<MangaTracker>, isHisWord: Boolean): Work {
         val ids = idsOf(manga)
         val isNamed = wanted.none { it !in ids.named && it in CatalogSite.TRACKERS }
-        val found = if (isNamed) null else foundBy(manga, ids)
+        val found = if (isNamed) null else foundBy(manga, ids, isHisWord)
         return Work(ids.named, found.orEmpty(), ids.proofOf(found.orEmpty()))
     }
 
     /** What MangaBaka has for the [ids] of [manga], null when it may not be asked and wasn't. */
-    private suspend fun foundBy(manga: Manga, ids: SeriesIds): Map<MangaTracker, String>? {
+    private suspend fun foundBy(manga: Manga, ids: SeriesIds, isHisWord: Boolean): Map<MangaTracker, String>? {
         if (!answers.matchesWithMangaBaka() || !ids.canBeAsked) return null
         val kept = keptOf("WHERE manga_id = ?", manga.id).of(manga, ids)
-        if (kept != null || isHidden(manga)) return kept
+        if (kept != null || !mayAsk(manga, isHisWord)) return kept
         val found = catalog.entryBy(ids.all)?.ids.orEmpty()
         db.transaction {
             db.execute("DELETE FROM $BY_ID WHERE manga_id = ? OR at < ?", manga.id, oldest())
@@ -97,12 +104,16 @@ class Identity internal constructor(
     /** Whether MangaBaka has what there is to know of [manga] by an id, and needn't be asked by its name. */
     suspend fun isKnownById(manga: Manga): Boolean = answers.matchesWithMangaBaka() && idsOf(manga).canBeAsked
 
+    /** Whether MangaBaka was asked by the ids of [manga], and its answer still holds. */
+    suspend fun hasAnswer(manga: Manga): Boolean =
+        keptOf("WHERE manga_id = ?", manga.id).of(manga, idsOf(manga)) != null
+
     /** The trackers on [sites] an entry may have ids for, by this [proof], as far as that is known without asking. */
     class Reach(val sites: Set<MangaTracker>, val proof: Proof)
 
-    /** Where the [ids] of [manga] lead beside the trackers they are of. */
-    suspend fun reachOf(manga: Manga, ids: SeriesIds): Reach =
-        keptOf("WHERE manga_id = ?", manga.id).reachOf(manga, ids, mayAsk(manga))
+    /** Where the [ids] of [manga] lead beside the trackers they are of, by themselves or as [his word][isHisWord]. */
+    suspend fun reachOf(manga: Manga, ids: SeriesIds, isHisWord: Boolean): Reach =
+        keptOf("WHERE manga_id = ?", manga.id).reachOf(manga, ids, mayAsk(manga, isHisWord))
 
     /** As [reachOf], for many that may all be asked about. */
     suspend fun reaches(): (Manga, SeriesIds) -> Reach {
