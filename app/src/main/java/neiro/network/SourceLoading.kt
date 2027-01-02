@@ -5,9 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.source.Source
-import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Public
@@ -24,14 +22,15 @@ fun SourceLoading(source: Source?, onWebViewClick: () -> Unit, modifier: Modifie
     val checks = pageChecks(remember(source) { setOfNotNull(CloudflareChecks.siteOf(source)) })
     val asked = checks.asked.firstOrNull()
     if (asked != null) {
-        val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
         key(asked) {
-            SourceCheck(onCancel = { queue.turnDown(asked) }, onWebViewClick, modifier) { Checkbox(asked) }
+            SourceCheck(onCancel = { checks.onTurnDown(asked) }, onWebViewClick, modifier) { Checkbox(asked) }
         }
     } else {
         Box(modifier) {
             LoadingScreen()
-            checks.running.firstOrNull()?.let { key(it) { SilentCheck(it, lookLoadingAt()) } }
+            checks.running.firstOrNull()?.let {
+                key(it) { SilentCheck(it, onCancel = { checks.onTurnDown(it) }, lookLoadingAt()) }
+            }
         }
     }
 }

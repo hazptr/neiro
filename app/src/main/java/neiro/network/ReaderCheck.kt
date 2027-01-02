@@ -67,11 +67,12 @@ fun ReaderCheck(state: ReaderViewModel.State, isOpening: Boolean, onWebViewClick
         val background = Color(context.readerBackgroundColor(ReaderPreferences.ReaderTheme.fromValue(theme)))
         if (asked != null) {
             key(asked) {
-                val queue = context.appGraph.cloudflareChallengeQueue
-                ReaderCheckPanel(background, onCancel = { queue.turnDown(asked) }, onWebViewClick) { Checkbox(asked) }
+                ReaderCheckPanel(background, onCancel = { checks.onTurnDown(asked) }, onWebViewClick) {
+                    Checkbox(asked)
+                }
             }
         } else {
-            key(running) { SilentCheck(running, at = 0.5f, readerGround(background)) }
+            key(running) { SilentCheck(running, { checks.onTurnDown(running) }, at = 0.5f, readerGround(background)) }
         }
     }
 }
