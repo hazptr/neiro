@@ -156,8 +156,9 @@ class ReadMarksTest {
             read: Boolean = true,
             track: Boolean = false,
             of: List<Long> = listOf(1, 2, 3),
+            isFromList: Boolean = false,
             undo: suspend (Int) -> Boolean,
-        ) = marks.mark(read, track, { of.map(table::getValue) }, undo)
+        ) = marks.mark(read, track, { of.map(table::getValue) }, isFromList, undo)
     }
 
     private fun set(id: Long, read: Boolean?, page: Int?) {
@@ -244,6 +245,18 @@ class ReadMarksTest {
         deleted shouldBe listOf(2L, 3L)
         tracked shouldBe listOf(3.0)
     }
+
+    @Test
+    fun `marked from a tracker's list, downloads go after Undo and no tracker is asked for the series`() =
+        runBlocking<Unit> {
+            Start().mark(isFromList = true) {
+                deleted shouldBe emptyList()
+                false
+            }
+            deleted shouldBe listOf(2L, 3L)
+            tracked shouldBe emptyList()
+            verify(exactly = 0) { autoTracking.onMarkedRead(any()) }
+        }
 
     @Test
     fun `undone, no tracker hears of it`() = runBlocking<Unit> {
