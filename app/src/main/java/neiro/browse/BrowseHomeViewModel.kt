@@ -39,6 +39,7 @@ import neiro.extension.ExtensionAutoUpdates
 import neiro.extension.ExtensionUpdates
 import neiro.library.HiddenSeries
 import neiro.setup.InstallPermission
+import neiro.setup.MissingSources
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.repository.SourceRepository
@@ -64,6 +65,7 @@ class BrowseHomeViewModel(
     private val autoUpdates: ExtensionAutoUpdates,
     private val location: DownloadLocation,
     private val folderRequest: FolderRequest,
+    missingSources: MissingSources,
 ) : ViewModel() {
 
     private val steps = MutableStateFlow<Map<String, InstallStep>>(emptyMap())
@@ -120,7 +122,8 @@ class BrowseHomeViewModel(
         extensions,
         settings,
         inLibrary,
-    ) { sources, extensions, settings, inLibrary ->
+        missingSources.hasSources,
+    ) { sources, extensions, settings, inLibrary, hasSources ->
         val extensionOf = buildMap {
             extensions.loaded.forEach { ext -> ext.sources.forEach { put(it.id, ext.pkgName to ext.name) } }
         }
@@ -148,6 +151,7 @@ class BrowseHomeViewModel(
         val byId = sources.associateBy { it.id }
         BrowseHomeState(
             isLoading = false,
+            hasSources = hasSources,
             sources = sources,
             extensionOf = extensionOf,
             languageOrder = languageOrder,
@@ -313,6 +317,8 @@ class BrowseHomeViewModel(
 internal data class BrowseHomeState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
+    /** Whether there is a source to search, which an extension that is disabled hasn't ([MissingSources.hasSources]). */
+    val hasSources: Boolean = false,
     /** Every installed source, any language, the Local source included. */
     val sources: List<Source> = emptyList(),
     /** Source id to its extension's package and name. */

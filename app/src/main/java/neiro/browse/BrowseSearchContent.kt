@@ -63,6 +63,7 @@ import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.TravelExplore
+import mihon.icons.materialsymbols.roundedfilled.Error
 import neiro.app.OfflineErrors
 import neiro.browse.TitleSearchViewModel.SearchedIn
 import neiro.look.SectionHeader
@@ -78,7 +79,8 @@ import tachiyomi.presentation.core.i18n.stringResource
  * Search: the installed sources whose name matches as a row of icons, pinned first; then the stores' extensions; then
  * a row into Mihon's global search over every source and titles from the pinned sources (or the recent ones, or every
  * source when those have none), last so that nothing moves as they arrive. A query starting a source's name ([askTitleSearch]) waits for a tap to search
- * titles. Without any source there is the way to one ([onGetSources]) in place of titles.
+ * titles. Without any source there are the ways to one in place of titles: the disabled extensions ([onOpenDisabled]), then
+ * the stores ([onGetSources]).
  */
 @Composable
 internal fun BrowseSearchContent(
@@ -87,6 +89,7 @@ internal fun BrowseSearchContent(
     titleSearch: TitleSearchViewModel,
     askTitleSearch: Boolean,
     onSearchTitles: () -> Unit,
+    onOpenDisabled: () -> Unit,
     onGetSources: () -> Unit,
     actions: BrowseActions,
     onToggleStore: (ExtensionStore) -> Unit,
@@ -115,7 +118,7 @@ internal fun BrowseSearchContent(
     val searchedIn by titleSearch.searchedIn.collectAsStateWithLifecycle()
     val searchedQuery by titleSearch.searchedQuery.collectAsStateWithLifecycle()
 
-    val hasSources = state.installed.isNotEmpty()
+    val hasSources = state.hasSources
     val asksTitles = hasSources && askTitleSearch && searchedQuery != query.trim()
     val searchesAll = !asksTitles && titles.items.isNotEmpty() && searchedIn == SearchedIn.ALL
 
@@ -224,6 +227,24 @@ internal fun BrowseSearchContent(
         }
         if (!hasSources) {
             item(key = "none-yet") { SectionHeader(stringResource(MR.strings.neiro_browse_none_yet)) }
+            val count = state.disabled.size
+            if (count > 0) {
+                item(key = "turn-on") {
+                    BrowseListRow(
+                        title = AnnotatedString(
+                            pluralStringResource(MR.plurals.neiro_browse_disabled_count, count, count),
+                        ),
+                        onClick = onOpenDisabled,
+                        icon = {
+                            Icon(
+                                imageVector = MaterialSymbols.RoundedFilled.Error,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                    )
+                }
+            }
             if (state.stores.isEmpty()) {
                 storeRows()
             } else {

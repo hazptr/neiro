@@ -287,6 +287,7 @@ internal object Shelf {
             ),
             loaded = loaded.associateBy { it.pkgName },
             installed = loaded + broken,
+            hasSources = true,
             allOffers = offers,
             offers = offers.filter { it.store == store },
             stores = listOf(store, otherStore),
@@ -316,6 +317,7 @@ internal object Shelf {
 
     /** Nothing installed, and all but one of many stores shown. */
     val browseStores = browse.copy(
+        hasSources = false,
         installed = emptyList(),
         sources = emptyList(),
         offers = offers,

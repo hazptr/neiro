@@ -361,6 +361,14 @@ internal val screens: Map<String, Screen> = linkedMapOf(
         val fresh = Shelf.browseStores.copy(stores = emptyList(), offers = emptyList(), browsableOffers = emptyList())
         Tab(TopLevelRoute.Browse) { BrowseSearch("nightjar", fresh) }
     },
+    "browse-search-disabled" to {
+        val disabled = Shelf.browse.copy(
+            hasSources = false,
+            installed =
+            Shelf.browse.installed - Shelf.browse.loaded.values,
+        )
+        Tab(TopLevelRoute.Browse) { BrowseSearch("nightjar", disabled) }
+    },
     "browse-search-stores" to { Tab(TopLevelRoute.Browse) { BrowseSearch("harbour", Shelf.browseStores) } },
     "history-scanning" to { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } },
     "history-scan-waits" to { Tab(TopLevelRoute.History, scan(scanWaits)) { History(message = null) } },
@@ -1119,6 +1127,7 @@ private fun BrowseSearch(query: String, state: BrowseHomeState) = Scaffold { pad
             titleSearch = metroViewModel(),
             askTitleSearch = true,
             onSearchTitles = {},
+            onOpenDisabled = {},
             onGetSources = {},
             actions = remember { BrowseActions({}, {}, {}, {}, {}, {}) },
             onToggleStore = {},

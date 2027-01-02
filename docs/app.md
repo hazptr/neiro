@@ -18,6 +18,7 @@ for something changes it in the same change. It also says when the app asks a so
 - A missing source is got in place of reading wherever its series would open: Home, the library's card, the series' page and
   both pages of the reader that say a chapter failed. Never in front of a chapter that is on the phone: it goes by the one the
   button opens (`SeriesStand.opens`) and follows the index of downloads.
+- Whether there is any source to read from is asked of `MissingSources.hasSources`: a disabled extension is installed and has none.
 - A source the user leaves out by its content warning isn't missing, and nothing offers to get it.
 - The reader keeps the source it was opened with, so it opens again, once, when that is there and the user is at the chapter
   that failed (`ReaderReopens`). The high quality reader says nothing of one that failed between two chapters.

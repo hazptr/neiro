@@ -131,7 +131,7 @@ class MissingSources(
     private val here: Flow<Set<Long>> = sourceManager.sources.map { all -> all.mapTo(HashSet()) { it.id } }
 
     /** Whether there is any but the one for files on the phone. */
-    val hasSources: Flow<Boolean> = here.map { all -> all.any { it != LocalSource.ID } }
+    val hasSources: Flow<Boolean> = here.map { all -> all.any { it != LocalSource.ID } }.distinctUntilChanged()
 
     val hasStores: Flow<Boolean> = stores.subscribe().map { it.isNotEmpty() }.distinctUntilChanged()
 

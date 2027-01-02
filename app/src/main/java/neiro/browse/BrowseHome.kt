@@ -280,8 +280,9 @@ private fun BrowseHome() {
                             titleSearch = titleSearch,
                             askTitleSearch = askTitleSearch,
                             onSearchTitles = { titleSearch.searchTitles(query, searchedSources) },
-                            // They are what is under the search
-                            onGetSources = { query = "" },
+                            onOpenDisabled = { showDisabled = true },
+                            // Without an extension they are what is under the search
+                            onGetSources = { if (state.installed.isEmpty()) query = "" else getSources = true },
                             actions = actions,
                             onToggleStore = viewModel::toggleStore,
                             contentPadding = listPadding,
