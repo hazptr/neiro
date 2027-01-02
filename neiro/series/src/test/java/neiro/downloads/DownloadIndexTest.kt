@@ -1,6 +1,5 @@
 package neiro.downloads
 
-import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
@@ -8,7 +7,6 @@ import neiro.data.db.NeiroSchema
 import neiro.db.TestDatabase
 import neiro.library.SeriesKey
 import org.junit.jupiter.api.Test
-import kotlin.random.Random
 
 class DownloadIndexTest {
 
@@ -83,9 +81,10 @@ class DownloadIndexTest {
         /** Alone in its folder, then with another there: whether each takes the file. */
         suspend fun taken(entry: FileEntry): List<Boolean> {
             index.change(folder, listOf(entry))
-            val files = index.folder(folder)
             return listOf(emptySet(), setOf(other)).flatMap { others ->
-                listOf(files.isSurely("One", series, others + series), files.isComing("One", series, others))
+                listOf(Wanted.All(series), Wanted.Leaving(series, others)).map { wanted ->
+                    "One" in index.taken(folder, listOf("One"), wanted, others + series)
+                }
             }
         }
         taken(FileEntry("One", address(1))) shouldBe listOf(true, true, true, true)
@@ -111,81 +110,26 @@ class DownloadIndexTest {
         others.after(left) shouldBe FileEntry("One", null, Known.NAME, setOf(series, other))
     }
 
-    /** As the callers decided it until now: the series page, Manage downloads and a rename. */
-    private fun before(
-        files: FolderFiles,
-        names: List<String>,
-        wanted: Wanted,
-        asked: List<String>,
-        owners: Set<SeriesKey>,
-    ) = when (wanted) {
-        is Wanted.All if asked.isEmpty() -> {
-            val own = wanted.series!!
-            val taken = names.filter { files.isSurely(it, own, owners) }
-            taken to (taken.size == names.size && (owners + files.series).all { it == own })
-        }
-
-        is Wanted.All, is Wanted.Picked -> {
-            val isWhole = wanted is Wanted.All
-            val key = if (wanted is Wanted.All) wanted.series else (wanted as Wanted.Picked).series
-            names.filter { name ->
-                val of = files[name]?.chapter?.of
-                if (isWhole || key == null) {
-                    (name in asked || (key != null && of == key)) && files.isSurely(name, key, owners)
-                } else {
-                    name in asked && (of == null || of == key)
-                }
-            } to null
-        }
-
-        is Wanted.OfChapters -> names.filter { it in asked } to null
-
-        is Wanted.Leaving -> {
-            val others = files.series + owners - wanted.series
-            val isShared = (files.series + wanted.sharing).any { it != wanted.series }
-            names.filter { files.isComing(it, wanted.series, others) }.let { taken ->
-                taken to (!isShared && taken.size == names.size)
-            }
-        }
-    }
-
     @Test
-    fun `what may be taken of a folder is as each caller had it`() = index { index ->
-        val all = listOf(series, other, SeriesKey(1, "/m/3"))
-        val random = Random(9)
-        fun some(of: List<SeriesKey>) = of.filterTo(HashSet()) { random.nextInt(3) == 0 }
-        repeat(20_000) {
-            val names = List(random.nextInt(1, 5)) { "File $it" }
-            val entries = names.mapNotNull { name ->
-                when (random.nextInt(5)) {
-                    0 -> null
-                    1 -> FileEntry(name, null, Known.NOBODY)
-                    2 -> FileEntry(name, null, Known.entries[random.nextInt(3)], some(all))
-                    else -> all.random(random).let { FileEntry(name, ChapterAddress(it.source, it.url, name)) }
-                }
-            }
-            val files = FolderFiles.NONE.with(emptyList(), entries, isGuess = false)
-            val owners = some(all)
-            val key = all.random(random).takeIf { random.nextInt(4) > 0 }
-            val asked = names.filter { random.nextBoolean() }
-            // The files of a chapter are found by the index: never another's, nor unclear
-            val found = asked.filter { files[it]?.chapter?.of == series || files.isOpen(it) }
-            listOfNotNull(
-                key?.let { Wanted.All(it) to emptyList() },
-                (Wanted.All(key, asked) to asked).takeIf { asked.isNotEmpty() },
-                Wanted.Picked(key, asked) to asked,
-                Wanted.OfChapters(series, found) to found,
-                key?.let { one -> Wanted.Leaving(one, owners.filterTo(HashSet()) { random.nextBoolean() }) to names },
-            ).forEach { (wanted, asked) ->
-                val (taken, isFolder) = before(files, names, wanted, asked, owners)
-                val now = files.taken(folder, names, wanted, owners)
-                withClue("$entries, $wanted, $owners") {
-                    now.files shouldBe taken
-                    isFolder?.let { now.isFolder shouldBe it }
-                }
-            }
-        }
-        index.folders() shouldBe emptySet()
+    fun `picked one by one a file goes unless it is another's, and a listed row takes what it listed`() = index { index ->
+        val mine = FileEntry("Mine", address(1))
+        val others = FileEntry("Others", address(1, "/m/2"))
+        val unclear = FileEntry("Unclear", null, Known.NAME, setOf(series, other))
+        index.change(folder, listOf(mine, others, unclear))
+        val names = listOf("Mine", "Others", "Unclear", "New")
+        val owners = setOf(series, other)
+        fun taken(wanted: Wanted) = index.taken(folder, names, wanted, owners).files
+        taken(Wanted.Picked(series, names)) shouldBe listOf("Mine", "Unclear", "New")
+        taken(Wanted.Picked(series, listOf("unclear.cbz"))) shouldBe listOf("Unclear")
+        taken(Wanted.Picked(null, names)) shouldBe listOf("New")
+        taken(Wanted.OfChapters(series, names)) shouldBe listOf("Mine", "New")
+        // What it has got since is its own, and what nobody knows only where it was listed
+        taken(Wanted.All(series, listOf("Unclear"))) shouldBe listOf("Mine")
+        taken(Wanted.All(null, listOf("Mine"))) shouldBe emptyList()
+        taken(Wanted.All(null, listOf("New"))) shouldBe listOf("New")
+        index.taken(folder, listOf("Mine"), Wanted.All(series), setOf(series)).isFolder shouldBe false
+        index.taken(folder, names, Wanted.All(null), owners).isAllOf(listOf("New", "Mine")) shouldBe false
+        index.taken(folder, names, Wanted.All(null), owners).isAllOf(emptyList()) shouldBe false
     }
 
     @Test

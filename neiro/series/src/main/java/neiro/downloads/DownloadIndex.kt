@@ -386,7 +386,7 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
      * series the folder may have files of. One nothing is known of is only where no other may have files. With null,
      * whether it is surely none of the [owners]'.
      */
-    fun isSurely(name: String, key: SeriesKey?, owners: Set<SeriesKey>): Boolean {
+    private fun isSurely(name: String, key: SeriesKey?, owners: Set<SeriesKey>): Boolean {
         val entry = this[name]
         val of = entry?.series.orEmpty()
         return when {
@@ -400,7 +400,7 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
      * Whether the file [name] comes along when [key] gets another folder: what is surely its own, and where no [others] may
      * have files also what may be.
      */
-    fun isComing(name: String, key: SeriesKey, others: Set<SeriesKey>): Boolean {
+    private fun isComing(name: String, key: SeriesKey, others: Set<SeriesKey>): Boolean {
         val of = this[name]?.series.orEmpty()
         return if (others.isEmpty()) of.isEmpty() || key in of else of.isNotEmpty() && of.all { it == key }
     }

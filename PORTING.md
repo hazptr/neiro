@@ -334,10 +334,11 @@ The changes inside Mihon's files, so a conflict is quick to place:
   store are `neiro.downloads.DownloadIndex` in `:neiro:series`, what fills it `neiro.downloads.ChapterFiles`. Each entry says how it is
   known (`Known`): by the name, said by the app or the user, left unclear by the user, or fitting nobody. The last goes by Mihon's names, as
   does a file without an entry. One that fits several chapters is unclear: shown for none, and deleted when picked itself, or with all
-  of its series when it can only be that one's. Its entry has the series it may be of (`may_be`), wherever their folders are by now;
+  of its series when it can only be that one's. Its entry has the series it may be of (`may_be`), wherever their folders are by now,
+  and so has one that fitted nobody in a folder another series came to;
   one from an older version gets all of its folder at the first start, and one from a backup only ever adds some. It can be asked about
-  (`DownloadsExplorer`: `choices`, `give`, `leave`, `askAgain`; `ExplorerModel.unclear` lists them, `UnclearSheet` asks about them from Manage downloads).
-  What is done with all of a series takes from a folder it shares only what is known to be its (`FolderFiles.isSurely`). Files keep Mihon's
+  (`UnclearDownloads`: `choices`, `give`, `leave`, `askAgain`; `ExplorerModel.unclear` lists them, `UnclearSheet` asks about them from Manage downloads).
+  What is done with all of a series takes from a folder it shares only what is known to be its (`DownloadIndex.taken`, whose answer, `Taken`, every delete and move wants). Files keep Mihon's
   names and places; a download whose name another chapter has too gets the one with the hash, which Mihon also reads. What
   writes, renames or moves a file enters it before and takes the old entry out after. Nothing takes entries out because a file is missing.
   Files are always asked for by series and chapter, never by a chapter url alone; Mihon's `isChapterDownloaded` with five arguments has only a
