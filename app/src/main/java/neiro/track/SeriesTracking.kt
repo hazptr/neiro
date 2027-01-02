@@ -412,7 +412,7 @@ class SeriesTracking internal constructor(
         idsAsked.value = AutoTracking.Fill(isAsking = true)
         idLookup = app.appScope.async {
             try {
-                val found = withTimeoutOrNull(PATIENCE) { app.finder.ids(manga, sites, byLinked = true) }
+                val found = withTimeoutOrNull(PATIENCE) { app.finder.ids(manga, sites) }
                 if (found != null) app.finder.saveAnswers()
                 found != null
             } catch (e: CancellationException) {

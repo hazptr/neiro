@@ -465,7 +465,8 @@ class LibraryScan(
                 val left = others.filter { it.key in ids && it.key in stillOpen }
                     .associate { it.value.id to OnTracker.READY }
                 store.found(id, followed?.on.orEmpty().filterValues { it != OnTracker.TRACKED } + left, now())
-                val unreached = followed?.on?.entries?.find { it.value == OnTracker.UNREACHED }?.key
+                val unreached = followed?.waitsFor
+                    ?: followed?.on?.entries?.find { it.value == OnTracker.UNREACHED }?.key
                 if (unreached != null) return failed(id, finder.tracker(unreached), isRefused = false)
                 unanswered = 0
                 settle(manga, followed, isReady = left.isNotEmpty())

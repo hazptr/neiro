@@ -6,6 +6,16 @@ in-app update screen shows. Group bullets under `### Added`, `### Changed` and `
 A Next has at most 8 bullets, a stable 12.
 Keep each bullet on one line: the update screen renders a wrapped line's indent as extra spaces.
 
+## Next 25
+### Changed
+- Home hides a series whose next chapter is locked, until it opens
+- Automatic tracking: series you linked yourself go on your other trackers
+- Download next stops at a locked chapter
+
+### Fixed
+- Track: novels no longer show among the matches
+- An upload you picked stays picked while it is locked
+
 ## Next 24
 ### Added
 - Cloudflare checks show in the page itself: tap the box, it loads

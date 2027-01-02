@@ -598,6 +598,25 @@ class ReadyTest {
         world.finder.isPrivate(world.series.value.getValue(1)) shouldBe true
     }
 
+    @Test
+    fun `a category linked by hand on one tracker is ready on the others, and stays private`() = runBlocking<Unit> {
+        world.has(world.manga(1), world.manga(2))
+        world.categories += mapOf(1L to listOf(7L), 2L to listOf(7L))
+        world.links.value = listOf(world.link(1, 11, 91), world.link(2, 11, 92, isPrivate = true))
+        world.storeLinks()
+        world.said.setMangaBaka(true)
+        world.byId = { _, id -> listOf(world.entry(aniList = id.toInt(), mal = id.toInt(), id = id.toLong())) }
+        val model = scanned(TrackScope.Category(7))
+        model.until("ready") { it.ids(TrackTab.READY).size == 2 }.rows(TrackTab.READY)
+            .associate { it.series.id to it.on.keys } shouldBe mapOf(1L to setOf(1L, 2L), 2L to setOf(2L))
+        world.tries.shouldBeEmpty()
+        model.trackReady(setOf(1, 2))
+        world.work()
+        listed() shouldBe mapOf(1L to setOf(91L), 2L to setOf(91L, 92L))
+        world.links.value.filter { it.private }.map { it.mangaId to it.trackerId }.toSet() shouldBe
+            setOf(2L to 11L, 2L to 2L)
+    }
+
     // What he left out
 
     @Test
@@ -800,7 +819,7 @@ class ReadyTest {
         val model = scanned(picked(1))
         model.until("ready") { it.ids(TrackTab.READY) == listOf(1L) }
         mockkObject(world.finder)
-        coEvery { world.finder.ids(any(), any(), any()) } throws IOException()
+        coEvery { world.finder.ids(any(), any()) } throws IOException()
         model.trackReady(setOf(1))
         model.until("ready again") { it.ids(TrackTab.READY) == listOf(1L) && it.tracked().isEmpty() }
         world.work()

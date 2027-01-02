@@ -16,7 +16,8 @@ its tests and a review. What we put right in Mihon's own tracker files is in [PO
 - **A request that failed is never "not on the list".** `listed` throws when it can't read the list, and `FailedAnswers.check`
   finds GraphQL's failures.
 - **Private entries hold adding back.** One private entry makes all new ones private. While a tracker with private entries can't
-  be read, nothing is added but what the user picked by a tap.
+  be read, nothing is added but what the user picked by a tap. That goes for the lists a series is linked on too: what is
+  stored here may be older than the site, so they are read before the first public entry is added (`ListEntry.keepPrivacy`).
 - **Undo takes off only what was added by itself then,** on the same account, if the user neither read on in it nor changed it
   (`Added`). Else only the link goes.
 - What was picked for one account isn't put on another's list (`Pick.account`).
@@ -29,6 +30,19 @@ is about to be written, never before, and never answered from what a row or the 
 
 What the user said about a series is in its settings, and so in backups: trackers it is kept off (`TRACKERS_UNLINKED`), what was
 asked (`TRACKING_ASKED`), the score the user picked (`TRACKING_SCORE`) and links found by the catalog (`TRACKERS_MATCHED`).
+
+## Which entry it is
+
+`SeriesIds` alone says which ids a series is known by: those its source names and those of the entries it is linked to. Either
+leads to the other trackers by MangaBaka, in a scan, on the Track page and while reading.
+
+- Where MangaBaka contradicts any of them (`SameSeries.differ`), nothing is added.
+- Where the source names another entry than the series is linked to, the source's ids don't count, and nothing is added by
+  itself. The link still leads on when the user tracks the series on its own page.
+- On the trackers the library is tracked on, a started series also follows when its page is opened, by an id of its source or
+  by a link, without a scan or a chapter read.
+- An entry of MangaBaka's may have been merged into another: it is asked by its own id first, which follows that.
+- A match by title alone is no id: it waits for the user's check, and counts once he linked it.
 
 `PreviewSourceHooks.onDetails` tells of a new id a source names. An update without details still stores the source's ids
 (`SourceLink.keepIds`), or the series loses them.

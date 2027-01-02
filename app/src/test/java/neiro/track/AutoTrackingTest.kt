@@ -117,6 +117,7 @@ class AutoTrackingTest {
         said = said,
         matched = mockk(relaxed = true),
         listEntry = mockk {
+            coEvery { keepPrivacy(any(), any()) } just runs
             coEvery { link(any(), any(), any(), any(), any()) } answers {
                 linked += firstArg<Tracker>().id to secondArg<TrackSearch>().title
                 if (secondArg<TrackSearch>().private) hidden += firstArg<Tracker>().id
@@ -229,20 +230,35 @@ class AutoTrackingTest {
     }
 
     @Test
-    fun `without an id from the source nothing is looked up, also when the user linked another tracker`() =
+    fun `without an id nothing is looked up`() = runBlocking<Unit> {
+        said.setMangaBaka(true)
+        for (named in listOf(emptyMap(), mapOf(MangaTracker.AniList to " "), mapOf(MangaTracker.Hikka to "x"))) {
+            manga = manga.copy(trackers = named)
+            auto.onRead(1)
+        }
+        // MangaBaka doesn't know this one's, and the last links by itself
+        manga = manga.copy(trackers = emptyMap())
+        tracked = listOf(linkedOn(5, 3), linkedOn(6, 4))
+        auto.onRead(1)
+        starts(0)
+        auto.run() shouldBe AutoTracking.Outcome.DONE
+        linked.shouldBeEmpty()
+        asked(0)
+    }
+
+    @Test
+    fun `an entry the user linked gives the others like an id of the source, only with the switch on`() =
         runBlocking<Unit> {
-            said.setMangaBaka(true)
-            for (named in listOf(emptyMap(), mapOf(MangaTracker.AniList to " "), mapOf(MangaTracker.Hikka to "x"))) {
-                manga = manga.copy(trackers = named)
-                auto.onRead(1)
-            }
+            coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(entry(aniList = 5, mal = 6))
             manga = manga.copy(trackers = emptyMap())
             tracked = listOf(linkedOn(2, 5))
             auto.onRead(1)
             starts(0)
+            said.setMangaBaka(true)
+            auto.onRead(1)
             auto.run() shouldBe AutoTracking.Outcome.DONE
-            linked.shouldBeEmpty()
-            asked(0)
+            linked shouldBe listOf(1L to "id:6")
+            asked(1)
         }
 
     @Test
@@ -283,12 +299,13 @@ class AutoTrackingTest {
     @Test
     fun `where the user linked another entry than the source names the others stay out`() = runBlocking<Unit> {
         said.setMangaBaka(true)
-        coEvery { catalog.byId(MangaTracker.AniList, "5") } returns listOf(entry(aniList = 5, mal = 6))
+        coEvery { catalog.byId(any(), any()) } answers { listOf(entry(aniList = secondArg<String>().toInt(), mal = 6)) }
         manga = manga.copy(trackers = mapOf(MangaTracker.AniList to "5"))
         tracked = listOf(linkedOn(2, 7))
         auto.onRead(1)
         auto.run() shouldBe AutoTracking.Outcome.DONE
         linked.shouldBeEmpty()
+        asked(0)
     }
 
     @Test
