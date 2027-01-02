@@ -65,6 +65,8 @@ import mihon.icons.materialsymbols.rounded.TravelExplore
 import neiro.app.OfflineErrors
 import neiro.browse.TitleSearchViewModel.SearchedIn
 import neiro.look.SectionHeader
+import neiro.network.AskingHere
+import neiro.network.searchChecks
 import neiro.ui.keepHorizontalSwipes
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -88,6 +90,7 @@ internal fun BrowseSearchContent(
     onToggleStore: (ExtensionStore) -> Unit,
     contentPadding: PaddingValues,
 ) {
+    AskingHere(titleSearch.neiroAsking)
     val navigator = LocalNavigator.current
     var storeLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var everyLanguage by rememberSaveable { mutableStateOf(false) }
@@ -116,6 +119,9 @@ internal fun BrowseSearchContent(
     // Of the text before for the moment it takes
     val (yours, disabled, stores, offerLanguages, searchable) = found ?: return
     val offers = stores.shown
+    // Of all sources only those with something have a row
+    val loading = titles.items.filterValues { it == SearchItemResult.Loading && !searchesAll && !asksTitles }.keys
+    val checks = searchChecks(loading, searched = titles.items.keys)
     LazyColumn(contentPadding = contentPadding) {
         if (yours.isNotEmpty() || disabled.isNotEmpty()) {
             item(key = "yours") {
@@ -270,7 +276,7 @@ internal fun BrowseSearchContent(
                                 .keepHorizontalSwipes(),
                         ) {
                             when {
-                                result == SearchItemResult.Loading -> SkeletonCovers()
+                                result == SearchItemResult.Loading -> checks.Row(source) { SkeletonCovers() }
 
                                 result is SearchItemResult.Error ->
                                     GlobalSearchErrorResultItem(message = OfflineErrors.message(result.throwable))

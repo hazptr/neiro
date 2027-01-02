@@ -139,7 +139,7 @@ class PagerPageTracker(
      */
     private fun onTransitionSelected(transition: ChapterTransition) {
         logcat { "onTransitionSelected: $transition" }
-        activity.onTransitionSelected()
+        activity.onTransitionSelected(transition.to)
         val toChapter = transition.to
         if (toChapter != null) {
             logcat { "Request preload destination chapter because we're on the transition" }

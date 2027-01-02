@@ -35,8 +35,8 @@ val libraryPath = providers.systemProperty("java.library.path").orElse("").get()
 tasks.withType<Test>().configureEach {
     dependsOn(nativesSync)
     systemProperty("java.library.path", libraryPath)
-    // Processes, not threads: tests change the app's objects and statics. More than four aren't faster
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+    // Processes, not threads: tests change the app's objects and statics. Eight are no faster than six
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 6)
     // The default half gigabyte is too little for a process that runs half of the tests, as on GitHub
     maxHeapSize = "1g"
     // They end before the slower compiler pays off

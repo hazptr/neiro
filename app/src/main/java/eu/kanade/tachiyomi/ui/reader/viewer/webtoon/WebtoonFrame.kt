@@ -5,7 +5,9 @@ import android.graphics.Rect
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
+import androidx.recyclerview.widget.RecyclerView
 
 /**
  * Frame layout which contains a [WebtoonRecyclerView]. It's needed to handle touch events,
@@ -24,7 +26,10 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
     /**
      * Fling detector.
      */
-    private val flingDetector = GestureDetector(context, FlingListener())
+    private val flingDetector = GestureDetector(context, FlingListener()).apply {
+        // After a long press it reports no drag
+        setIsLongpressEnabled(false)
+    }
 
     var doubleTapZoom = true
         set(value) {
@@ -45,10 +50,27 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
     private val recycler: WebtoonRecyclerView?
         get() = getChildAt(0) as? WebtoonRecyclerView
 
+    private var lastTouchStoppedScroll = false
+    private var lastDownTime = 0L
+
     /**
      * Dispatches a touch event to the detectors.
      */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (lastTouchStoppedScroll) {
+                // Right after a stop a drag scrolls on, it isn't a quick scale
+                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                scaleDetector.onTouchEvent(cancel)
+                flingDetector.onTouchEvent(cancel)
+                cancel.recycle()
+            }
+            // A finger can bounce as it stops the scroll
+            val isSameStop = lastTouchStoppedScroll &&
+                ev.downTime - lastDownTime < ViewConfiguration.getDoubleTapTimeout()
+            lastTouchStoppedScroll = isSameStop || recycler?.scrollState == RecyclerView.SCROLL_STATE_SETTLING
+            lastDownTime = ev.downTime
+        }
         scaleDetector.onTouchEvent(ev)
         flingDetector.onTouchEvent(ev)
 
@@ -95,6 +117,12 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
     inner class FlingListener : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean {
             return true
+        }
+
+        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+            // Not called for a quick scale
+            recycler?.cancelDoubleTap()
+            return false
         }
 
         override fun onFling(

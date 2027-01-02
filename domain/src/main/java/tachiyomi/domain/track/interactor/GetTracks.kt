@@ -1,6 +1,7 @@
 package tachiyomi.domain.track.interactor
 
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -15,6 +16,9 @@ class GetTracks(
     suspend fun awaitOne(id: Long): Track? {
         return try {
             trackRepository.getTrackById(id)
+        } catch (e: CancellationException) {
+            // Not a track that is gone: what waits to be sent for it would be dropped
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             null

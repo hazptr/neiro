@@ -56,7 +56,7 @@ abstract class BaseSourcePagingSource(
         return try {
             val source = source()
             val mangasPage = withContext(Dispatchers.IO) {
-                requestNextPage(source, page.toInt())
+                neiro.network.askingUser { requestNextPage(source, page.toInt()) }
                     .takeIf { it.mangas.isNotEmpty() }
                     ?: throw NoResultsException()
             }

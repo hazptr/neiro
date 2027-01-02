@@ -44,6 +44,7 @@ import neiro.look.movingCoverColors
 import neiro.place.SeriesStand
 import neiro.selection.rememberPicking
 import neiro.selection.untouched
+import neiro.ui.messagesOverThis
 import neiro.uploads.ChapterUploads
 import neiro.uploads.RAIL
 import neiro.uploads.SameChapter
@@ -118,7 +119,12 @@ fun StoryFoot(story: Story) {
     } else {
         Modifier
     }
-    Box(Modifier.onSizeChanged { story.view.footHeight = it.height }.then(sides).untouched(isSelecting)) {
+    Box(
+        messagesOverThis()
+            .onSizeChanged { story.view.footHeight = it.height }
+            .then(sides)
+            .untouched(isSelecting),
+    ) {
         appLook.foot(
             foot,
             // What is behind it takes no taps through it

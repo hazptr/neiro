@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import neiro.look.LOW_PAGE
 import neiro.look.LoadingColors
 import neiro.look.LoadingFill
 import neiro.look.LoadingMark
@@ -51,6 +52,7 @@ import neiro.look.lookColors
 import neiro.look.lookMotion
 import neiro.look.partOf
 import neiro.look.reveal
+import neiro.look.saidOver
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import kotlin.math.PI
@@ -70,12 +72,20 @@ internal fun LineSheetTop() {
     Spacer(Modifier.fillMaxWidth().height(24.dp).reveal(line))
 }
 
+/** How far down the page the line of an empty or loading one is. */
+internal const val LINE_STATE_AT = 0.36f
+
 /** The line hanging slack, with what is missing under it. */
 @Composable
-internal fun LineEmpty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier) {
+internal fun LineEmpty(
+    message: String,
+    actions: List<EmptyScreenAction>?,
+    modifier: Modifier,
+    content: (@Composable () -> Unit)?,
+) {
     val colors = lookColors
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val above = maxHeight * 0.36f
+        val above = if (content != null && maxHeight < LOW_PAGE) 16.dp else maxHeight * LINE_STATE_AT
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(above))
             Canvas(Modifier.fillMaxWidth().height(32.dp)) {
@@ -89,10 +99,11 @@ internal fun LineEmpty(message: String, actions: List<EmptyScreenAction>?, modif
             }
             Text(
                 text = message,
-                modifier = Modifier.padding(start = LineMargin, end = LineMargin, top = 20.dp),
+                modifier = Modifier.saidOver(content).padding(start = LineMargin, end = LineMargin, top = 20.dp),
                 color = colors.ink,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            content?.let { Box(Modifier.padding(start = LineMargin, end = LineMargin, top = 16.dp)) { it() } }
             if (!actions.isNullOrEmpty()) {
                 FlowRow(Modifier.padding(start = LineMargin - 12.dp, end = LineMargin, top = 4.dp, bottom = 32.dp)) {
                     actions.forEach { action ->
@@ -117,7 +128,7 @@ internal fun LineLoading(modifier: Modifier) {
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (!shown) return@BoxWithConstraints
-        LoadingSign(Modifier.offset(y = maxHeight * 0.36f - 2.dp))
+        LoadingSign(Modifier.offset(y = maxHeight * LINE_STATE_AT - 2.dp))
     }
 }
 

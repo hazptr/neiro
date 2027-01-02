@@ -201,6 +201,8 @@ class LibraryScan(
 
     /** The [picks] are read before the links they become: a series is in one of them at any time. */
     private suspend fun results(turn: Turn?, picks: Map<Long, List<AutoTracking.Pick>>): ScanResults {
+        // First, so that what the last series came to is in those of a scan that is over
+        val isOpen = store.hasOpen()
         val all = store.results(now())
         // Hundreds may have been picked at once
         val series = store.series(
@@ -235,6 +237,7 @@ class LibraryScan(
             notTracked = shown(all.notTracked) { it.series },
             picked = shown(picked) { it.series },
             doors = all.doors,
+            isOpen = isOpen,
         )
     }
 

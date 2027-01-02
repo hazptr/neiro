@@ -68,10 +68,34 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         }
     }
 
+    // What the last frame reached, as preloadAhead and preloadBehind have it
+    private var reachedAhead = preloadAhead
+    private var reachedBehind = preloadBehind
+
+    /**
+     * Asks for the pages a frame reaches past those of the one before: pages come in shorter than they were while
+     * loading, and zooming out shows more, both without a turn of the page.
+     */
+    private fun preloadReached() {
+        val ahead = preloadAhead
+        val behind = preloadBehind
+        val isFurther = ahead > reachedAhead || behind > reachedBehind
+        reachedAhead = ahead
+        reachedBehind = behind
+        if (isFurther) scope.launch { currentPage?.let { preloadPages(it) } }
+    }
+
     init {
+        // Each frame ends with fetching the pages next to those it reached
+        val fetchPage = state.fetchPage
+        state.fetchPage = { index ->
+            preloadReached()
+            fetchPage?.invoke(index)
+        }
+
         state.backgroundColor = readerBackgroundColor()
 
-        state.onViewport = { lastWhole ->
+        state.onViewport = onViewport@{ lastWhole ->
             val readThrough = lastWhole.takeIf { isReadThrough(it) }
             val pageChanged = readThrough !== lastReadThrough
             if (pageChanged) {
@@ -84,6 +108,9 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
                 lastTop = top
                 selectMusic(readThrough, top)
             }
+
+            // Pages that load after a zoom are no reason to close the menu, nor to open it
+            if (!state.isPanning && !state.isFlinging) return@onViewport
 
             val page0 = state.getPage(0)
             val edge = (page0 is TransitionPage && page0.prevChapter == null) ||
@@ -166,7 +193,12 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
             readThrough is TransitionPage -> topPage?.takeIf { it.chapter == readThrough.nextChapter }
             else -> (readerPageFor(readThrough) ?: topPage)?.takeIf { it.chapter == topPage?.chapter }
         }
-        scope.launch { if (page != null) activity.onMusicPageSelected(page) else activity.onTransitionSelected() }
+        // Read through downwards, or at the top of the screen on the way up
+        val next = (readThrough as? TransitionPage)?.nextChapter
+        val previous = (top as? ViewerTransitionPage)?.prevChapter
+        scope.launch {
+            if (page != null) activity.onMusicPageSelected(page) else onTransitionSelected(previous, next)
+        }
     }
 
     private fun readerPageFor(imagePage: ImagePage): ReaderPage? {

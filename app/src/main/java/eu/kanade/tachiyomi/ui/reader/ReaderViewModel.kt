@@ -424,6 +424,7 @@ class ReaderViewModel(
         loader: ChapterLoader,
         chapter: ReaderChapter,
     ): ViewerChapters {
+        chapter.asker.again()
         loader.loadChapter(chapter)
         neiroFirstOpening.opened(
             manga = manga!!,
@@ -515,7 +516,8 @@ class ReaderViewModel(
         val loader = loader ?: return state.value.initError ?: IllegalStateException()
         val previousId = this.chapterId
         var loading: ReaderChapter? = null
-        mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
+        // With none open yet, the page says that it loads, and has the site's check
+        mutableState.update { it.copy(isLoadingAdjacentChapter = it.viewerChapters != null) }
         return try {
             withContext(Dispatchers.IO) {
                 updateHistory()
@@ -534,6 +536,7 @@ class ReaderViewModel(
                 }
                 chapter.ref()
                 loading = chapter
+                chapter.asker.again()
                 loader.loadChapter(chapter)
                 val opensAt = page(chapter.pages!!.size)
                 chapter.requestedPage = opensAt
@@ -658,6 +661,7 @@ class ReaderViewModel(
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
         activeChapter = selectedChapter
+        selectedChapter.asker.seen()
         selectedChapter.pageLoader?.onPageSelected(page)
 
         // Save last page read and mark as read if needed

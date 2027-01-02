@@ -145,8 +145,9 @@ class KeptChaptersTest {
     @Test
     fun `the main thread reads what is loaded so far and waits for nothing`() = runBlocking<Unit> {
         val w = World(open())
+        // Before there is a series: that has the table read in the background
+        w.store.shownSoFar(Manga.create()) shouldBe null
         val manga = w.series(1)
-        w.store.shownSoFar(manga) shouldBe null
         w.store.update(SeriesKey.of(manga)) { mapOf("/a" to KeptRow(), "/h" to KeptRow(hidden = HiddenRow("H"))) }
         // Waits until it is read again
         w.store.shown(manga).size shouldBe 1

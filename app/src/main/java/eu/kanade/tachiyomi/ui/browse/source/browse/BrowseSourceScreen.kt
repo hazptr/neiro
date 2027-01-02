@@ -64,6 +64,8 @@ fun BrowseSourceScreen(
         }
     }
 
+    neiro.network.AskingHere(viewModel.neiroAsking)
+
     val source = state.source
     if (source == null) {
         LoadingScreen()

@@ -95,6 +95,7 @@ internal class FakeStorage : RawStorage {
 
     private fun <T> T.orDied(): T = also { if (ops > crashAt) throw Crash() }
 
+    @Synchronized
     fun dir(path: String): Entry.Dir? {
         if (isAway) return null
         var at: Entry = root
@@ -104,6 +105,7 @@ internal class FakeStorage : RawStorage {
         return at as? Entry.Dir
     }
 
+    @Synchronized
     fun mkdirs(path: String): Entry.Dir {
         var at = root
         path.split('/').filter { it.isNotEmpty() }.forEach { part ->
@@ -112,10 +114,12 @@ internal class FakeStorage : RawStorage {
         return at
     }
 
+    @Synchronized
     fun putFile(path: String, name: String, data: ByteArray) {
         mkdirs(path).children[name] = Entry.File(data, data)
     }
 
+    @Synchronized
     fun putFolder(path: String, name: String, files: Map<String, ByteArray>) {
         val dir = mkdirs("$path/$name")
         files.forEach { (n, d) -> dir.children[n] = Entry.File(d, d) }
@@ -135,6 +139,7 @@ internal class FakeStorage : RawStorage {
     }
 
     /** Everything under [path], as name to content (folders flattened with `/`), for comparisons. */
+    @Synchronized
     fun snapshot(path: String = ""): Map<String, String> {
         val out = sortedMapOf<String, String>()
         fun walk(prefix: String, dir: Entry.Dir) {
@@ -153,6 +158,7 @@ internal class FakeStorage : RawStorage {
         return out
     }
 
+    @Synchronized
     fun names(path: String): List<String> = dir(path)?.children?.keys?.toList().orEmpty()
 
     private fun taken(dir: Entry.Dir, name: String) = dir.children.keys.any { it.equals(name, ignoreCase = true) }

@@ -378,13 +378,15 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     ): List<Chapter> {
         val source = sourceManager.getOrStub(manga.source)
 
-        val update = updateMangaFromRemote(
-            source = source,
-            manga = manga,
-            updateDetails = updateDetails,
-            updateChapters = true,
-            fetchWindow = fetchWindow,
-        )
+        val update = neiro.network.AsksUser.inBackground {
+            updateMangaFromRemote(
+                source = source,
+                manga = manga,
+                updateDetails = updateDetails,
+                updateChapters = true,
+                fetchWindow = fetchWindow,
+            )
+        }
             .getOrThrow()
 
         return if (update.manga.favorite) update.newChapters else emptyList()

@@ -27,8 +27,11 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven(url = "https://www.jitpack.io")
-        // Neiro's own builds of libraries, see its README
-        maven(url = uri("gradle/neiro-maven")) { content { includeVersion("ca.mpreg", "webgpuviewer", "61.4") } }
+        // Neiro's own builds of libraries, see its README. Nobody else is asked for them
+        exclusiveContent {
+            forRepository { maven(url = uri("gradle/neiro-maven")) }
+            filter { includeVersion("ca.mpreg", "webgpuviewer", "61.5") }
+        }
     }
 }
 
@@ -48,6 +51,8 @@ include(":i18n")
 include(":icons:custom-material-symbols")
 include(":icons:material-symbols")
 include(":icons:simple-icons")
+include(":neiro:device")
+include(":neiro:device:source")
 include(":neiro:series")
 include(":neiro:testing")
 include(":presentation-core")

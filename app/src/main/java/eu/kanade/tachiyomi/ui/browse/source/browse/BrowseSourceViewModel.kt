@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import mihon.core.metro.AppCoroutineScope
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.mapAsCheckboxState
@@ -94,6 +95,7 @@ class BrowseSourceViewModel(
 
     var displayMode by sourcePreferences.sourceDisplayMode.asState(viewModelScope)
 
+    val neiroAsking = neiro.network.AskingPage()
     val neiroFilters = neiro.filters.BrowseFilters(sourceId, viewModelScope, state)
 
     private val source: Source? get() = state.value.source
@@ -129,7 +131,7 @@ class BrowseSourceViewModel(
                 }
                     .filter { !hideInLibraryItems || !it.value.favorite }
             }
-                .cachedIn(viewModelScope)
+                .cachedIn(viewModelScope + neiroAsking.asker().context)
                 .let(neiro.library.HiddenListings::paging)
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyFlow())

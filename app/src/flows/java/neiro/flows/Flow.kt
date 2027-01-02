@@ -40,7 +40,7 @@ abstract class Flow {
 
     internal abstract val parts: List<Phone.() -> Unit>
 
-    /** With the animations, which takes longer; also by `-Dneiro.flows.animated`. */
+    /** With the animations, which takes longer; also by `--animated`. */
     internal open val isAnimated = System.getProperty("neiro.flows.animated") != null
 
     /** What is on the phone before the app is started for the first time. */

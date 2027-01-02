@@ -100,6 +100,15 @@ After the merge:
   (`neiro.db.TestDatabase`, JUnit's settings, the test JVM in `tests.gradle.kts`, which `app` applies too). Both are lines in
   `settings.gradle.kts` and in the dependencies of Neiro's block in `app/build.gradle.kts`. Packages are named as in `app`. A new one needs its folder in
   the `strict` task's list there; `scripts/check-boundaries` finds it by itself. `build.yml` uploads the test reports of all. No module for each feature.
+- **Checks on a phone:** `:neiro:device` and the source it reads, `:neiro:device:source`, two lines in `settings.gradle.kts` and run by
+  `scripts/check-device` (TESTING.md). They are in the `strict` task's list, which also compiles them on GitHub, but
+  `scripts/check-boundaries` leaves them out: the checks can't name a class of the app, as the Android plugin leaves it out of what they compile with
+  (`android.experimental.self-instrumenting`). The app loads a source's classes before its own, so the source's APK has no library in it, Kotlin's neither.
+  - They go by the words on the screen, those of the last stable and the last Next too. When a button in `Filling.kt` or `Update.kt` gets
+    another word, have them take both until no last version has the old one.
+  - Once a released version keeps a new kind of data, it joins `library.tachibk` or the filling, and the list in `Update.kt`, for versions
+    from then on. Else the check stays green and says nothing about it.
+  - The backup in there is never made anew because it doesn't restore any more: every backup has to restore for good.
 - **Boundaries:** `scripts/check-boundaries` takes a second and needs no Gradle, so run it before each commit (CI: **Strict checks**).
   It names the rule, the line and what to do instead.
   Today's faults are in `scripts/boundaries.txt`: a run takes out those that are gone and never adds one.
@@ -128,26 +137,6 @@ After the merge:
   - A review finding that takes more than three files with rules in them to fix means the boundary is wrong. Say so in the notes.
 - **Keep hooks away from lines Mihon changes often.** Git reports a conflict when both sides edit
   neighbouring lines, so a hook goes next to a stable line, not next to a version number.
-
-## What to run when
-
-Times are with Gradle already running, on a machine with 16 threads that also does other things.
-
-| When | What | Time |
-|---|---|---|
-| While working | `./gradlew :app:testDebugUnitTest --tests '*SomeTest'` | 20 s after a change in `app`, 6 s after one in the test only |
-| The same in a module | `./gradlew :neiro:series:testDebugUnitTest --tests '*SomeTest'` | 3 s, so a rule that needs nothing of `app` is better off there |
-| Before a commit | `scripts/check-boundaries` and `./gradlew spotlessApply testDebugUnitTest` | 1 min |
-| Before a merge | the same, then `./gradlew strict neiroLint` and `git diff --exit-code -- strict/baseline.txt` | 2 to 3 min more |
-
-- The tests of a module run in up to four processes, each with 512 MB. Within one they run after each other, as they change
-  the app's objects and statics.
-- What a test mocks of those is taken back once its class is over (`neiro.UnmockAfterClass`). Don't do it after each
-  test: that took longer than most tests.
-- A test that sets the main dispatcher ends all it started before it resets it. What still runs fails whichever test
-  comes next.
-- Don't wait in real time: `runTest`, or a time handed in as in `DownloadQueue.lookTime`. A test that waits for more than a
-  minute fails.
 
 ## Where Neiro touches Mihon
 
@@ -465,10 +454,55 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `brand_animeplanet` and the `neiro_animeplanet_*` strings.
   A Cloudflare check that the app can't pass throws `CheckNeeded` and leaves the login: only a page of the site with an
   empty `TOKEN` logs out. Mihon's `trackAuthExpired` keeps that there is one; the app then asks again every 15 minutes at most.
-  Chapters wait in Mihon's `DelayedTrackingStore`, and `AnimePlanet.signIn` has them sent, as does the first answer once the check is gone by itself. Hooks: the user's name in
+  Chapters wait in Mihon's `DelayedTrackingStore`. Once the check is gone, passed in the dialog (below) or on the site's page or by itself,
+  `AnimePlanet.sendWaiting` has them, automatic tracking and an open library scan go on, once. `GetTracks.awaitOne` lets a
+  cancellation through, else a worker that is replaced drops them. What the user does himself doesn't wait the 15 minutes as long as he can be shown the check. A change of his that failed for it is told by `tellOfCheck` alone: hook in
+  `BaseTracker.updateRemote`, `if (neiro.track.isToldOfCheck(this, e)) return`, before its toast. Hooks: the user's name in
   `TrackingPreferenceWidget` is `neiro.track.checkWords(tracker) ?: ...`, and Mihon's `TrackingLogoutDialog` in
   `SettingsTrackingScreen` begins with `if (neiro.track.checkDialog(...)) return`, which offers the site's page beside logging out.
   `WebViewScreenContent` hands out a loaded page (`onHtml`): `SignInCheck` says when Cloudflare lets that in and not the app.
+- **Cloudflare check in a dialog:** Mihon's open pull request `mihonapp/mihon#4351` by AwkwardPeak7, picked in two commits
+  under his name. **Once Mihon has merged it, take Mihon's version of all he touched** (`CloudflareInterceptor`,
+  `CloudflareChallengeQueue`, `CloudflareChallengeDialog`, the switch in `SettingsAdvancedScreen`, the `cloudflare_challenge_*`
+  strings) and put back only ours, which is:
+  - `neiro.network.checkDialog()`, the first line of `CloudflareChallengeDialog`: always true, so his dialog after it is
+    unused. Shows nothing while the app is locked or not in front; the queue then refuses. It leaves out what a page
+    shows itself (`inPages`), and has only one message at the foot with Verify (`CheckMessage`) for the background and for
+    what a page has no place for, whichever sites they are. It stays 5 s after a check that only ended with what needed it
+    (`HeldChecks`): `isSettled` in the queue has the others, and `verifying` the sites Verify goes through.
+  - Pages that show a check themselves, by the host of their source (`pageChecks`): `SourceLoading` in place of the
+    `LoadingScreen` in `BrowseSourceContent`, `ReaderCheck` after `ChapterLoading` in `ReaderActivity`, and
+    `searchChecks` in `GlobalSearchContent` and `BrowseSearchContent`, whose loading rows go through its `Row`. For the
+    first, `EmptyScreen` takes a `content`, which each look's `empty` draws; with one it has no face (`if (content == null)`) and
+    TalkBack says its words (`saidOver`). `GlobalSearchContent` takes all sources `searched`,
+    as "Has results" leaves the loading ones out of its `items`. On a tab out of sight they have the message instead.
+  - `ReaderActivity`'s `keyScope` is `neiro.reader.rememberViewerScope(keyViewer)`, not Mihon's `key`: with one beside the page, Compose
+    (1.13.1) crashes now and then on the message after the page, as the reader opens (`ReaderOpensFlow`).
+  - `neiro.network.AsksUser`: only what the user is waiting for may ask, and nothing of the same action asks again after a
+    check that wasn't passed. Unmarked requests (scans, trackers in the background) fail as before.
+    `AsksUser.inBackground` marks `LibraryUpdateWorker` and `MangaCoverFetcher.executeNetworkRequest`, and
+    `AsksUser.background` the whole job of `Downloader.launchDownloadJob`: they ask by the line only, and a site turned down there rests for 15 minutes, for 3 if he didn't answer. For a cover only
+    making the call is marked, as what `inBackground` returns is lost when it is canceled. `followAsker()` in
+    `NetworkHelper` ties it to the calls; `canAsk` and `turnDown` in the queue go by it. Marked: `SourcePagingSource`,
+    `SearchViewModel`, `DeepLinkViewModel`, `MangaViewModel` (the refresh), `TrackInfoDialog` (each launch),
+    `neiro.track.SeriesTracking`, and the reader: each `ReaderChapter` has its own `asker`, which `ChapterLoader` and
+    `HttpPageLoader` load it for. It asks nothing while the chapter is only loaded ahead: `seen()` with its first page
+    (`ReaderViewModel.onPageSelected`) or on the transition to it (`ReaderActivity.onTransitionSelected`), `again()` when it
+    is opened or on Retry (`ReaderActivity.retryChapter`, called by both `TransitionHolder`s, and `HttpPageLoader.retryPage`).
+  - A page that is left asks nothing more until he is back (`AskingPage`): `neiroAsking` in `SearchViewModel`, with an
+    `asker()` for each source, and in `BrowseSourceViewModel`, in the scope of its `cachedIn`. `AskingHere` in the screens of
+    both, and in those of the migration's search, says whether he is there.
+  - `CloudflareInterceptor`: `CheckLock` in place of its `ReentrantReadWriteLock` (time limits stand still for those that wait,
+    canceled ones go, and a cover's check goes on for the other covers), `latch.awaitUser(call)` in place of both waits
+    (ends once nothing wants it, and OkHttp's time limit stands still), nothing shown for a cancelled request, a WebView without isolated worlds isn't put in the queue,
+    and `turnDown` when what was shown wasn't passed or the site still refuses the request after it. Three that his version
+    needs too: a passed check counts though the address answers the WebView with an error (`onReceivedHttpError`), a
+    place for the box that can't be is left out, and one that failed while it waited doesn't count as turned down.
+    Also there: `running` in the queue has a check from its start, for the pages to say so; it leaves the queue on
+    Cloudflare's `complete`; it ends when the site's page starts (`onPageStarted`), not when it has loaded; and the script
+    minds `visualViewport`.
+    A check he was shown gets no toast about an outdated WebView (`isShown`): what he did says that it failed.
+  - `SettingsAdvancedScreen`: the setting is "Cloudflare checks" (the value of Mihon's string), without his subtitle.
 - **Browse:** one screen, no tabs (`neiro.browse`). `BrowseTab.Content` starts with `if (neiro.browse.browseHome())
   return` (one line), which is always true, so Mihon's tabbed content after it is unused
   (`MigrateSourceTab` is drawn by Neiro's own page): port new actions of `SourcesTab` and `ExtensionsTab` into
@@ -1308,8 +1342,8 @@ The changes inside Mihon's files, so a conflict is quick to place:
   three lines in `LibrarySettingsDialog`'s `SortPage`. If Mihon takes the flag, move it with a migration. The filters are
   one line at the end of `FilterPage`; they reach the view model through its `updateFilter`, and are one preference,
   `pref_neiro_filter_details`.
-- **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` (one repository line in
-  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 61.4, which wins over Mihon's 61 and loses to
+- **Reader renderer library:** `ca.mpreg:webgpuviewer` comes from `gradle/neiro-maven` only (one repository in
+  `settings.gradle.kts`, `neiro.webgpuviewer` in the app's dependencies) as 61.5, which wins over Mihon's 61 and loses to
   62. When Mihon moves on: rebase the `neiro` branch of hazptr/webgpuviewer onto that version if it lacks the fixes,
   or drop the folder and both lines, plus `contentBounds` in `ReaderChromePages`' `ProgressPage` and `TransitionPage`,
   which only that build has. So are `WebGpuOptions`, `isSoftware`, `onRenderUnavailable` without a reason, and counting
@@ -1354,11 +1388,15 @@ The changes inside Mihon's files, so a conflict is quick to place:
 - **Cover viewer:** one line in `MangaCoverDialog`'s high quality viewer, `onTap` with `neiro.ui.isBeside`: a tap beside
   the picture closes it, as any tap does in the standard one. `key(state)` round it shows a changed cover at once.
 - **Loading page in long strip:** `ReaderChromePages.ProgressPage` reports where its sign is (`contentBounds`), so the
-  renderer captures only that; `TransitionPage` does the same for its text.
+  renderer captures only that; `TransitionPage` does the same for its text. A page is as high as the screen until
+  the renderer has measured it, since 61.5: without a height it takes no room, and the first frame would reach all of the chapter
+  and load it, also with loading ahead only on Wi-Fi (`LongStripAheadTest`). As pages can come in shorter,
+  `WebGpuViewerContinuous.preloadReached` asks again whenever a frame reaches further than the one before. For Mihon too.
 - **Cropping a fit height page:** in `WebGpuViewer`, `previewStart` and `rehome(page, keepPan)` place a page again once its
   trim is known, also one the reader has panned. For Mihon too: once it has its own fix, take that.
 - **High quality reader as the standard one:** in `WebGpuViewerContinuous`, `onViewport`, `select`, `readerPageFor`, `setChapters` and
   `moveToPage` go through `neiro.reader.StripReading`, so a chapter only opened doesn't mark the one before as read.
+  `onViewport` also comes at rest after a zoom (61.5), where it leaves the menu as it is.
   `WebGpuViewer.onLongTap` asks `pageAt` for the page under the finger, which `WebGpuViewerContinuous` overrides; the sums are in
   `neiro.reader.HighQualityReader`.
   `ViewerReaderPage.prev` and `next` ask its `showsTransition`.
@@ -1374,6 +1412,9 @@ The changes inside Mihon's files, so a conflict is quick to place:
   draws; `WebtoonViewer.extraLayoutSpace` lays pages out 1.5 screens ahead; `WebtoonPageHolder` and `PagerPageHolder`
   import `neiro.reader.PageLoadingView as ReaderProgressIndicator`, a plain view (Mihon's keeps animating on every loaded
   page), with `themeColorScheme` in `TachiyomiTheme.kt` for its colours.
+- **A swipe after a stop scrolls on (standard long strip):** in `WebtoonFrame`, `lastTouchStoppedScroll` and `lastDownTime` in
+  `dispatchTouchEvent`, and `FlingListener.onScroll` with `WebtoonRecyclerView.cancelDoubleTap`; `flingDetector` without
+  long press. For Mihon too: once it has its own fix, take that.
 - **One loading sign from the tap to the page:** each look's is a `LoadingMark` (`neiro.look.Loading.kt`, `LineLoadingMark`,
   `CutLoadingMark`; Material's is `LoadingRing`), drawn by the uptime clock, so one goes on where another stopped. The
   hooks, all in `neiro.reader.ReaderLoading.kt`: `ChapterLoading` for `LoadingScreen` (before the

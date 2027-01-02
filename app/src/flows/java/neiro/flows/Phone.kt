@@ -28,6 +28,7 @@ import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.connectivityManager
 import eu.kanade.tachiyomi.util.system.notificationManager
 import eu.kanade.tachiyomi.util.system.workManager
@@ -200,6 +201,15 @@ internal class Phone(folder: File, val sites: Sites, private val isAnimated: Boo
 
     /** The screen opened over the app since this was last asked. */
     fun opened(): String? = shadowOf(app).nextStartedActivity?.component?.className
+
+    /** The reader a tap has just opened, over the app's own window. */
+    fun goToReader() {
+        val intent = shadowOf(app).nextStartedActivity!!
+        val _ = window.pause()
+        val _ = Robolectric.buildActivity(ReaderActivity::class.java, intent).setup()
+        clock.settle()
+        finger.screen()
+    }
 
     /** The phone loses its connection, or has it again; not [isUsable] is one that leads nowhere yet. */
     fun connect(isOnline: Boolean, isUsable: Boolean = isOnline) {

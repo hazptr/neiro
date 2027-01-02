@@ -10,6 +10,7 @@ import eu.kanade.domain.track.store.DelayedTrackingStore
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.timeZoneContext
+import eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeQueue
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -29,7 +30,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import neiro.network.AsksUser
 import neiro.network.CheckNeeded
+import neiro.network.askingUser
+import neiro.network.followAsker
 import neiro.series.FakeSharedPreferences
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -41,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.AndroidPreferenceStore
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
 import java.io.IOException
@@ -54,6 +59,7 @@ class AnimePlanetCheckTest {
     /** The site with the user's one entry. */
     private var isChecked = false
     private var isPageChecked = false
+    private var isWriteChecked = false
     private var token = "abc1"
     private var progress = 3
     private var page: () -> String = { signedIn() }
@@ -61,6 +67,11 @@ class AnimePlanetCheckTest {
 
     /** The app's own tries at a check, each in a WebView. */
     private var webViews = 0
+
+    /** What was shown to him, and whether he passes it. */
+    private var dialogs = 0
+    private var passes = false
+    private val checks = CloudflareChallengeQueue(mockk { every { showCloudflareChallenges.get() } returns true })
 
     private val context = mockk<Context>(relaxed = true)
     private val cookies = mockk<CookieManager>(relaxed = true)
@@ -70,15 +81,24 @@ class AnimePlanetCheckTest {
             val chain = firstArg<Interceptor.Chain>()
             val response = chain.proceed(chain.request())
             if (response.header("cf-mitigated") == null) return@answers response
+            if (AsksUser.of(chain.call())?.isTurnedDown == false) {
+                dialogs++
+                if (passes) {
+                    isChecked = false
+                    return@answers chain.proceed(chain.request())
+                }
+                AsksUser.of(chain.call())?.turnDown()
+            }
             webViews++
             throw IOException(context.stringResource(MR.strings.information_cloudflare_bypass_failure))
         }
     }
-    private val client = OkHttpClient.Builder().addInterceptor(cloudflare).addInterceptor { chain ->
+    private val client = OkHttpClient.Builder().followAsker().addInterceptor(cloudflare).addInterceptor { chain ->
         val path = chain.request().url.encodedPath
         synchronized(asked) { asked += path }
         val answer = Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("")
-        if (isChecked || (isPageChecked && path == "/")) {
+        val isWrite = path.startsWith("/api/") && "/get/" !in path
+        if (isChecked || (isPageChecked && path == "/") || (isWriteChecked && isWrite)) {
             answer.code(403).header("cf-mitigated", "challenge").body("Just a moment...".toResponseBody()).build()
         } else {
             answer.code(200).body(answerTo(path).toResponseBody()).build()
@@ -93,7 +113,7 @@ class AnimePlanetCheckTest {
         upsertTrack = lazy { mockk() },
         timeZoneContext = timeZoneContext("Asia/Tokyo"),
     )
-    private val tracker = AnimePlanet(dependencies, Json).apply { saveCredentials("me", "abc1") }
+    private val tracker = AnimePlanet(dependencies, Json, checks).apply { saveCredentials("me", "abc1") }
 
     private var link: Track = entry().apply { id = 5 }.toDomainTrack(idRequired = true)!!
     private val queue = DelayedTrackingStore(
@@ -135,6 +155,13 @@ class AnimePlanetCheckTest {
 
     private suspend fun read(chapter: Int) = trackChapter.await(context, 1, chapter.toDouble())
 
+    /** What waited was started [once], and the queue also for each chapter that failed: [chapters] times in all. */
+    private fun wentOn(once: Int, chapters: Int) {
+        verify(exactly = chapters) { DelayedTrackingUpdateWorker.setupTask(context) }
+        verify(exactly = once) { AutoTrackingWorker.start(context) }
+        verify(exactly = once) { ScanWorker.start(context) }
+    }
+
     private suspend fun tries(block: suspend () -> Any) {
         val _ = runCatching { block() }
     }
@@ -170,8 +197,8 @@ class AnimePlanetCheckTest {
 
         isChecked = false
         tracker.signIn() shouldBe "me"
-        // For the chapter that failed first, the second one, the site's answer, and his login
-        verify(exactly = 4) { DelayedTrackingUpdateWorker.setupTask(context) }
+        // For each chapter that failed
+        wentOn(once = 1, chapters = 3)
         sendQueue()
         progress shouldBe 5
         queue.getItems().shouldBeEmpty()
@@ -265,8 +292,7 @@ class AnimePlanetCheckTest {
         val api = AnimePlanetApi(tracker, client, Json, context, TestTimeSource())
         repeat(2) { api.getEntry(7).chapters shouldBe 3 }
         tracker.needsCheck shouldBe false
-        // For the chapter that failed, and once now that the site answers
-        verify(exactly = 2) { DelayedTrackingUpdateWorker.setupTask(context) }
+        wentOn(once = 1, chapters = 2)
     }
 
     @Test
@@ -307,18 +333,105 @@ class AnimePlanetCheckTest {
     }
 
     @Test
+    fun `he passes a check where he is, and what waited goes at once`() = runBlocking<Unit> {
+        isChecked = true
+        read(4)
+        dialogs shouldBe 0
+        // The app is in front
+        val screen = launch(Dispatchers.Unconfined) { checks.challenges.collect {} }
+        // Though it was tried just now. He cancels, then thinks better of it
+        tries { askingUser { tracker.update(entry()) } }
+        dialogs shouldBe 1
+        // In the background nothing more is tried
+        read(4)
+        webViews shouldBe 2
+        passes = true
+        askingUser { tracker.refresh(entry()) }.last_chapter_read shouldBe 3.0
+        dialogs shouldBe 2
+        tracker.needsCheck shouldBe false
+        wentOn(once = 1, chapters = 3)
+        askingUser { tracker.refresh(entry()) }.last_chapter_read shouldBe 3.0
+        wentOn(once = 1, chapters = 3)
+        sendQueue()
+        progress shouldBe 4
+        screen.cancel()
+    }
+
+    @Test
+    fun `gone on the site's page, what waited goes even if that doesn't say who he is`() = runBlocking<Unit> {
+        isChecked = true
+        read(4)
+        shouldThrow<CheckNeeded> { tracker.signIn() }
+        wentOn(once = 0, chapters = 1)
+        isChecked = false
+        page = { "Down for maintenance" }
+        shouldThrow<IOException> { tracker.signIn() }
+        wentOn(once = 1, chapters = 2)
+    }
+
+    @Test
+    fun `after Cancel only he is asked again, the background keeps its quiet time`() = runBlocking<Unit> {
+        val time = TestTimeSource()
+        val api = AnimePlanetApi(tracker, client, Json, context, time) { checks.canAsk(AsksUser.here()) }
+        val screen = launch(Dispatchers.Unconfined) { checks.challenges.collect {} }
+        isChecked = true
+        tries { api.getEntry(7) }
+        time += 10.minutes
+        askingUser {
+            tries { api.getEntry(7) }
+            // The rest of what he tapped
+            tries { api.getEntry(7) }
+        }
+        dialogs shouldBe 1
+        asked.size shouldBe 2
+        // From his Cancel on
+        time += 14.minutes
+        tries { api.getEntry(7) }
+        asked.size shouldBe 2
+        askingUser { tries { api.getEntry(7) } }
+        dialogs shouldBe 2
+        time += 16.minutes
+        tries { api.getEntry(7) }
+        asked.size shouldBe 4
+        dialogs shouldBe 2
+        screen.cancel()
+    }
+
+    @Test
+    fun `a check that comes between reading and changing his list is told once`() = runBlocking<Unit> {
+        val link = link
+        val changes = ListChanges(
+            mockk {
+                coEvery { links(any()) } returns listOf(link)
+                every { loggedIn(any()) } returns tracker
+            },
+            mockk { coEvery { await(any(), any()) } returns emptyList() },
+        )
+        var told = 0
+        val listening = launch(Dispatchers.Unconfined) { tracker.tellsOfCheck.collect { told++ } }
+        isWriteChecked = true
+        changes.setStatus(Manga.create(), ListStatus.DROPPED) shouldBe emptyMap()
+        asked.last() shouldBe "/api/list/status/manga/7/${AnimePlanet.DROPPED}/$token"
+        told shouldBe 1
+        // Changed for this tracker alone. A toast too would need Android here
+        tracker.setRemoteStatus(entry(), AnimePlanet.DROPPED)
+        told shouldBe 2
+        listening.cancel()
+    }
+
+    @Test
     fun `he is told of the check for what he changed himself, once`() = runBlocking<Unit> {
         var told = 0
         val listening = launch(Dispatchers.Unconfined) { tracker.tellsOfCheck.collect { told++ } }
         isChecked = true
         read(4)
         told shouldBe 0
-        tries { tracker.update(entry()) }
+        tracker.setRemoteScore(entry(), "-")
         told shouldBe 1
         listening.cancel()
 
         // Nobody listens: he is told by the next page, and not by the one after it
-        tries { tracker.update(entry()) }
+        tracker.setRemoteScore(entry(), "-")
         repeat(2) { launch(Dispatchers.Unconfined) { tracker.tellsOfCheck.collect { told++ } }.cancel() }
         told shouldBe 2
     }

@@ -49,7 +49,7 @@ class ChapterLoader(
         }
 
         chapter.state = ReaderChapter.State.Loading
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO + chapter.asker.context) {
             logcat { "Loading pages for ${chapter.chapter.name}" }
             try {
                 val loader = getPageLoader(chapter)

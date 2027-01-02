@@ -518,10 +518,16 @@ dependencies {
 apply(from = "../neiro/testing/tests.gradle.kts")
 val neiroSqliteLibraryPath = extra["neiroSqliteLibraryPath"] as File
 
-// Pictures of the app's screens (src/pictures) and flows through the running app (src/flows), on this machine. Only
-// with -Pneiro.pictures or -Pneiro.flows, so no other build or test pays for them. The task builds them and writes what
-// starts them, a Java argument file: nothing waits for Gradle while they run
-listOf("pictures", "flows").filter { providers.gradleProperty("neiro.$it").isPresent }.forEach { kind ->
+// Flows through the running app (src/flows) and pictures of its screens (src/pictures), on this machine: see TESTING.md.
+// Only compiled when their task is asked for by its whole name, so no other build or test pays for them; -Pneiro.flows
+// and -Pneiro.pictures do it too, for the editor
+val neiroAsked = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+mapOf(
+    "flows" to "Runs flows through the running app",
+    "pictures" to "Draws the app's screens",
+).forEach { (kind, about) ->
+    val name = "neiro${kind.replaceFirstChar { it.uppercase() }}"
+    if (name !in neiroAsked && !providers.gradleProperty("neiro.$kind").isPresent) return@forEach
     android {
         testOptions.unitTests.isIncludeAndroidResources = true
         sourceSets.getByName("test").kotlin.directories.add("src/$kind/java")
@@ -535,28 +541,35 @@ listOf("pictures", "flows").filter { providers.gradleProperty("neiro.$it").isPre
         testImplementation(neiro.robolectric)
         testImplementation(neiro.junit4)
         if (kind == "flows") testImplementation(neiro.bundles.server)
+        if (kind == "flows") testImplementation(libs.androidx.webkit)
     }
-    val name = "neiro${kind.replaceFirstChar { it.uppercase() }}"
     val androidJarDir = layout.buildDirectory.dir("neiro/robolectric")
-    val androidJarSync = tasks.register<Sync>("${name}Android") {
-        from(androidJar)
-        into(androidJarDir)
+    if ("neiroRobolectric" !in tasks.names) {
+        tasks.register<Sync>("neiroRobolectric") {
+            from(androidJar)
+            into(androidJarDir)
+        }
     }
-    tasks.register(name) {
-        val classes = files(provider { tasks.named<Test>("testDebugUnitTest").get().classpath })
-        val properties = mapOf(
-            "java.library.path" to neiroSqliteLibraryPath.path,
-            "robolectric.offline" to "true",
-            "robolectric.dependency.dir" to androidJarDir.get().asFile.path,
+    tasks.register<JavaExec>(name) {
+        group = "verification"
+        description = about
+        dependsOn("neiroRobolectric", "neiroSqliteNatives")
+        classpath = files(provider { tasks.named<Test>("testDebugUnitTest").get().classpath })
+        mainClass = "neiro.$kind.Run"
+        maxHeapSize = "2g"
+        // For the processes it starts: the classpath is too long for a command line on Windows
+        val file = layout.buildDirectory.file("neiro/$kind.args").get().asFile
+        val options = listOf(
+            "-Xmx1500m",
+            "--enable-native-access=ALL-UNNAMED",
+            "-Djava.library.path=${neiroSqliteLibraryPath.path}",
+            "-Drobolectric.offline=true",
+            "-Drobolectric.dependency.dir=${androidJarDir.get().asFile.path}",
+            "-cp",
         )
-        val file = layout.buildDirectory.file("neiro/$kind.args")
-        dependsOn(androidJarSync, "neiroSqliteNatives")
-        inputs.files(classes)
-        inputs.property("properties", properties)
-        outputs.file(file)
-        doLast {
-            val lines = properties.map { (key, value) -> "-D$key=$value" } + "-cp" + classes.asPath
-            file.get().asFile.writeText(lines.joinToString("\n", postfix = "\n") { "\"$it\"" })
+        doFirst {
+            val lines = options + classpath.asPath
+            file.writeText(lines.joinToString("\n") { "\"${it.replace("\\", "\\\\")}\"" })
         }
     }
 }
@@ -564,11 +577,30 @@ listOf("pictures", "flows").filter { providers.gradleProperty("neiro.$it").isPre
 // Neiro's own code is held to more than Mihon's: strict/detekt.yml, and strict/baseline.txt for what was there before
 val neiroStrict = configurations.create("neiroStrict") { isCanBeConsumed = false }
 dependencies.add(neiroStrict.name, projects.strict)
+// What `:neiro:device` has that the app and its tests don't
+val neiroDevice = configurations.create("neiroDevice") {
+    isCanBeConsumed = false
+    // What is made for running lacks the list of Kotlin's functions
+    attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_API))
+}
+listOf(libs.androidx.test.uiautomator, libs.androidx.test.junit, neiro.okhttp.server).forEach {
+    dependencies.add(neiroDevice.name, it)
+}
 tasks.register<JavaExec>("strict") {
     group = "verification"
     description = "Checks Neiro's own code"
     val root = layout.settingsDirectory
-    val modules = listOf("app", "core/common", "data", "domain", "presentation-core", "neiro/series", "neiro/testing")
+    val modules = listOf(
+        "app",
+        "core/common",
+        "data",
+        "domain",
+        "presentation-core",
+        "neiro/device",
+        "neiro/device/source",
+        "neiro/series",
+        "neiro/testing",
+    )
     val folders = modules.flatMap { module ->
         listOf("main/java", "main/kotlin", "test/java", "test/kotlin").map { root.dir("$module/src/$it/neiro").asFile }
     }
@@ -579,7 +611,12 @@ tasks.register<JavaExec>("strict") {
     val compile = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileDebugKotlin")
     // Without compiling the tests: only what they use
     val testCompile = tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileDebugUnitTestKotlin").get()
-    val analyzed = files(testCompile.libraries, compile.map { it.libraries })
+    val deviceLibraries = neiroDevice.incoming.artifactView {
+        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-classes-jar")
+    }.files
+    val analyzed = files(testCompile.libraries, compile.map { it.libraries }, deviceLibraries)
+    // So GitHub sees that the checks on a phone still compile
+    dependsOn(":neiro:device:compileDebugKotlin", ":neiro:device:source:compileDebugKotlin")
     val options = compile.flatMap { it.compilerOptions.optIn }
     val freeOptions = compile.flatMap { it.compilerOptions.freeCompilerArgs }
     val jvmTarget = compile.flatMap { it.compilerOptions.jvmTarget }

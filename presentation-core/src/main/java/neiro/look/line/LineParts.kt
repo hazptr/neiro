@@ -204,8 +204,13 @@ internal object LineParts : LookParts() {
     override val dialogWindow = R.style.NeiroWindow_FadesIn
 
     @Composable
-    override fun empty(message: String, actions: List<EmptyScreenAction>?, modifier: Modifier): Boolean {
-        LineEmpty(message, actions, modifier)
+    override fun empty(
+        message: String,
+        actions: List<EmptyScreenAction>?,
+        modifier: Modifier,
+        content: (@Composable () -> Unit)?,
+    ): Boolean {
+        LineEmpty(message, actions, modifier, content)
         return true
     }
 
@@ -214,6 +219,8 @@ internal object LineParts : LookParts() {
         LineLoading(modifier)
         return true
     }
+
+    override val loadingAt = LINE_STATE_AT
 
     @Composable
     override fun pull(state: PullToRefreshState, refreshing: Boolean, behind: Dp, modifier: Modifier): Boolean {

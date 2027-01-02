@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.combineTransform
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -90,16 +91,18 @@ internal class TrackPageModel(
     private class Seen(val view: TrackView, val scan: ScanState, val results: ScanResults)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val seen = combine(scan.state, scan.results, door.flatMapLatest(scan::view)) { state, all, view ->
-        val door = view?.door ?: return@combine view?.let { Seen(it, state, all) }
-        val results = all.of(door)
-        // What else the scan went through isn't of this page
+    private val seen = combineTransform(scan.state, scan.results, door.flatMapLatest(scan::view)) { state, all, view ->
+        if (view == null) return@combineTransform emit(null)
+        // The lists follow in a moment
+        if (state is ScanState.Over && all.isOpen) return@combineTransform
+        val results = view.door?.let(all::of) ?: all
+        // Counted from the lists, as the scan's own numbers come apart from them and are of all it went through
         val over = (state as? ScanState.Over)?.let {
             val tracked = results.tracked.filter { it.at.toEpochMilliseconds() >= view.since }.map { it.series.id }
             val coming = results.picked.filter { one -> one.picks.any { !it.hasFailed } }.map { it.series.id }
             ScanState.Over((tracked + coming).toSet().size, results.ready.size, results.toCheck.size)
         }
-        Seen(view, over ?: state, results)
+        emit(Seen(view, over ?: state, results))
     }
 
     /** Null until it is known. */

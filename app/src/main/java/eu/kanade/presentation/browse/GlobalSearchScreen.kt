@@ -55,6 +55,7 @@ fun GlobalSearchScreen(
     ) { paddingValues ->
         GlobalSearchContent(
             items = state.filteredItems,
+            searched = state.items.keys,
             contentPadding = paddingValues,
             getManga = getManga,
             onClickSource = onClickSource,
@@ -67,6 +68,7 @@ fun GlobalSearchScreen(
 @Composable
 internal fun GlobalSearchContent(
     items: Map<Source, SearchItemResult>,
+    searched: Set<Source>,
     contentPadding: PaddingValues,
     getManga: @Composable (Manga) -> State<Manga>,
     onClickSource: (Source) -> Unit,
@@ -74,6 +76,10 @@ internal fun GlobalSearchContent(
     onLongClickItem: (Manga) -> Unit,
     fromSourceId: Long? = null,
 ) {
+    val checks = neiro.network.searchChecks(
+        loading = items.filterValues { it == SearchItemResult.Loading }.keys,
+        searched = searched,
+    )
     LazyColumn(
         contentPadding = contentPadding,
     ) {
@@ -90,7 +96,7 @@ internal fun GlobalSearchContent(
                 ) {
                     when (result) {
                         SearchItemResult.Loading -> {
-                            GlobalSearchLoadingResultItem()
+                            checks.Row(source) { GlobalSearchLoadingResultItem() }
                         }
                         is SearchItemResult.Success -> {
                             GlobalSearchCardRow(

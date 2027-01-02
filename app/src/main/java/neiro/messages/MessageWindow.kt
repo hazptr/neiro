@@ -1,5 +1,6 @@
 package neiro.messages
 
+import android.app.Activity
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
@@ -30,7 +31,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import neiro.ui.ComesAndGoes
 import neiro.ui.Toast
-import neiro.ui.pageFeet
+import neiro.ui.messageFoot
 import neiro.ui.toastPlace
 import tachiyomi.core.common.util.system.logcat
 
@@ -184,7 +185,7 @@ internal class MessageWindow(val activity: BaseActivity, private val onGone: (Me
     private fun follow() {
         val insets = ViewCompat.getRootWindowInsets(decor)
         val android = insets?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-        val under = pageFeet.filter { it.activity === activity }.maxOfOrNull { it.height() } ?: 0
+        val under = messageFoot(activity)
         bars = maxOf(bars, android, under)
         if (!isKeyboardMoving) keyboard = insets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
         foot = maxOf(bars, keyboard)

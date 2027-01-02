@@ -373,13 +373,15 @@ class MangaViewModel(
         updateChapters: Boolean,
     ) {
         try {
-            val update = updateMangaFromRemote(
-                source = sourceManager.getOrStub(manga.source),
-                manga = manga,
-                updateDetails = updateDetails,
-                updateChapters = updateChapters,
-                manualFetch = manualFetch,
-            )
+            val update = neiro.network.askingUser {
+                updateMangaFromRemote(
+                    source = sourceManager.getOrStub(manga.source),
+                    manga = manga,
+                    updateDetails = updateDetails,
+                    updateChapters = updateChapters,
+                    manualFetch = manualFetch,
+                )
+            }
                 .getOrThrow()
 
             if (manualFetch) {
