@@ -147,9 +147,9 @@ internal class Home(private val folder: File) {
 
     private suspend fun track(db: TestDatabase, series: Long, tracker: Long, entry: Long, comic: Comic) = db.exec(
         """
-        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, library_id, title, last_chapter_read,
-            total_chapters, status, score)
-        VALUES (?, ?, ?, '', ?, ?, ?, 0, 1, 0)
+        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, library_id, title, last_read_chapter,
+            total_chapters, last_read_volume, total_volumes, status, score)
+        VALUES (?, ?, ?, '', ?, ?, ?, 0, 0, 0, 1, 0)
         """,
         series,
         tracker,

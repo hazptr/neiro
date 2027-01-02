@@ -33,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import mihon.core.common.MangaOrdinal
 import mihon.data.cache.ChapterCache
 import neiro.uploads.SeriesLists
 import org.junit.jupiter.api.AfterEach
@@ -105,7 +106,7 @@ class ChapterAheadTest {
                     mangaId = 1,
                     url = "/$it",
                     name = "${it + 1}",
-                    number = "${it + 1}",
+                    number = MangaOrdinal.parse("${it + 1}"),
                     sourceOrder =
                     9L - it,
                 )

@@ -1,6 +1,7 @@
 package neiro.pins
 
 import io.kotest.matchers.shouldBe
+import neiro.chapters.chapterNumber
 import neiro.details.Edit
 import neiro.explorer.ExplorerModel
 import neiro.explorer.ExplorerSelection

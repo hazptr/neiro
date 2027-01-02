@@ -13,10 +13,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.util.lang.toTimestampString
-import kotlinx.datetime.TimeZoneContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Favorite
+import neiro.chapters.toNumber
 import neiro.look.CoverRow
 import neiro.look.LookIcon
 import neiro.look.dotted
@@ -71,12 +71,13 @@ fun historyRow(
         },
     ) {
         val readAt = remember(timeFormatter, history.readAt) {
-            history.readAt?.toTimestampString(timeFormatter, TimeZoneContext.System.currentTimeZone())?.takeIf {
+            history.readAt?.toTimestampString(timeFormatter)?.takeIf {
                 it.isNotEmpty()
             }
         }
-        val chapter = if (history.chapterNumber > -1) {
-            stringResource(MR.strings.display_mode_chapter, formatChapterNumber(history.chapterNumber))
+        val number = history.chapterNumber.toNumber()
+        val chapter = if (number > -1) {
+            stringResource(MR.strings.display_mode_chapter, formatChapterNumber(number))
         } else {
             null
         }

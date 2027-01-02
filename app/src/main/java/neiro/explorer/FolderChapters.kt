@@ -1,6 +1,7 @@
 package neiro.explorer
 
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
+import mihon.core.common.MangaOrdinal
 import neiro.downloads.withoutCbz
 import neiro.preview.languageTag
 import tachiyomi.domain.chapter.model.Chapter
@@ -67,12 +68,11 @@ object FolderChapters {
                 name = name,
                 scanlators = groups,
                 sourceOrder = index.toLong(),
+                volume = MangaOrdinal.Unknown,
+                number = MangaOrdinal.Unknown,
                 language = languageTag(language),
             )
         }
-        val numbered = chapters.zip(ChapterRecognition.parseChapterNumbers(title, chapters)) { chapter, numbering ->
-            chapter.copy(volume = numbering.volume, number = numbering.chapter)
-        }
-        return numbered.zip(ordered).toMap()
+        return ChapterRecognition.parseChapterNumbers(title, chapters).zip(ordered).toMap()
     }
 }

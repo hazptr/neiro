@@ -68,7 +68,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
         onEach(manga, onRefused) { tracker, _ ->
             status.on(tracker)?.let { to ->
                 {
-                    catchUp(manga.id, it, status)
+                    catchUp(tracker, manga.id, it, status)
                     tracker.setRemoteStatus(it, to)
                 }
             }
@@ -76,22 +76,17 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
 
     /**
      * Brings [entry], as it is on the list, to how far the series [mangaId] is read here if it's behind and [status]
-     * keeps that: a status before may have cleared it there.
+     * keeps that: a status before may have cleared it there. A server of one's own is left as it is, as it marks the
+     * chapters up to there read.
      */
-    private suspend fun catchUp(mangaId: Long, entry: DbTrack, status: ListStatus?) {
+    suspend fun catchUp(tracker: Tracker, mangaId: Long, entry: DbTrack, status: ListStatus?) {
+        if (siteOf(tracker.id) == null) return
         if (status in ListStatus.KEEPS_PLACE) {
             val here = ListEntry.atMost(ReadPlace.of(getChapters.await(mangaId)), entry)
             entry.last_chapter_read = maxOf(entry.last_chapter_read, here)
         }
         // Completed would set the place back to it
         if (entry.total_chapters < entry.last_chapter_read) entry.total_chapters = 0
-    }
-
-    /** [link] to be sent to [tracker] with [status], in its own numbers, as [setStatus] does it. */
-    suspend fun withReadHere(tracker: Tracker, link: Track, status: Long): Track {
-        val entry = listed(tracker, link) ?: return link
-        catchUp(link.mangaId, entry, ListStatus.of(tracker.getStatus(status)))
-        return entry.toDomainTrack(idRequired = false) ?: link
     }
 
     /**
@@ -200,6 +195,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
 suspend fun asListed(tracker: Tracker, link: Track): Track =
     ListChanges.listed(tracker, link)?.toDomainTrack(idRequired = false) ?: link
 
-/** For Mihon's own dialog: [ListChanges.withReadHere]. */
-suspend fun withReadHere(tracker: Tracker, link: Track, status: Long): Track =
-    Injekt.get<Application>().metroGraph<AutoTrackingGraph>().listChanges.withReadHere(tracker, link, status)
+/** For Mihon's own dialog: [ListChanges.catchUp], [status] in the numbers of [tracker]. */
+suspend fun catchUp(tracker: Tracker, entry: DbTrack, mangaId: Long, status: Long) =
+    Injekt.get<Application>().metroGraph<AutoTrackingGraph>().listChanges
+        .catchUp(tracker, mangaId, entry, ListStatus.of(tracker.getStatus(status)))

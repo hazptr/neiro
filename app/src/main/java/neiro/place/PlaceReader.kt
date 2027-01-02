@@ -97,7 +97,7 @@ class PlaceReader(
         val picked = last?.let { ChapterListFilter.picked(counted, settings, it.chapterId) }
         val shown = ChapterListFilter
             .readThrough(counted, settings, keepId = picked?.id ?: last?.chapterId, ::isLocked)
-            .sortedWith(getChapterSort(manga, sortDescending = false))
+            .sortedWith(getChapterSort(manga, listed, sortDescending = false))
         val downloaded = downloadedOnly.of(manga, shown)
         if (last == null || picked == null || picked.id == last.chapterId) {
             return Place.of(shown, all, opened, now, held).within(shown, downloaded)

@@ -10,7 +10,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZoneContext
 import neiro.data.db.NeiroSchema
 import neiro.data.db.NeiroTable
 import neiro.data.db.NeiroTables
@@ -385,7 +384,6 @@ class NeiroSchemaTest {
 
         MangaRepositoryImpl(
             t.database,
-            TimeZoneContext.System,
             t.edits,
         ).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
 
@@ -406,7 +404,6 @@ class NeiroSchemaTest {
 
         MangaRepositoryImpl(
             t.database,
-            TimeZoneContext.System,
             t.edits,
         ).deleteNonLibraryManga(listOf(1L), keepReadManga = false)
         t.manga(null, url = "/m/new")

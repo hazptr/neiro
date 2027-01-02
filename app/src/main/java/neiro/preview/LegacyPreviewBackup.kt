@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupExternalLink
 import eu.kanade.tachiyomi.data.backup.models.BackupExtraInfo
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import logcat.LogPriority
+import mihon.core.common.MangaOrdinal
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.ContentAccess
 
@@ -58,8 +59,8 @@ object LegacyPreviewBackup {
     }
 
     private fun BackupChapter.fill(meta: LegacyChapterMeta) {
-        if (volume == null) volume = meta.domainVolume
-        number = meta.numberOver(number)
+        if (volume == null) volume = meta.domainVolume?.toString()
+        number = meta.numberOver(number?.let(MangaOrdinal::parse))?.toString()
         scanlators = meta.scanlatorsOver(scanlators)
         if (language == null) language = meta.language?.lowercase()
         if (contentAccess == ContentAccess.Open.code) {

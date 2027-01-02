@@ -19,9 +19,10 @@ Any time is right for it, a release or Mihon's main branch. The longer it waits,
 scripts/sync-mihon.sh v0.22.0     # or: scripts/sync-mihon.sh main
 ```
 
-The script merges Mihon into the current branch. Merging, not rebasing, so history and release tags stay. When Mihon's version
-changed, it sets `neiro.properties` back to `release=1`. The **Mihon drift** workflow tries the merge with Mihon's main branch
-every week and lists the files that would conflict.
+The script merges Mihon into the current branch. Merging, not rebasing, so history and release tags stay. With conflicts it
+stops before the commit: resolve them, then `scripts/sync-mihon.sh --commit`. When Mihon's version changed, it sets
+`neiro.properties` back to `release=1`. The **Mihon drift** workflow tries the merge with Mihon's main branch every week and
+lists the files that would conflict, and Mihon's commits in the areas that are ours.
 
 Keep Mihon's change and put our call back. When you take a whole file of Mihon's, compare it with ours from before for lines of
 ours that went. Then:
@@ -60,6 +61,19 @@ question is answered on both sides, and few of Mihon's changes there are of use 
 No area has had its files of Mihon's deleted yet. Once one is ours whole, they are, and ours are written the way AGENTS.md says.
 Moving Mihon's file under our name is a first commit at most, never the end. Names that Android or a phone has stored stay:
 workers' classes, preference files, keys.
+
+### Mihon's changes in an area of ours
+
+`scripts/owned-areas.txt` has each area that is or becomes ours: its paths at Mihon, where its code is now (both, as Git follows
+a moved file and puts Mihon's lines into ours without a conflict), the commit of Mihon's looked at last, and what is still to
+come. An area without paths isn't taken yet.
+
+- `sync-mihon.sh` doesn't start while Mihon changed something there that nobody has looked at. Go through its commits: copied
+  with its test, or not needed, with a word why in the message of the commit that moves `seen` on. What can only be copied
+  after the merge, or belongs to a later step, gets an `open` line, which each merge shows again.
+- In the merge all of it stays as it was: files Mihon changed, those it has where we deleted them, and new ones of its own.
+  `--commit` refuses while anything there differs; `scripts/owned-areas put-back` takes that out.
+- It also stops when a file moved to a place the list doesn't have, by us or by Mihon.
 
 ## Rules for Mihon's files
 
@@ -159,13 +173,21 @@ Where a merge that takes Mihon's side loses or spoils something for users.
 
 | Where | What ours does |
 |---|---|
-| `TrackChapter.await` | No check against the stored chapter before the request. A list that is at the chapter or further is only taken over, or progress goes back and On hold becomes Reading |
+| `TrackChapter.await` | No check against the stored chapter before the request. A list that is at the chapter and the volume or further (`hasNewChapter`, `hasNewVolume`) is only taken over, or progress goes back and On hold becomes Reading |
 | `TrackChapter.setReadingDates`, `BaseTracker.setRemoteLastChapterRead` | A finish date that is there isn't replaced |
 | `AnilistApi`, `MyAnimeListApi`, `HikkaApi` | `SiteDates`: only a date changed here is sent, or a year alone is lost. So the dates in `AniListUpdateManga.graphql` aren't required |
 | `AnilistUtils.toTrack` | A year alone is read as 1 January, not as no date |
-| `HikkaApi.addUserManga` | Its PUT replaces the whole entry: note, volumes and dates go back as they were just before |
+| `HikkaApi.addUserManga` | Its PUT replaces the whole entry. Mihon sends note and volumes back as they were, ours the dates too. `SiteDates` is asked before `getRead`, which makes the site's dates the known ones |
+| `Tracker.updateWithRefresh` | For trackers without volumes `asListed` reads the list first, and a check the user is told of anyway shows no toast |
+| `TrackStatusSelectorViewModel.setStatus` | `catchUp` before `setRemoteStatus`: a status that keeps the chapters sends those read here. Not to Komga, Kavita and Suwayomi, which would mark them read |
+| `getChapterSort` | By number it goes by `NumberOrder`, not by Mihon's `Chapter.naturalSort`, which puts a chapter without a volume behind the last volume, where Continue and the reader pass it over |
+| `SyncChapterProgressWithTrack`, `MigrateMangaUseCase` | `isRecognizedNumber`, not only `number != null`: older versions stored -2 for none, which is below every chapter read |
+| `Manga.getComicInfo` | The details as the user sees them, not the source's |
+| `SmartSourceSearchEngine` | `neiroDefaults`, and a search for one name. Mihon's goes through all names by itself, ours by `SearchByName` |
 | `MyAnimeList.refresh` | Throws for an entry taken off the list, instead of adding it again |
-| `MUListItem.copyTo` | A wish-list entry has chapter 0 only where the site says 1 |
+| `AddTracks.bind` | Sends the chapters read up to the first one left out (`ReadPlace`), and the volume those reach, not the highest: too few are put right by the next one read, too many never |
+| `MUListItem.copyTo` | A wish-list entry has volume and chapter 0 only where the site says 1 or less, or the next update takes what was read there away |
+| `MangaUpdates.bind` | Only a 404 means "not on the list". Any other failure stops it, or the entry there is overwritten |
 | `MangaUpdatesApi.getSeriesRating` | Throws when the rating couldn't be read, or the next update deletes it |
 | `BangumiApi.statusLibManga` | Keeps `private` |
 | `ApolloExtensions.dataOrElse` | A request that failed is an error, not "not on the list". AniList's "Invalid token" is a login to be made again |
@@ -186,6 +208,13 @@ Where a merge that takes Mihon's side loses or spoils something for users.
 | `ReleaseServiceImpl`, `AppUpdateChecker` | Our repository, and the Next channel |
 
 The trackers' rows are held by `ListEntryTest`, `ReadChapterTest`, `TrackChapterTest`, `BaseTrackerTest` and `AnilistApiTest`.
+
+## Left out of Mihon
+
+| Mihon's | Why |
+|---|---|
+| 63a691cc9, `ComicInfo.xml` in the series' folder: the write in `Downloader.createComicInfoFiles`, and in `DownloadManager.deleteChapters` a folder with only that file counting as empty | Comes with the code that reads it, once downloads are ours. Until then `scripts/owned-areas.txt` shows it at each merge |
+| 7542439ae, the shared `applyFilters` of `ChapterFilter.kt` in `MangaViewModel` | A row would lose its other uploads, and the list would go by the stored settings, not by those in the page's state (`LockedFilterPreferencesTest`) |
 
 ## Take Mihon's once it has its own
 

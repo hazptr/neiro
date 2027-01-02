@@ -1,6 +1,8 @@
 package neiro.story
 
 import eu.kanade.presentation.util.formatChapterNumber
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import tachiyomi.domain.chapter.model.Chapter
 
 /** [title] without the "Chapter 12" it starts with, which the row shows as [number]; empty when it is only that. */

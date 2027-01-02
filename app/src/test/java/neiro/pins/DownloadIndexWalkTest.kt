@@ -5,6 +5,8 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import neiro.details.Edit
 import neiro.details.sourceTitle
 import neiro.downloads.Crash
@@ -164,7 +166,7 @@ class DownloadIndexWalkTest {
                 mangaId = id,
                 url = it.url,
                 name = it.name,
-                number = "${it.number}",
+                number = MangaOrdinal.parse("${it.number}"),
                 scanlators = listOfNotNull(it.group),
                 sourceOrder = i.toLong(),
             )

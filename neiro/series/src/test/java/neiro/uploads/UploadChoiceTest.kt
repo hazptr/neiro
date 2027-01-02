@@ -1,6 +1,7 @@
 package neiro.uploads
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import neiro.downloads.ChapterIdentity
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -27,8 +28,8 @@ class UploadChoiceTest {
         id = id,
         url = "/c/$id",
         name = name,
-        number = number?.toString(),
-        volume = volume,
+        number = number?.let(MangaOrdinal::of),
+        volume = volume?.let(MangaOrdinal::parse),
         language = language,
         scanlators = groups.toList(),
         sourceOrder = id,

@@ -21,7 +21,7 @@ class SeriesTracks(private val trackerManager: TrackerManager, private val login
                 trackerId = tracker.id,
                 site = siteOf(tracker.id),
                 status = track?.let { tracker.getStatus(it.status) },
-                place = track?.lastChapterRead,
+                place = track?.lastReadChapter,
                 score = track?.takeIf { it.score > 0 }?.let(tracker::displayScore),
             )
         }

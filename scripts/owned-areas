@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Keeps Mihon's changes out of what is Neiro's own by now, and says which they are (PORTING.md, "Owned areas").
+
+  scripts/owned-areas look <mihon commit>  Mihon's commits there that nobody has looked at yet: fails if there are any
+  scripts/owned-areas put-back             in a merge that isn't committed: everything there as it was before
+  scripts/owned-areas check                fails while anything there differs from before
+
+sync-mihon.sh and the drift workflow call it. The areas are in scripts/owned-areas.txt.
+"""
+import pathlib
+import re
+import subprocess
+import sys
+
+LIST = pathlib.Path(__file__).resolve().with_suffix(".txt")
+
+
+def git(*args, ok=(0,)):
+    run = subprocess.run(["git", *args], capture_output=True, text=True)
+    if run.returncode not in ok:
+        sys.exit(f"git {' '.join(args)}: {run.stderr.strip()}")
+    return run.stdout
+
+
+def names(*args):
+    return {name for name in git(*args).split("\0") if name}
+
+
+def areas():
+    found = []
+    for number, line in enumerate(LIST.read_text().splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        word, _, rest = line.partition(" ")
+        if word == "area":
+            found.append({"name": rest, "old": [], "new": [], "seen": None, "open": []})
+        elif word in ("old", "new", "open") and found and rest:
+            found[-1][word].append(rest)
+        elif word == "seen" and found and re.fullmatch(r"[0-9a-f]{7,40}", rest):
+            found[-1]["seen"] = rest
+        else:
+            sys.exit(f"{LIST.name}:{number}: {line}")
+    for area in found:
+        if area["old"] and not area["seen"]:
+            sys.exit(f"{LIST.name}: {area['name']} has no seen")
+    return found
+
+
+def is_in(name, paths):
+    return any(name == path or (path.endswith("/") and name.startswith(path)) for path in paths)
+
+
+def literal(paths):
+    return [f":(literal){path}" for path in paths]
+
+
+def moved(base, to):
+    """What was renamed from [base] to [to], old name to new."""
+    parts = git("diff", "-z", "-M", "-l0", "--diff-filter=R", "--name-status", base, to).split("\0")
+    return list(zip(parts[1::3], parts[2::3]))
+
+
+def look(mihon):
+    """Mihon's commits since the last look, and files that aren't where the list says."""
+    is_open = False
+    base = git("merge-base", "HEAD", mihon).strip()
+    for area in areas():
+        for line in area["open"]:
+            print(f"{area['name']}, still to come: {line}")
+        if not area["old"]:
+            continue
+        commits = git(
+            "log", "--no-merges", "--reverse", "--format=%h %s", f"{area['seen']}..{mihon}", "--", *literal(area["old"])
+        )
+        if commits:
+            is_open = True
+            print(f"{area['name']}: Mihon changed what is ours here")
+            print("".join(f"  {line}\n" for line in commits.splitlines()), end="")
+        ours = area["old"] + area["new"]
+        for old, new in moved(base, "HEAD"):
+            if is_in(old, area["old"]) and not is_in(new, ours):
+                is_open = True
+                print(f"{area['name']}: {old} is {new} now, which isn't in the list")
+        for old, new in moved(base, mihon):
+            if is_in(old, area["old"]) and not is_in(new, ours):
+                is_open = True
+                print(f"{area['name']}: Mihon moved {old} to {new}, which isn't in the list")
+    return not is_open
+
+
+def owned():
+    return [path for area in areas() for path in area["old"] + area["new"]]
+
+
+def put_back():
+    paths = literal(owned())
+    if not paths:
+        return
+    before = names("ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *[path[10:] for path in paths])
+    added = names("ls-files", "-z", "--", *paths) - before
+    if before:
+        git("checkout", "HEAD", "--", *literal(sorted(before)))
+    if added:
+        git("rm", "-q", "-f", "--", *literal(sorted(added)))
+
+
+def check():
+    paths = literal(owned())
+    if not paths:
+        return True
+    left = names("diff", "-z", "--name-only", "--no-renames", "HEAD", "--", *paths)
+    left |= names("ls-files", "-z", "--others", "--exclude-standard", "--", *paths)
+    for name in sorted(left):
+        print(f"Not as it was before: {name}")
+    return not left
+
+
+def main():
+    match sys.argv[1:]:
+        case ["look", mihon]:
+            return look(mihon)
+        case ["put-back"]:
+            put_back()
+            return check()
+        case ["check"]:
+            return check()
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main() else 1)

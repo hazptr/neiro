@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
+import mihon.core.common.MangaOrdinal
 import neiro.chapters.ChapterSheetState
 import neiro.chapters.GroupsSummary
 import neiro.preview.ChapterLanguage
@@ -56,7 +57,7 @@ class ChapterLinesTest {
         Chapter.create().copy(
             id = id,
             url = "/$id",
-            number = "$number",
+            number = MangaOrdinal.parse("$number"),
             language = language,
             scanlators = listOf("Group $id"),
             read = read,
@@ -119,7 +120,7 @@ class ChapterLinesTest {
     @Test
     fun `hidden chapters count as the list would have them`() {
         val uploads = listOf("1" to "a", "1" to "b", "2" to "a").mapIndexed { index, (number, group) ->
-            Chapter.create().copy(id = index + 1L, number = number, scanlators = listOf(group))
+            Chapter.create().copy(id = index + 1L, number = MangaOrdinal.parse(number), scanlators = listOf(group))
         }
         chaptersIn(uploads, ChapterUploads.Mode.ONE_PER_CHAPTER) shouldBe 2
         chaptersIn(uploads, ChapterUploads.Mode.ALL_UPLOADS) shouldBe 3

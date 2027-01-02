@@ -23,7 +23,7 @@ class LibraryLabelsTest {
             unreadCount = total - read,
             isLocal = false,
             sourceName = "",
-            sourceLanguage = "",
+            language = "",
             badges = LibraryItem.Badges(0, 0, false, ""),
         )
 

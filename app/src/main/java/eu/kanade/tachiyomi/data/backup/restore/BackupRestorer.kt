@@ -60,7 +60,6 @@ class BackupRestorer(
     private val backupDecoder: BackupDecoder,
     private val sourceManager: SourceManager,
     private val stubSourceRepository: StubSourceRepository,
-    private val timeZoneContext: TimeZoneContext,
     private val readingLog: neiro.readinglog.ReadingLog,
 ) {
 
@@ -308,7 +307,7 @@ class BackupRestorer(
         try {
             if (errors.isNotEmpty()) {
                 val file = context.createFileInCacheDir("mihon_restore_error.txt")
-                val timeZone = timeZoneContext.currentTimeZone()
+                val timeZone = TimeZoneContext.System.currentTimeZone()
 
                 file.bufferedWriter().use { out ->
                     errors.forEach { (time, message) ->

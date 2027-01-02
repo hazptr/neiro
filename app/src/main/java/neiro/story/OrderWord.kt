@@ -31,6 +31,8 @@ import mihon.icons.materialsymbols.rounded.Search
 import neiro.chapters.ChapterSettings
 import neiro.chapters.ChapterSheet
 import neiro.chapters.ChapterSheetSection
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.chapters.sortModeLabel
 import neiro.library.SeriesKey
 import neiro.look.AlertDialog

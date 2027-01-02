@@ -50,8 +50,8 @@ import eu.kanade.tachiyomi.util.system.copyToClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toJavaLocalDate
-import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
@@ -90,7 +90,7 @@ fun TrackInfoDialogHome(
     matched: Set<Long> = matchedOf(trackItems.firstNotNullOfOrNull { it.track?.mangaId }),
 ) {
     val look = appLook
-    val timeZone = LocalContext.current.appGraph.timeZoneContext.currentTimeZone()
+    val timeZone = TimeZoneContext.System.currentTimeZone()
     val name = stringResource(MR.strings.manga_tracking_tab)
     val isTablet = isTabletUi()
     Column(
@@ -284,7 +284,7 @@ private fun FactCell(fact: Fact, modifier: Modifier) = Column(
 
 @Composable
 private fun progress(track: Track): String {
-    val read = track.lastChapterRead.toInt()
+    val read = track.lastReadChapter.toInt()
     if (track.totalChapters <= 0) return grouped(read)
     return stringResource(MR.strings.neiro_track_progress, read, track.totalChapters)
 }

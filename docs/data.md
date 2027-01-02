@@ -29,7 +29,7 @@ The compiler doesn't check SQL in `NeiroDb.query`. When a migration of Mihon's r
 
 - `neiro_series_setting` and the kept chapters go by `manga.source_id` and `manga.remote_url`. With a renamed column, tables
   that name it are skipped.
-- `ScanStore` names columns of `manga` and `manga_track` (`ScanStoreTest`), `HomeData` reads `state_chapter_next_update` as an
+- `ScanStore` names `remote_number` of `chapter`, and columns of `manga` and `manga_track` (`ScanStoreTest`), `HomeData` reads `state_chapter_next_update` as an
   epoch day.
 - `DatabaseBindingsTest` opens databases of older Mihon versions through the real binding.
 

@@ -708,7 +708,7 @@ class SeriesTrackingTest {
         after(1)
         val entry = world.lists[2]!!.getValue(5)
         listOf(entry.score, entry.last_chapter_read, entry.status) shouldBe listOf(8.0, 80.0, 2L)
-        world.links.value.single().lastChapterRead shouldBe 80.0
+        world.links.value.single().lastReadChapter shouldBe 80.0
         said.shouldBeEmpty()
 
         world.broken += 2
@@ -723,9 +723,9 @@ class SeriesTrackingTest {
     fun `the score is of the furthest that has one, the status of the furthest of all`() = test {
         world.loggedIn.value = listOf(world.aniList, world.mal, world.shikimori)
         world.links.value = listOf(
-            world.link(1, 2, 5).copy(lastChapterRead = 30.0, status = 2),
-            world.link(1, 1, 6).copy(lastChapterRead = 12.0, score = 6.0),
-            world.link(1, 4, 7).copy(lastChapterRead = 20.0, score = 8.0),
+            world.link(1, 2, 5).copy(lastReadChapter = 30.0, status = 2),
+            world.link(1, 1, 6).copy(lastReadChapter = 12.0, score = 6.0),
+            world.link(1, 4, 7).copy(lastReadChapter = 20.0, score = 8.0),
         )
         val now = open().shouldBeInstanceOf<TrackState.Tracked>()
         now.points shouldBe 8

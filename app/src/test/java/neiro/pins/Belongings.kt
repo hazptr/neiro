@@ -6,6 +6,8 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import neiro.details.Edit
 import neiro.details.sourceTitle
 import neiro.library.SeriesKey
@@ -90,7 +92,7 @@ internal fun newChapter(id: Long, mangaId: Long, number: Int, group: String? = n
     mangaId = mangaId,
     url = "/c$id",
     name = "Chapter $number",
-    number = "$number",
+    number = MangaOrdinal.parse("$number"),
     scanlators = listOfNotNull(group),
     sourceOrder = 100L - number,
     dateFetch = Instant.fromEpochMilliseconds(id),
@@ -115,7 +117,7 @@ internal suspend fun PinnedApp.fill(id: Long) {
             "user_chapter_flags = 4 WHERE id = ?",
         id,
     )
-    now.tracks.upsert(Track(0, id, 2, 500, null, "Ember Peak", 1.0, 0, 1, 7.0, "", null, null, false))
+    now.tracks.upsert(Track(0, id, 2, 500, null, "Ember Peak", 0.0, 1.0, 0, 0, 1, 7.0, "", null, null, false))
     now.cover(id, "cover")
     data.edits.change(id) { it.copy(author = Edit("Somebody")) }
     data.exec("INSERT INTO excluded_scanlator(manga_id, scanlator) VALUES (?, 'Harbour')", id)

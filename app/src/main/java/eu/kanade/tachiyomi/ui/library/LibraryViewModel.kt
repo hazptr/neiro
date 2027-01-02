@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZoneContext
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
@@ -69,7 +68,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.applyFilter
-import tachiyomi.domain.source.model.legacyLang
+import tachiyomi.domain.source.model.legacyLangOf
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
@@ -96,7 +95,6 @@ class LibraryViewModel(
     private val sourceManager: SourceManager,
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
-    private val timeZoneContext: TimeZoneContext,
     private val trackerManager: TrackerManager,
     private val views: neiro.library.LibraryViews,
     private val updateFilter: neiro.updates.UpdateFilter,
@@ -167,8 +165,7 @@ class LibraryViewModel(
                     libraryItems
                 } else {
                     val queryNode = QueryNode.from(searchQuery)
-                    val timeZone = timeZoneContext.currentTimeZone()
-                    libraryItems.filter { queryNode.matches(it, timeZone) }
+                    libraryItems.filter { queryNode.matches(it) }
                 }
             }
 
@@ -442,13 +439,14 @@ class LibraryViewModel(
             libraryManga.map { manga ->
                 val source = sources.getValue(manga.manga.source)
                 val downloadCount = downloadCounts.getValue(manga.id)
+                val language = legacyLangOf(manga.manga.language ?: source.language)
                 LibraryItem(
                     libraryManga = manga,
                     downloadCount = downloadCount,
                     unreadCount = manga.unreadCount,
                     isLocal = manga.manga.isLocal(),
                     sourceName = source.name.lowercase(),
-                    sourceLanguage = source.legacyLang,
+                    language = language,
                     badges = LibraryItem.Badges(
                         downloadCount = if (preferences.downloadBadge) {
                             downloadCount
@@ -465,8 +463,8 @@ class LibraryViewModel(
                         } else {
                             false
                         },
-                        sourceLanguage = if (preferences.languageBadge) {
-                            source.legacyLang
+                        language = if (preferences.languageBadge) {
+                            language
                         } else {
                             ""
                         },

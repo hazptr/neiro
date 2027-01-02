@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import neiro.chapters.ChapterSettings
 import neiro.chapters.ReadPlace
+import neiro.chapters.chapterNumber
 import neiro.chapters.sortGroupRows
 import neiro.chapters.usualGroup
 import neiro.downloads.KeptRow

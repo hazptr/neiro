@@ -1,6 +1,7 @@
 package neiro.migration
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 
@@ -18,8 +19,8 @@ class MigrationPlanTest {
         id = id,
         url = "/c/$id",
         name = name,
-        number = number,
-        volume = volume,
+        number = number?.let(MangaOrdinal::parse),
+        volume = volume?.let(MangaOrdinal::parse),
         language = language,
         scanlators = groups.toList(),
         sourceOrder = order,

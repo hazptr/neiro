@@ -31,6 +31,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import mihon.core.common.MangaOrdinal
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
 import neiro.category.CategoryParents
@@ -225,7 +226,7 @@ class TrackingWorld(
     private val getChapters = mockk<GetChaptersByMangaId> {
         coEvery { await(any(), any()) } answers {
             val id = firstArg<Long>()
-            listOf(Chapter.create().copy(read = id !in unread, number = "${readTo[id] ?: 0.0}"))
+            listOf(Chapter.create().copy(read = id !in unread, number = MangaOrdinal.parse("${readTo[id] ?: 0.0}")))
         }
     }
     private val getLibrary = mockk<GetLibraryManga> {
@@ -442,7 +443,7 @@ class TrackingWorld(
     }
 
     fun link(mangaId: Long, tracker: Long, remoteId: Long, isPrivate: Boolean = false) =
-        Track(0, mangaId, tracker, remoteId, null, "", 0.0, 0, 1, 0.0, "", null, null, isPrivate)
+        Track(0, mangaId, tracker, remoteId, null, "", 0.0, 0.0, 0, 0, 1, 0.0, "", null, null, isPrivate)
 
     fun manga(id: Long, vararg ids: Pair<MangaTracker, String>, called: String = "Harbour") = Manga.create().copy(
         id = id,
@@ -491,8 +492,8 @@ class TrackingWorld(
 
     private suspend fun putLink(link: Track) = base.exec(
         """
-        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
-            total_chapters, status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0)
+        INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_read_chapter,
+            total_chapters, last_read_volume, total_volumes, status, score, private) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0, 0, 0)
         """,
         link.mangaId,
         link.trackerId,

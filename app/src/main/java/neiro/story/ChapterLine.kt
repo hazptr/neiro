@@ -52,6 +52,7 @@ import mihon.icons.materialsymbols.rounded.Lock
 import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.roundedfilled.Bookmark
 import mihon.icons.materialsymbols.roundedfilled.MusicNote
+import neiro.chapters.chapterNumber
 import neiro.look.ChapterNumber
 import neiro.look.CoverColors
 import neiro.look.LookIcon

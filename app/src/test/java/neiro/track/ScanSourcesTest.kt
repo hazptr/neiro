@@ -107,7 +107,10 @@ class ScanSourcesTest {
     private val tracks = mockk<TrackRepository> {
         coEvery { getTracks() } coAnswers {
             base.rows("SELECT manga_id, tracker_id, private FROM manga_track", 3).map { (id, on, isPrivate) ->
-                Track(0, id!!.toLong(), on!!.toLong(), 1, null, "", 0.0, 0, 1, 0.0, "", null, null, isPrivate == "1")
+                Track(
+                    0, id!!.toLong(), on!!.toLong(), 1, null, "", 0.0, 0.0, 0, 0, 1, 0.0, "", null, null,
+                    isPrivate == "1",
+                )
             }
         }
         coEvery { getTracksByMangaId(any()) } coAnswers { getTracks().filter { it.mangaId == firstArg<Long>() } }
@@ -236,9 +239,9 @@ class ScanSourcesTest {
     private suspend fun link(id: Long, tracker: Long, isPrivate: Boolean = false) {
         val _ = base.exec(
             """
-            INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_chapter_read,
-                total_chapters, status, score, private)
-            VALUES (?, ?, 1, '', '', 0, 0, 0, 0, ?)
+            INSERT INTO manga_track(manga_id, tracker_id, remote_id, remote_url, title, last_read_chapter,
+                total_chapters, last_read_volume, total_volumes, status, score, private)
+            VALUES (?, ?, 1, '', '', 0, 0, 0, 0, 0, 0, ?)
             """.trimIndent(),
             id,
             tracker,

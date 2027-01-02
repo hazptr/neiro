@@ -34,7 +34,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.datetime.TimeZoneContext
 import mihon.data.database.DatabaseRepositoryImpl
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroSchema
@@ -91,7 +90,7 @@ class RelatedTitlesStoreTest {
     fun setUp() = runTest {
         t = TestDatabase()
         database = t.database
-        repository = MangaRepositoryImpl(database, TimeZoneContext.System, t.edits)
+        repository = MangaRepositoryImpl(database, t.edits)
         store = RelatedTitlesStore(t.db, database, repository, t.edits, scope)
         series = local("/series", "Series")
     }
@@ -762,7 +761,7 @@ class RelatedTitlesStoreTest {
             opened.triggers() shouldBe APP_TRIGGERS
             opened.column("PRAGMA foreign_key_check").shouldBeEmpty()
 
-            val repository = MangaRepositoryImpl(opened.database, TimeZoneContext.System, opened.edits)
+            val repository = MangaRepositoryImpl(opened.database, opened.edits)
             val store = RelatedTitlesStore(opened.db, opened.database, repository, opened.edits, scope)
             val first = repository.insertNetworkManga(
                 listOf(Manga.create().copy(source = SOURCE_ID, url = "/first", title = "First")),

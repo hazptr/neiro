@@ -1,6 +1,7 @@
 package neiro.uploads
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import neiro.uploads.ChapterListFilter.Settings
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -10,7 +11,7 @@ class ChapterListFilterTest {
     private fun chapter(id: Long, number: Double, language: String, group: String, url: String = "/c/$id") =
         Chapter.create().copy(
             id = id,
-            number = number.toString(),
+            number = MangaOrdinal.parse(number.toString()),
             language = language,
             scanlators = listOf(group),
             url = url,

@@ -6,7 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.TimeZoneContext
+import mihon.core.common.MangaOrdinal
 import neiro.db.TestDatabase
 import org.junit.jupiter.api.Test
 import tachiyomi.data.chapter.ChapterRepositoryImpl
@@ -40,7 +40,7 @@ class ChapterListCountsTest {
 
     /** What the badge counts and how many rows Updates has, for a series with an upload of each of [numbers]. */
     private fun shownOf(numbers: List<String>): Pair<Long, Int> = TestDatabase().use { data ->
-        val mangas = MangaRepositoryImpl(data.database, TimeZoneContext.System, data.edits)
+        val mangas = MangaRepositoryImpl(data.database, data.edits)
         val chapters = ChapterRepositoryImpl(data.database)
         val shown = ShownUploads({ one }, flowOf(Unit), mangas, chapters, data.db)
         val settings: suspend (List<Manga>) -> Map<Long, ChapterListFilter.Settings> =
@@ -53,7 +53,7 @@ class ChapterListCountsTest {
                 Chapter.create().copy(
                     mangaId = 1,
                     url = "/$number",
-                    number = number,
+                    number = MangaOrdinal.parse(number),
                     scanlators = listOf("Group $index"),
                 )
             }

@@ -13,7 +13,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.TimeZoneContext
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -55,7 +55,6 @@ class MigratedRowsTest {
         libraryPreferences = mockk {
             every { markDuplicateReadChapterAsRead } returns mockk { every { get() } returns emptySet() }
         },
-        timeZoneContext = TimeZoneContext.System,
     )
 
     @BeforeEach
@@ -94,7 +93,7 @@ class MigratedRowsTest {
         mangaId = 99,
         url = "/old/$number",
         name = "Chapter $number",
-        number = "$number",
+        number = MangaOrdinal.parse("$number"),
         scanlators = listOf("Alpha"),
         read = read,
         bookmark = read,

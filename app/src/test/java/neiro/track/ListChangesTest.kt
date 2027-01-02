@@ -1,6 +1,7 @@
 package neiro.track
 
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.matchers.shouldBe
@@ -10,6 +11,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerializationException
+import mihon.core.common.MangaOrdinal
 import neiro.network.Refused
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
@@ -86,12 +88,13 @@ class ListChangesTest {
         },
         mockk {
             coEvery { await(any(), any()) } answers {
-                (1..here).map { Chapter.create().copy(number = "$it", read = true) }
+                (1..here).map { Chapter.create().copy(number = MangaOrdinal.parse("$it"), read = true) }
             }
         },
     )
 
-    private fun link(tracker: Long) = Track(0, 1, tracker, 5, null, "", 50.0, 50, 10, 0.0, "", null, null, false)
+    private fun link(tracker: Long) =
+        Track(0, 1, tracker, 5, null, "", 0.0, 50.0, 0, 50, 10, 0.0, "", null, null, false)
 
     private val manga = Manga.create()
 
@@ -175,7 +178,11 @@ class ListChangesTest {
     @Test
     fun `a status set on one tracker does the same`() = runBlocking<Unit> {
         here = 24
-        suspend fun place(status: Long) = changes.withReadHere(full, link(1), status).lastChapterRead
+        suspend fun place(status: Long): Double {
+            val entry = asListed(full, link(1)).toDbTrack()
+            changes.catchUp(full, 1, entry, ListStatus.of(full.getStatus(status)))
+            return entry.last_chapter_read
+        }
         place(10) shouldBe 24.0
         // One only it has
         place(99) shouldBe 0.0
@@ -188,13 +195,22 @@ class ListChangesTest {
     }
 
     @Test
+    fun `a status set on a server of one's own marks nothing read there`() = runBlocking<Unit> {
+        here = 24
+        val komga = tracker(6, listOf(MR.strings.reading), listOf(0.0))
+        val entry = link(6).toDbTrack().apply { last_chapter_read = 3.0 }
+        changes.catchUp(komga, 1, entry, ListStatus.READING)
+        entry.last_chapter_read shouldBe 3.0
+    }
+
+    @Test
     fun `one thing changed goes out with the rest as the list has it`() = runBlocking<Unit> {
         val since = TrackDate.Day(LocalDate(2019, 1, 1))
         there.started_reading_date = since
         there.last_chapter_read = 80.0
         val sent = asListed(full, link(1))
         sent.startDate shouldBe since
-        sent.lastChapterRead shouldBe 80.0
+        sent.lastReadChapter shouldBe 80.0
         // Not known, so as the app has it
         silent += 1
         asListed(full, link(1)) shouldBe link(1)

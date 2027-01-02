@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.ui.manga.ChapterList
+import neiro.chapters.chapterNumber
 import neiro.look.localDigits
 import neiro.preview.knownNumber
 import neiro.scroll.ScrollLabels

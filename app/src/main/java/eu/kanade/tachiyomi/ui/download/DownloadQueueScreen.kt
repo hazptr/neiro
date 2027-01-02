@@ -43,6 +43,7 @@ import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.FormatListNumbered
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import neiro.chapters.NumberOrder
 import neiro.look.SmallExtendedFloatingActionButton
 import neiro.look.lookTitle
 import tachiyomi.i18n.MR
@@ -126,7 +127,7 @@ fun DownloadQueueScreen(viewModel: DownloadQueueViewModel = metroViewModel()) {
                                         icon = MaterialSymbols.Rounded.ArrowDownward,
                                         onClick = {
                                             viewModel.reorderQueue(
-                                                { it.chapter.dateUpload },
+                                                compareBy { it.chapter.dateUpload },
                                                 true,
                                             )
                                             closeMenu()
@@ -137,7 +138,7 @@ fun DownloadQueueScreen(viewModel: DownloadQueueViewModel = metroViewModel()) {
                                         icon = MaterialSymbols.Rounded.ArrowUpward,
                                         onClick = {
                                             viewModel.reorderQueue(
-                                                { it.chapter.dateUpload },
+                                                compareBy { it.chapter.dateUpload },
                                                 false,
                                             )
                                             closeMenu()
@@ -154,7 +155,7 @@ fun DownloadQueueScreen(viewModel: DownloadQueueViewModel = metroViewModel()) {
                                         icon = MaterialSymbols.Rounded.ArrowUpward,
                                         onClick = {
                                             viewModel.reorderQueue(
-                                                { it.chapter.chapterNumber },
+                                                compareBy(NumberOrder.plain) { it.chapter },
                                                 false,
                                             )
                                             closeMenu()
@@ -165,7 +166,7 @@ fun DownloadQueueScreen(viewModel: DownloadQueueViewModel = metroViewModel()) {
                                         icon = MaterialSymbols.Rounded.ArrowDownward,
                                         onClick = {
                                             viewModel.reorderQueue(
-                                                { it.chapter.chapterNumber },
+                                                compareBy(NumberOrder.plain) { it.chapter },
                                                 true,
                                             )
                                             closeMenu()

@@ -4,9 +4,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoNumber
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
+import neiro.chapters.toChapterNumber
 import neiro.downloads.ChapterIdentity
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.chapter.model.toChapterNumber
 
 /**
  * An upload the reader picked for its chapter, by its [url]. The rest finds the same groups' new upload of the chapter
@@ -33,7 +35,7 @@ data class UploadPick(
     companion object {
         fun of(chapter: Chapter) = UploadPick(
             url = chapter.url,
-            number = chapter.number,
+            number = chapter.number?.toString(),
             volume = ChapterIdentity.volumeOf(chapter),
             language = ChapterIdentity.languageOf(chapter, null),
             groups = ChapterIdentity.groupKeys(chapter).sorted(),

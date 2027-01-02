@@ -5,11 +5,11 @@ import app.cash.sqldelight.db.SqlCursor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 import neiro.chapters.ReadPlace
+import neiro.chapters.toChapterNumber
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.details.SeriesEditStore
 import neiro.trackers.siteOf
-import tachiyomi.domain.chapter.model.toChapterNumber
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.MangaStatus
 import kotlin.time.Duration.Companion.days

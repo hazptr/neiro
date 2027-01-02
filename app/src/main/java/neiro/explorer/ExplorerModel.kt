@@ -1,6 +1,8 @@
 package neiro.explorer
 
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.downloads.FileEntry
 import neiro.downloads.FolderRef
 import neiro.downloads.KeptRow

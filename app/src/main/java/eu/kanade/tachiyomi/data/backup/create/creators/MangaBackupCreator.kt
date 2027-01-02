@@ -29,7 +29,6 @@ class MangaBackupCreator(
     private val categoryRepository: CategoryRepository,
     private val historyRepository: HistoryRepository,
     private val trackRepository: TrackRepository,
-    private val timeZoneContext: TimeZoneContext,
     private val seriesEdits: neiro.details.SeriesEditBackup,
 ) {
 
@@ -75,7 +74,7 @@ class MangaBackupCreator(
             }
 
             if (options.tracking) {
-                val timeZone = timeZoneContext.currentTimeZone()
+                val timeZone = TimeZoneContext.System.currentTimeZone()
                 mangaObject.tracking = tracksByMangaId[manga.id]
                     .orEmpty()
                     .map { it.toBackupTracking(timeZone) }

@@ -41,8 +41,17 @@ readDuration
 FROM historyView
 WHERE historyView.readAt IS NOT NULL
 AND maxReadAtChapterId = historyView.chapterId
--- Neiro: also those the user gave such a title
-AND (lower(historyView.title) LIKE ('%' || :query || '%') OR mangaId IN :editedIds)
+AND (
+    lower(historyView.title) LIKE ('%' || :query || '%')
+    OR EXISTS (
+        SELECT 1
+        FROM manga, json_each(manga.remote_alt_titles) T
+        WHERE manga.id = historyView.mangaId
+        AND lower(T.value) LIKE ('%' || :query || '%')
+    )
+    -- Neiro: also those the user gave such a title
+    OR mangaId IN :editedIds
+)
 ORDER BY readAt DESC;
 
 getLatestHistory:

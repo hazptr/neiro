@@ -3,6 +3,7 @@ package neiro.preview
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import neiro.details.details
 import neiro.downloads.KeptRow
 import org.junit.jupiter.api.Test
@@ -139,8 +140,8 @@ class PreviewMetaTest {
             hasMusic = true,
         )
         // Chapter.create() leaves the numbers "nan", which means unknown
-        Chapter.create().volume shouldBe Chapter.NAN
-        chapterRow(Chapter.create().copy(number = "12", volume = "2"), 0) { null }.let {
+        Chapter.create().volume shouldBe null
+        chapterRow(Chapter.create().copy(number = MangaOrdinal("12"), volume = MangaOrdinal("2")), 0) { null }.let {
             it.number shouldBe "12"
             it.volume shouldBe "2"
             it.locked shouldBe false

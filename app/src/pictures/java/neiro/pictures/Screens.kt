@@ -97,6 +97,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import mihon.app.di.appGraph
+import mihon.core.common.MangaOrdinal
 import mihon.core.navigation.rememberNavigator
 import mihon.presentation.core.util.isTabletUi
 import neiro.browse.BrowseActions
@@ -522,7 +523,9 @@ private fun trackOn(id: Long, title: String = Shelf.reading.title) = Track(
     remoteId = id,
     libraryId = null,
     title = title,
-    lastChapterRead = 14.0,
+    lastReadVolume = 0.0,
+    lastReadChapter = 14.0,
+    totalVolumes = 0,
     totalChapters = 47,
     status = 1,
     score = 8.0,
@@ -1154,7 +1157,7 @@ internal fun History(message: String?, action: String? = null) {
                     chapterId = at.toLong(),
                     mangaId = series.id,
                     title = series.title,
-                    chapterNumber = if (at == 5) -1.0 else 14.5 + at * 40,
+                    chapterNumber = MangaOrdinal("${14 + at * 40}", "5").takeIf { at != 5 },
                     readAt = Shelf.now - (at * 7).hours,
                     readDuration = 60_000,
                     coverData = series.asMangaCover().copy(isMangaFavorite = at != 3),

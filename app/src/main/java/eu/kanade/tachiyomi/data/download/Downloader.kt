@@ -6,7 +6,9 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.domain.manga.model.forChapter
 import eu.kanade.domain.manga.model.getComicInfo
+import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.library.LibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
@@ -49,7 +51,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.datetime.TimeZoneContext
 import logcat.LogPriority
 import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
@@ -96,7 +97,6 @@ class Downloader(
     private val chapterAudio: ChapterAudioSupport,
     private val store: DownloadStore,
     private val notifier: DownloadNotifier,
-    private val timeZoneContext: TimeZoneContext,
     private val neiroQueue: neiro.downloads.DownloadQueue,
     private val chapterFiles: neiro.downloads.ChapterFiles,
 ) {
@@ -532,13 +532,7 @@ class Downloader(
 
             val music = chapterAudio.download(tmpDir, download, pageList)
 
-            createComicInfoFile(
-                tmpDir,
-                download.manga,
-                download.chapter,
-                download.source,
-                music,
-            )
+            createComicInfoFile(tmpDir, download.manga, download.chapter, download.source, music)
 
             // Only rename the directory if it's downloaded
             neiro.migration.DownloadFolders.series(provider, download.source, download.manga.sourceTitle) {
@@ -751,32 +745,34 @@ class Downloader(
     }
 
     /**
-     * Creates a ComicInfo.xml file inside the given directory.
+     * Creates a ComicInfo.xml file for the chapter. Neiro leaves out Mihon's one for its entry, in the series' folder
+     * (scripts/owned-areas.txt).
      */
     private suspend fun createComicInfoFile(
-        dir: UniFile,
+        chapterDir: UniFile,
         manga: Manga,
         chapter: Chapter,
         source: HttpSource,
         music: ComicInfo.Music?,
     ) {
         val categories = getCategories.await(manga.id).map { it.name.trim() }.takeUnless { it.isEmpty() }
-        val urls = getTracks.await(manga.id)
-            .mapNotNull { track ->
-                track.remoteUrl.takeUnless { url -> url.isBlank() }?.trim()
-            }
-            .plus(source.getChapterUrl(chapter.toSChapter()).trim())
-            .distinct()
+        val trackUrls = getTracks.await(manga.id).map { it.remoteUrl.trim() }.filter { it.isNotEmpty() }
+        val mangaUrl = runCatching { source.getMangaUrl(manga.toSManga()) }.getOrNull()
+        val urls = trackUrls + listOfNotNull(mangaUrl) + manga.externalLinks.map { it.url }
 
-        val comicInfo = getComicInfo(
-            manga,
-            chapter,
-            urls,
-            categories,
-            source.name,
-            timeZoneContext.currentTimeZone(),
+        val mangaInfo = manga.getComicInfo(urls, categories, source.name)
+        val chapterInfo = mangaInfo.forChapter(
+            chapter = chapter,
+            urls = listOf(source.getChapterUrl(chapter.toSChapter()).trim()) + urls,
+            pageCount = chapterDir.listFiles().orEmpty().count { file ->
+                file.name != COMIC_INFO_FILE && music?.tracks.orEmpty().none { it.file == file.name }
+            },
         ).copy(music = music)
 
+        writeComicInfo(chapterDir, chapterInfo)
+    }
+
+    private fun writeComicInfo(dir: UniFile, comicInfo: ComicInfo) {
         // Remove the old file
         dir.findFile(COMIC_INFO_FILE)?.delete()
         neiro.downloads.StorageWrites.file(context, dir, COMIC_INFO_FILE).openOutputStream().use {

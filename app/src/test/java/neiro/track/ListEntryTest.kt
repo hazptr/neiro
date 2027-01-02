@@ -24,7 +24,6 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMOAuth
-import eu.kanade.tachiyomi.data.track.timeZoneContext
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -46,6 +45,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
+import mihon.core.common.MangaOrdinal
 import neiro.network.FailedAnswers
 import neiro.network.Refused
 import neiro.series.FakeSharedPreferences
@@ -93,7 +93,6 @@ class ListEntryTest {
         networkHelper = lazy { mockk { every { client } returns this@ListEntryTest.client } },
         addTracks = lazy { mockk() },
         upsertTrack = lazy { mockk() },
-        timeZoneContext = timeZoneContext("Asia/Tokyo"),
     )
     private val json = Json {
         ignoreUnknownKeys = true
@@ -110,7 +109,9 @@ class ListEntryTest {
         },
         getChapters = mockk {
             coEvery { await(1, any()) } returns
-                read.map { (number, read) -> Chapter.create().copy(number = "$number", read = read) }
+                read.map { (number, read) ->
+                    Chapter.create().copy(number = MangaOrdinal.parse("$number"), read = read)
+                }
         },
         getHistory = mockk {
             coEvery { await(1) } returns listOf(History.create().copy(readAt = Instant.fromEpochMilliseconds(DAY)))
@@ -162,10 +163,11 @@ class ListEntryTest {
             Shikimori(dependencies, json).apply { saveToken(SMOAuth("token", later, 0, "again")) },
             Shikimori.ON_HOLD,
             {
-                200 to """{"data":{"mangas":[{"id":"7","url":"u","name":"Harbour","chapters":0,
-                    "userRate":{"id":"70","chapters":12,"status":"on_hold","score":80}}]}}"""
+                200 to """{"data":{"mangas":[{"id":"7","url":"u","name":"Harbour","volumes":0,"chapters":0,
+                    "userRate":{"id":"70","volumes":0,"chapters":12,"status":"on_hold","score":80}}]}}"""
             },
-            200 to """{"data":{"mangas":[{"id":"7","url":"u","name":"Harbour","chapters":0,"userRate":null}]}}""",
+            200 to
+                """{"data":{"mangas":[{"id":"7","url":"u","name":"Harbour","volumes":0,"chapters":0,"userRate":null}]}}""",
         ),
         Case(
             MyAnimeList(dependencies, json).apply { saveOAuth(MALOAuth("again", "token", 0, later)) },
@@ -290,7 +292,7 @@ class ListEntryTest {
                 listEntry.link(case.tracker, entry(case.tracker), 1)
                 writes().shouldBeEmpty()
                 val track = stored.single()
-                listOf(track.status, track.lastChapterRead, track.score) shouldBe listOf(case.onHold, 12.0, 80.0)
+                listOf(track.status, track.lastReadChapter, track.score) shouldBe listOf(case.onHold, 12.0, 80.0)
                 track.title shouldBe "Harbour"
                 track.remoteId shouldBe 7
                 // Read on from there it stays private
@@ -366,7 +368,7 @@ class ListEntryTest {
         // Changed on the site since the app last saw it
         there = hikkaRead(note = null, volumes = 4, rereads = 3, start = 172_800, end = 259_200)
         sent { last_chapter_read = 14.0 }.filterKeys { it != "chapters" } shouldBe Json.parseToJsonElement(
-            """{"note":null,"volumes":4,"rereads":3,"score":8,"status":"reading","start_date":172800,"end_date":259200}""",
+            """{"note":"","volumes":4,"rereads":3,"score":8,"status":"reading","start_date":172800,"end_date":259200}""",
         ).jsonObject
 
         // Changed or taken away here
@@ -402,7 +404,7 @@ class ListEntryTest {
         )
         val sent = Json.parseToJsonElement(writes().single().second).jsonObject
         listOf("note", "volumes", "rereads", "start_date").map { sent[it].toString() } shouldBe
-            listOf("null", "0", "0", "${DAY / 1000}")
+            listOf("\"\"", "0", "0", "${DAY / 1000}")
     }
 
     private fun malStatus(start: String?) = """{"is_rereading":false,"status":"reading","num_chapters_read":12,"score":8
@@ -411,14 +413,33 @@ class ListEntryTest {
     @Test
     fun `chapters read on the wish list count, unless it's the one every entry there has`() = runBlocking<Unit> {
         val case = cases().first { it.tracker is MangaUpdates }
-        listOf(40 to 40.0, 1 to 0.0).forEach { (there, place) ->
+        // The site gives each new entry volume 1 and chapter 1, or 0
+        listOf(
+            (3 to 40) to (3.0 to 40.0),
+            (1 to 1) to (0.0 to 0.0),
+            (3 to 1) to (3.0 to 0.0),
+        ).forEach { (there, place) ->
             answer = { url ->
                 val isRating = url.encodedPath.endsWith("rating")
-                if (isRating) 404 to "{}" else 200 to """{"list_id":1,"status":{"chapter":$there}}"""
+                val status = """{"volume":${there.first},"chapter":${there.second}}"""
+                if (isRating) 404 to "{}" else 200 to """{"list_id":1,"status":$status}"""
             }
             val entry = entry(case.tracker)
             ListEntry.readList(case.tracker, entry) shouldBe true
-            entry.last_chapter_read shouldBe place
+            (entry.last_volume_read to entry.last_chapter_read) shouldBe place
+        }
+    }
+
+    @Test
+    fun `a pick on MangaUpdates isn't added anew while the list can't be read`() = runBlocking<Unit> {
+        val tracker = cases().map { it.tracker }.first { it is MangaUpdates }
+        listOf(500 to "", 429 to "", 401 to "{}", 200 to "<html>").forEach { failure ->
+            withClue(failure) {
+                requests.clear()
+                answer = { failure }
+                shouldThrow<Exception> { tracker.bind(entry(tracker), hasReadChapters = true) }
+                writes().shouldBeEmpty()
+            }
         }
     }
 
@@ -520,7 +541,7 @@ class ListEntryTest {
         }
         listEntry.link(tracker, entry(tracker), 1)
         sent shouldBe listOf(Triple(3.0, tracker.day(1), true))
-        stored.single().lastChapterRead shouldBe 3.0
+        stored.single().lastReadChapter shouldBe 3.0
 
         // Linked meanwhile
         listEntry.link(tracker, entry(tracker), 1)

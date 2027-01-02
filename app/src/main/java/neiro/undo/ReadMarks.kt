@@ -12,7 +12,10 @@ import eu.kanade.domain.download.interactor.DeleteDownload
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.model.AutoTrackState
+import eu.kanade.domain.track.model.hasNewChapter
+import eu.kanade.domain.track.model.hasNewVolume
 import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +38,8 @@ import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.model.ReadingProgress
+import tachiyomi.domain.chapter.model.toReadingProgress
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.manga.repository.MangaRepository
@@ -63,6 +68,7 @@ class ReadMarks(
     private val refreshTracks: RefreshTracks,
     private val getTracks: GetTracks,
     private val trackChapter: TrackChapter,
+    private val trackers: TrackerManager,
     private val trackPreferences: TrackPreferences,
     private val autoTracking: AutoTracking,
     private val shown: ShownUploads,
@@ -184,19 +190,24 @@ class ReadMarks(
         now(rest.delete).filter { it.read }.groupBy { it.mangaId }.forEach { (mangaId, chapters) ->
             deleteDownload.awaitAll(mangaRepository.getMangaById(mangaId), *chapters.toTypedArray())
         }
-        val last = now(rest.track).filter { it.read }.maxByOrNull { it.chapterNumber } ?: return
-        track(last.mangaId, last.chapterNumber, rest.at?.let(Instant::fromEpochMilliseconds) ?: Clock.System.now())
+        val read = now(rest.track).filter { it.read }
+        val mangaId = read.firstOrNull()?.mangaId ?: return
+        track(mangaId, read.toReadingProgress(), rest.at?.let(Instant::fromEpochMilliseconds) ?: Clock.System.now())
     }
 
     /** What the series page does in Mihon, which stops when the page closes. */
-    private suspend fun track(mangaId: Long, number: Double, readAt: Instant) {
+    private suspend fun track(mangaId: Long, progress: ReadingProgress, readAt: Instant) {
         refreshTracks.await(mangaId).forEach { (tracker, e) ->
             logcat(LogPriority.ERROR, e) { "Failed to refresh track data mangaId=$mangaId for service ${tracker?.id}" }
             tracker?.let { toast(context.stringResource(MR.strings.track_error, it.name, e.message.orEmpty())) }
         }
-        if (getTracks.await(mangaId).none { number > it.lastChapterRead }) return
-        trackChapter.await(context, mangaId, number, readAt = readAt)
-        toast(context.stringResource(MR.strings.trackers_updated_summary, number.toInt()))
+        val links = getTracks.await(mangaId).mapNotNull { link -> trackers.get(link.trackerId)?.let { link to it } }
+        val hasNewChapter = links.any { (link, tracker) -> progress.hasNewChapter(link, tracker) }
+        if (!hasNewChapter && links.none { (link, tracker) -> progress.hasNewVolume(link, tracker) }) return
+        trackChapter.await(context, mangaId, progress, readAt = readAt)
+        if (hasNewChapter) {
+            toast(context.stringResource(MR.strings.trackers_updated_summary, (progress.number ?: 0.0).toInt()))
+        }
     }
 
     private suspend fun toast(text: String) {

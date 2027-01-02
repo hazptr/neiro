@@ -1,6 +1,7 @@
 package neiro.pins
 
 import io.kotest.matchers.shouldBe
+import neiro.chapters.chapterNumber
 import neiro.downloads.FileEntry
 import neiro.downloads.address
 import neiro.downloads.validNames

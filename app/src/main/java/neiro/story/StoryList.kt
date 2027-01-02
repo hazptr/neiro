@@ -2,6 +2,8 @@ package neiro.story
 
 import androidx.compose.runtime.Immutable
 import eu.kanade.tachiyomi.ui.manga.ChapterList
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.place.SeriesStand
 import neiro.uploads.ChapterUploads
 import neiro.uploads.GroupFacts

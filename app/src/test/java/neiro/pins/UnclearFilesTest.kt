@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
+import mihon.core.common.MangaOrdinal
 import neiro.downloads.KeptChapterBackup
 import neiro.downloads.Known
 import neiro.explorer.ExplorerChapter
@@ -153,7 +154,13 @@ class UnclearFilesTest {
         now.refresh(
             OLD,
             now.chaptersOf(OLD).map {
-                if (it.id == choice.chapter.id) it.copy(id = -1, url = "/new", name = "Prologue", number = "0") else it
+                if (it.id ==
+                    choice.chapter.id
+                ) {
+                    it.copy(id = -1, url = "/new", name = "Prologue", number = MangaOrdinal.parse("0"))
+                } else {
+                    it
+                }
             },
         )
         now.explorer.give(series, file, choice) shouldBe false
@@ -476,7 +483,7 @@ class UnclearFilesTest {
             listOf(
                 now.chapter(13),
                 now.chapter(12).copy(number = null),
-                now.chapter(11).copy(url = "/two", name = "Two", number = "2"),
+                now.chapter(11).copy(url = "/two", name = "Two", number = MangaOrdinal.parse("2")),
                 now.chapter(11).copy(number = null),
             ),
         )

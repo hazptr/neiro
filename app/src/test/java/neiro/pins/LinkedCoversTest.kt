@@ -19,7 +19,6 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.TimeZoneContext
 import neiro.covers.LinkedCoversWorker
 import neiro.details.Edit
 import neiro.details.GoneCovers
@@ -115,7 +114,6 @@ class LinkedCoversTest {
         UpdateManga(
             now.mangas,
             FetchInterval(GetChaptersByMangaId(now.chapters)),
-            timeZoneContext = TimeZoneContext.System,
         ),
         mockk<NetworkHelper> { every { client } returns web },
         now.sourceManager,

@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import mihon.core.common.MangaOrdinal
 import neiro.downloads.NotOnSource
 import neiro.track.AutoTracking
 import neiro.uploads.SeriesLists
@@ -43,6 +44,7 @@ import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
+import tachiyomi.domain.chapter.model.ReadingProgress
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.manga.interactor.GetManga
@@ -69,7 +71,7 @@ class ReadMarksTest {
         id = id,
         mangaId = SERIES,
         url = "/c$id",
-        number = "$id",
+        number = MangaOrdinal.parse("$id"),
         read = read,
         lastPageRead = page,
     )
@@ -100,7 +102,7 @@ class ReadMarksTest {
     private val readAt = ArrayList<Instant>()
     private val trackChapter = mockk<TrackChapter> {
         coEvery { await(any(), SERIES, any(), any(), any()) } answers {
-            tracked += thirdArg<Double>()
+            tracked += thirdArg<ReadingProgress>().number!!
             readAt += arg<Instant>(4)
         }
     }
@@ -130,9 +132,20 @@ class ReadMarksTest {
             refreshTracks = mockk<RefreshTracks> { coEvery { await(any()) } returns emptyList() },
             getTracks = mockk<GetTracks> {
                 coEvery { await(SERIES) } returns
-                    listOf(mockk<Track> { every { lastChapterRead } returns (tracked.lastOrNull() ?: 0.0) })
+                    listOf(
+                        mockk<Track> {
+                            every { trackerId } returns 1
+                            every { lastReadChapter } returns (tracked.lastOrNull() ?: 0.0)
+                        },
+                    )
             },
             trackChapter = trackChapter,
+            trackers = mockk {
+                every { get(1) } returns mockk {
+                    every { supportsVolumes } returns false
+                    every { supportsFractionalChapters } returns true
+                }
+            },
             trackPreferences = trackPreferences,
             autoTracking = autoTracking,
             shown = shown,
@@ -370,7 +383,7 @@ class ReadMarksTest {
         val answer = CompletableDeferred<Unit>()
         coEvery { trackChapter.await(any(), SERIES, any(), any(), any()) } coAnswers {
             answer.await()
-            tracked += thirdArg<Double>()
+            tracked += thirdArg<ReadingProgress>().number!!
         }
         val marks = Start().marks
         marks.markForGood { listOf(table.getValue(2)) } shouldBe true

@@ -78,7 +78,7 @@ class SourceLinkTest {
     fun `once the user linked another entry than the source names, its others aren't linked either`() =
         runBlocking<Unit> {
             ids = mapOf(MangaTracker.AniList to "1", MangaTracker.MyAnimeList to "12")
-            links = listOf(Track(0, 1, 2, 7, null, "", 0.0, 0, 1, 0.0, "", null, null, false))
+            links = listOf(Track(0, 1, 2, 7, null, "", 0.0, 0.0, 0, 0, 1, 0.0, "", null, null, false))
             link.link(tracker(1) { listOf(entry) }, 1) shouldBe false
             links = emptyList()
             link.link(tracker(1) { listOf(entry) }, 1) shouldBe true

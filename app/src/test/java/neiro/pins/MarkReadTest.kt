@@ -31,7 +31,7 @@ class MarkReadTest {
         chapter(13, OLD, 2, "Lantern")
         chapter(14, OLD, 3) { copy(lastPageRead = 4) }
         downloaded(OLD_FOLDER, "Chapter 1", "Harbour_Chapter 2", "Lantern_Chapter 2", "Chapter 3")
-        now.tracks.upsert(Track(0, OLD, 2, 500, null, "", 0.0, 0, 1, 0.0, "", null, null, false))
+        now.tracks.upsert(Track(0, OLD, 2, 500, null, "", 0.0, 0.0, 0, 0, 1, 0.0, "", null, null, false))
         data.exec("UPDATE manga SET remote_trackers = '{\"myanimelist\":\"77\"}' WHERE id = ?", OLD)
         now.said.setLibrary(listOf(1L), isTracked = true)
         now.downloading.removeAfterMarkedAsRead.set(removes)
@@ -167,7 +167,7 @@ class MarkReadTest {
     @Test
     fun `a chapter below what the tracker has is not told`() = both(
         longArrayOf(11),
-        before = { now.tracks.upsert(Track(0, OLD, 2, 500, null, "", 2.0, 0, 1, 0.0, "", null, null, false)) },
+        before = { now.tracks.upsert(Track(0, OLD, 2, 500, null, "", 0.0, 2.0, 0, 0, 1, 0.0, "", null, null, false)) },
     ) {
         now.told shouldBe emptyList()
     }

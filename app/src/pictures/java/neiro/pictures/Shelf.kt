@@ -12,11 +12,13 @@ import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
+import mihon.core.common.MangaOrdinal
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
 import neiro.browse.BrowseHomeState
 import neiro.browse.entriesBySource
 import neiro.browse.groupSources
+import neiro.chapters.chapterNumber
 import neiro.db.TestDatabase
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.Chapter
@@ -144,7 +146,7 @@ internal object Shelf {
             unreadCount = unread,
             isLocal = at == 7,
             sourceName = source.name,
-            sourceLanguage = "en",
+            language = "en",
             badges = LibraryItem.Badges(downloads, unread, at == 7, if (at % 4 == 0) "en" else ""),
         )
     }
@@ -169,8 +171,8 @@ internal object Shelf {
                 mangaId = series.id,
                 url = "${series.url}/$number",
                 name = if (name.isEmpty()) "Chapter $shown" else "Chapter $shown: $name",
-                number = shown,
-                volume = if (number < 9) "1" else "2",
+                number = MangaOrdinal.parse(shown),
+                volume = MangaOrdinal(if (number < 9) "1" else "2"),
                 sourceOrder = (count - number).toLong(),
                 read = number <= read,
                 bookmark = number % 6 == 0,
@@ -371,7 +373,7 @@ internal object Shelf {
                     chapter.mangaId,
                     chapter.url,
                     chapter.name,
-                    chapter.number,
+                    chapter.number.toString(),
                     chapter.sourceOrder,
                     if (chapter.read) 1 else 0,
                     chapter.lastPageRead,

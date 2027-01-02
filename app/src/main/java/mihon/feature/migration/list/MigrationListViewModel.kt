@@ -67,7 +67,7 @@ class MigrationListViewModel(
         fun create(mangaIds: Collection<Long>, extraSearchQuery: String?): MigrationListViewModel
     }
 
-    private val smartSearchEngine = SmartSourceSearchEngine(extraSearchQuery)
+    private val engine = SmartSourceSearchEngine(extraSearchQuery)
 
     val items
         inline get() = state.value.items
@@ -172,7 +172,7 @@ class MigrationListViewModel(
             }
 
             manga.searchResult.value = result?.first?.toSuccessSearchResult()
-                ?.copy(filteredBy = smartSearchEngine.neiroDefaults.appliedName(result.first.source))
+                ?.copy(filteredBy = engine.neiroDefaults.appliedName(result.first.source))
                 ?: SearchResult.NotFound
 
             if (result == null && hideUnmatched) {
@@ -197,9 +197,9 @@ class MigrationListViewModel(
         return try {
             val searchResult = neiro.names.SearchByName.one(manga) { name ->
                 if (deepSearchMode) {
-                    smartSearchEngine.deepSearch(source, name)
+                    engine.deepSearch(source, name)
                 } else {
-                    smartSearchEngine.regularSearch(source, name)
+                    engine.regularSearch(source, name)
                 }
             }
 

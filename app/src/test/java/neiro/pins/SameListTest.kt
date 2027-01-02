@@ -7,6 +7,8 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import neiro.downloads.KeptRow
 import neiro.library.SeriesKey
 import neiro.place.numberOrId
@@ -23,6 +25,7 @@ import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.history.model.HistoryUpdate
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.updates.model.UpdatesWithRelations
 import kotlin.random.Random
@@ -55,11 +58,11 @@ class SameListTest {
                 Chapter.create().copy(
                     mangaId = id,
                     url = "/$id/$n/$upload",
-                    number = if (oneIn(50)) null else written(n, upload),
+                    number = if (oneIn(50)) null else MangaOrdinal.parse(written(n, upload)),
                     name = if (oneIn(6)) "Chapter $n special 1" else "Chapter $n",
                     scanlators = groups.shuffled(random).take(listOf(0, 1, 1, 1, 1, 1, 2).random(random)),
                     language = listOf(null, "en", "en", "en", "fr", "es").random(random),
-                    volume = "${n / 10 + 1}".takeIf { oneIn(5) },
+                    volume = MangaOrdinal("${n / 10 + 1}").takeIf { oneIn(5) },
                     sourceOrder = (count - n) * 10L + upload,
                     read = isRead,
                     bookmark = oneIn(12),
@@ -115,7 +118,7 @@ class SameListTest {
         fun chapter(number: Int, group: String) = Chapter.create().copy(
             mangaId = 1,
             url = "/$number/$group",
-            number = "$number",
+            number = MangaOrdinal("$number"),
             name = "Chapter $number",
             scanlators = listOf(group),
             sourceOrder = 10L - number,
@@ -149,6 +152,32 @@ class SameListTest {
     }
 
     @Test
+    fun `a chapter without a volume isn't passed over`() = pinned {
+        source(1, "Northwind")
+        series(1, 1, title = "Moonrise")
+        data.exec("UPDATE manga SET user_chapter_flags = ? WHERE id = 1", Manga.CHAPTER_SORTING_NUMBER)
+        fun chapter(number: Int, volume: String?) = Chapter.create().copy(
+            mangaId = 1,
+            url = "/$number",
+            volume = volume?.let(::MangaOrdinal),
+            number = MangaOrdinal("$number"),
+            sourceOrder = 10L - number,
+            read = number == 5,
+        )
+        val (five) = now.chapters.updateFromRemote(
+            emptyList(),
+            listOf(chapter(5, "1"), chapter(6, null), chapter(7, "2")),
+            emptyList(),
+        )
+        now.history.upsertHistory(HistoryUpdate(five.id, Instant.fromEpochMilliseconds(1), 60_000))
+        val manga = now.manga(1)
+        fun numbers(chapters: List<Chapter>) = chapters.map { "${it.number}" }
+        numbers(now.places.of(manga).ahead) shouldBe listOf("6", "7")
+        numbers(now.nextChapters.await(1, five.id)) shouldBe listOf("6", "7")
+        numbers(now.chaptersOf(1).applyFilters(manga, false, now.downloads)) shouldBe listOf("7", "6", "5")
+    }
+
+    @Test
     fun `list, badge, tray, updates, next chapter and Home agree`() = pinned {
         source(1, "Northwind")
         val random = Random(7)
@@ -162,9 +191,9 @@ class SameListTest {
             ids.forEach { id ->
                 val manga = now.manga(id)
                 val settings = now.lists.of(manga)
-                val sort = getChapterSort(manga, sortDescending = false)
-                fun list(of: List<Chapter>) = ChapterListFilter.apply(of, settings) { it }.sortedWith(sort)
                 val handed = now.chapters.getChapterByMangaId(id, applyScanlatorFilter = true)
+                val sort = getChapterSort(manga, handed, sortDescending = false)
+                fun list(of: List<Chapter>) = ChapterListFilter.apply(of, settings) { it }.sortedWith(sort)
                 val list = list(handed)
                 withClue("Series $id with $settings") {
                     handed.filter { it.id in updates }.sortedWith(sort) shouldBe list

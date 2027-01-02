@@ -1,6 +1,7 @@
 package neiro.place
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ContentAccess
@@ -11,7 +12,7 @@ class PlaceLockTest {
 
     private val now = Instant.fromEpochMilliseconds(1_800_000_000_000)
 
-    private fun read(id: Long) = Chapter.create().copy(id = id, name = "$id", number = "$id", read = true)
+    private fun read(id: Long) = Chapter.create().copy(id = id, name = "$id", number = MangaOrdinal("$id"), read = true)
 
     private fun open(id: Long) = read(id).copy(read = false)
 
@@ -21,7 +22,7 @@ class PlaceLockTest {
 
     /** Another group's upload of the chapter [number]. */
     private fun Chapter.copyOf(number: Int) =
-        copy(name = "$number", number = "$number", scanlators = listOf("Larkspur"))
+        copy(name = "$number", number = MangaOrdinal("$number"), scanlators = listOf("Larkspur"))
 
     private fun place(
         vararg chapters: Chapter,

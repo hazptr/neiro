@@ -1,6 +1,8 @@
 package neiro.library
 
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 
@@ -9,7 +11,7 @@ class ContinueChapterTest {
     private fun chapter(id: Long, number: Double, read: Boolean, group: String = "A", language: String = "en") =
         Chapter.create().copy(
             id = id,
-            number = number.toString(),
+            number = MangaOrdinal.parse(number.toString()),
             read = read,
             language = language,
             scanlators = listOf(group),

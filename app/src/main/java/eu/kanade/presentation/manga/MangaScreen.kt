@@ -718,7 +718,7 @@ private fun LazyListScope.sharedChapterItems(
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
                             MR.strings.display_mode_chapter,
-                            formatChapterNumber(item.chapter.chapterNumber),
+                            item.chapter.number?.toString() ?: "-1",
                         )
                     } else {
                         item.chapter.name

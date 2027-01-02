@@ -1,0 +1,267 @@
+# A chapter is read
+- the next one
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":6,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 6.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the next one, of volume 2
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":6,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 6.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the first one
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":1,"private":false,"rating":null,"startedAt":"2026-12-20T20:43:07Z","finishedAt":null}
+  stored: chapter 1.0, of 10, status 1, score 0.0, from 2026-12-20T20:43:07Z, to null, private 0, entry 5
+- half a chapter on
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- half a chapter back
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the last one
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":null,"startedAt":null,"finishedAt":"2026-12-20T20:43:07Z"}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from null, to 2026-12-20T20:43:07Z, private 0, entry 5
+- the last one, started and with a score
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":"2026-12-20T20:43:07Z"}
+  stored: chapter 10.0, of 10, status 2, score 14.0, from 2026-11-01T08:00:00Z, to 2026-12-20T20:43:07Z, private 0, entry 5
+- past the last one
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":12,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 12.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- of a completed series
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":11,"private":false,"rating":null,"startedAt":"2026-11-01T08:00:00Z","finishedAt":"2026-11-01T08:00:00Z"}
+  stored: chapter 11.0, of 10, status 2, score 0.0, from 2026-11-01T08:00:00Z, to 2026-11-01T08:00:00Z, private 0, entry 5
+- the list is further than the app thinks
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 8.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the list is behind what the app thinks
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- of one planned, with chapters read
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- of one on hold
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":4,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 4.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the last one known, without a total
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":10,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 10.0, of 0, status 1, score 0.0, from null, to null, private 0, entry 5
+- the next one of a private entry
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":6,"private":true,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 6.0, of 10, status 1, score 0.0, from null, to null, private 1, entry 5
+- no longer on the list
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+  waits: 6.0 of 2026-12-20T20:43:07Z
+# A series is linked
+- not on the list, none read
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"PLANNED","progress":0,"private":false,"rating":null}
+  stored: chapter 0.0, of 10, status 5, score 0.0, from null, to null, private 0, entry 5
+- not on the list, 5 read
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":0,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- not on the list, 5 and a half read
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":0,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 5.5, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- not on the list, 5 read and the 8th
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":0,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- not on the list, all read
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":0,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":"2026-12-10T09:00:00Z"}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01T09:00:00Z, to 2026-12-10T09:00:00Z, private 0, entry 5
+- not on the list, all read, without a total
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":0,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":10,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 10.0, of 0, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- not on the list, read past the last
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":0,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":12,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 12.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- on the list, none read
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- on the list, further here
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":7,"private":false,"rating":null,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 7.0, of 10, status 1, score 0.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- on the list, half a chapter further here
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- on the list, further there
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":7,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":7,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 7.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- on the list, all read here
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":9,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":"2026-12-10T09:00:00Z"}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01T09:00:00Z, to 2026-12-10T09:00:00Z, private 0, entry 5
+- planned, further here
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":0,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- on hold, further here
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":3,"private":false,"rating":null,"startedAt":null,"finishedAt":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- completed, further here
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":null,"startedAt":null,"finishedAt":"2026-11-01T08:00:00Z"}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":12,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":"2026-11-01T08:00:00Z"}
+  stored: chapter 12.0, of 10, status 2, score 0.0, from 2026-12-01T09:00:00Z, to 2026-11-01T08:00:00Z, private 0, entry 5
+# Neiro links a series
+- not on the list, none read
+  new on the list: true
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"PLANNED","progress":0,"private":false,"rating":null}
+  stored: chapter 0.0, of 10, status 5, score 0.0, from null, to null, private 0, entry 5
+- not on the list, 5 read
+  new on the list: true
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":5,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- not on the list, all read
+  new on the list: true
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":10,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":"2026-12-10T09:00:00Z"}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01T09:00:00Z, to 2026-12-10T09:00:00Z, private 0, entry 5
+- not on the list, read past the last
+  new on the list: true
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  POST https://kitsu.app/api/graphql KitsuAddLibManga {"media_id":"7","status":"CURRENT","progress":10,"private":false,"rating":null}
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":10,"private":false,"rating":null,"startedAt":"2026-12-01T09:00:00Z","finishedAt":null}
+  stored: chapter 10.0, of 10, status 1, score 0.0, from 2026-12-01T09:00:00Z, to null, private 0, entry 5
+- on the list, further here
+  new on the list: false
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- on hold, further here
+  new on the list: false
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 3.0, of 10, status 3, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+# A refresh
+- further there
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 7.0, of 10, status 1, score 0.0, from null, to null, private 1, entry 5
+- further here
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 3.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- completed there
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 10.0, of 10, status 2, score 14.0, from 2026-11-01T08:00:00Z, to 2026-11-01T08:00:00Z, private 0, entry 5
+- on hold there
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 5.0, of 10, status 3, score 0.0, from null, to null, private 0, entry 5
+- without a total
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 5.0, of 0, status 1, score 0.0, from null, to null, private 0, entry 5
+- no longer on the list
+  failed: Could not find manga
+  POST https://kitsu.app/api/graphql KitsuFindLibManga {"remote_id":"7"}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+# A dialog
+- status 1
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- status 2
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":"2026-12-20T20:43:07Z"}
+  stored: chapter 10.0, of 10, volume 1.0, status 2, score 14.0, from 2026-11-01T08:00:00Z, to 2026-12-20T20:43:07Z, private 0, entry 5
+- status 3
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"ON_HOLD","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 3, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- status 4
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"DROPPED","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 4, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- status 5
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"PLANNED","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 5, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- completed on a day
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":"2026-11-01T08:00:00Z"}
+  stored: chapter 10.0, of 10, volume 1.0, status 2, score 14.0, from 2026-11-01T08:00:00Z, to 2026-11-01T08:00:00Z, private 0, entry 5
+- chapter 0
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":0,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 0.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- chapter 6
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":6,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 6.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- chapter 10
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":10,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":"2026-12-20T20:43:07Z"}
+  stored: chapter 10.0, of 10, volume 1.0, status 2, score 14.0, from 2026-11-01T08:00:00Z, to 2026-12-20T20:43:07Z, private 0, entry 5
+- chapter 12
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":12,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 12.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- chapter 1 of one not started
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":1,"private":false,"rating":null,"startedAt":"2026-12-20T20:43:07Z","finishedAt":null}
+  stored: chapter 1.0, of 10, status 1, score 0.0, from 2026-12-20T20:43:07Z, to null, private 0, entry 5
+- chapter 6 of one on hold
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"ON_HOLD","progress":6,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 6.0, of 10, volume 1.0, status 3, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- completed, without a total
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"COMPLETED","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":"2026-12-20T20:43:07Z"}
+  stored: chapter 5.0, of 0, volume 1.0, status 2, score 14.0, from 2026-11-01T08:00:00Z, to 2026-12-20T20:43:07Z, private 0, entry 5
+- chapter 10, without a total
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":10,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 10.0, of 0, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- score 7
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- no score
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":null,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 0.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- another start
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T10:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-02, to null, private 0, entry 5
+- no start
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":14,"startedAt":null,"finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from null, to null, private 0, entry 5
+- an end
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":"2026-11-01T10:00:00Z"}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to 2026-11-02, private 0, entry 5
+- no end
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- private
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":true,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 1, entry 5
+- no longer private
+  POST https://kitsu.app/api/graphql KitsuUpdateLibManga {"library_id":"5","status":"CURRENT","progress":5,"private":false,"rating":14,"startedAt":"2026-11-01T08:00:00Z","finishedAt":null}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+- taken off the list
+  POST https://kitsu.app/api/graphql KitsuDeleteLibEntry {"library_id":"5"}
+  stored: chapter 5.0, of 10, volume 1.0, status 1, score 14.0, from 2026-11-01T08:00:00Z, to null, private 0, entry 5
+# What the requests ask
+query KitsuFindLibManga($remote_id: ID!) { findMangaById(id: $remote_id) { __typename ...MangaFragment myLibraryEntry { id private progress rating status startedAt finishedAt } } } fragment MangaFragment on Manga { id titles { preferred } chapterCount staff(first: 5) { nodes { role person { name } } } posterImage { views(names: "small") { name url } original { name url } } description(locales: "en") status subtype startDate slug averageRating }
+mutation KitsuUpdateLibManga($library_id: ID!, $status: LibraryEntryStatusEnum!, $progress: Int!, $private: Boolean!, $rating: Int, $startedAt: ISO8601DateTime, $finishedAt: ISO8601DateTime) { libraryEntry { update(input: { id: $library_id status: $status progress: $progress private: $private rating: $rating startedAt: $startedAt finishedAt: $finishedAt } ) { errors { message } libraryEntry { id } } } }
+mutation KitsuAddLibManga($media_id: ID!, $status: LibraryEntryStatusEnum!, $progress: Int!, $private: Boolean!, $rating: Int) { libraryEntry { create(input: { mediaId: $media_id mediaType: MANGA status: $status progress: $progress private: $private rating: $rating } ) { errors { message } libraryEntry { id } } } }
+mutation KitsuDeleteLibEntry($library_id: ID!) { libraryEntry { delete(input: { id: $library_id } ) { errors { message } libraryEntry { id } } } }

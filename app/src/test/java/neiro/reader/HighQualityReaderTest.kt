@@ -8,18 +8,21 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.viewerItems
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import mihon.core.common.MangaOrdinal
+import neiro.chapters.chapterNumber
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.domain.chapter.model.Chapter
 
 class HighQualityReaderTest {
 
-    private fun chapter(number: Double, isLoaded: Boolean = true) =
-        ReaderChapter(Chapter.create().copy(id = (number * 10).toLong(), number = number.toString())).also { chapter ->
-            if (isLoaded) {
-                chapter.state = ReaderChapter.State.Loaded(listOf(ReaderPage(0).also { it.chapter = chapter }))
-            }
+    private fun chapter(number: Double, isLoaded: Boolean = true) = ReaderChapter(
+        Chapter.create().copy(id = (number * 10).toLong(), number = MangaOrdinal.parse(number.toString())),
+    ).also { chapter ->
+        if (isLoaded) {
+            chapter.state = ReaderChapter.State.Loaded(listOf(ReaderPage(0).also { it.chapter = chapter }))
         }
+    }
 
     @Test
     fun `transitions show where the standard reader has them`() {

@@ -1,7 +1,7 @@
 package neiro.preview
 
+import mihon.core.common.MangaOrdinal
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.ExternalLink
 import tachiyomi.domain.manga.model.ExtraInfo
 import tachiyomi.domain.manga.model.Manga
@@ -67,7 +67,7 @@ internal val Manga.shownLanguage: String?
     get() = language?.trim()?.takeIf(LANGUAGE_TAG::matches)
 
 /** A chapter or volume number as shown: blank and the lib's "nan" (unknown) count as missing. */
-internal fun knownNumber(value: String?): String? = value?.trim()?.takeUnless { it.isEmpty() || it == Chapter.NAN }
+internal fun knownNumber(value: MangaOrdinal?): String? = value?.takeIf { it.isKnown }?.toString()
 
 /** Whether two tags name one language, whatever its script or region. */
 internal fun isSameLanguage(tag: String, other: String): Boolean =

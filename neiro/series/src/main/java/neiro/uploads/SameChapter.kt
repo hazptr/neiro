@@ -1,5 +1,7 @@
 package neiro.uploads
 
+import neiro.chapters.chapterNumber
+import neiro.chapters.isRecognizedNumber
 import neiro.downloads.ChapterIdentity
 import tachiyomi.domain.chapter.model.Chapter
 

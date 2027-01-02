@@ -171,6 +171,41 @@ class DatabaseBindingsTest {
     }
 
     @Test
+    fun `a library of 0_21_3_50 and Next 24 comes through whole`() = runTest {
+        suspend fun TestDatabase.columns(table: String) =
+            column("SELECT name FROM pragma_table_info('$table')").filterNotNull()
+
+        suspend fun TestDatabase.values(table: String, columns: List<String>) =
+            column("SELECT ${columns.joinToString(" || ', ' || ") { "quote(`$it`)" }} FROM $table ORDER BY 1")
+
+        val before = TestDatabase.next24(file).use { old ->
+            old.column("SELECT name FROM sqlite_master WHERE type = 'table'").filterNotNull().associateWith { table ->
+                old.columns(table).let { it to old.values(table, it) }
+            }
+        }
+        before.filterValues { (_, rows) -> rows.isEmpty() }.keys.shouldBeEmpty()
+
+        val t = app()
+        t.column("PRAGMA user_version") shouldBe listOf("${Database.Schema.version}")
+        NeiroSchema.opened shouldBe true
+        t.triggers() shouldBe APP_TRIGGERS
+        t.column("PRAGMA foreign_key_check").shouldBeEmpty()
+        before.minus("neiro_schema").forEach { (table, old) ->
+            val (columns, rows) = old
+            // Mihon's migration 25 renamed it
+            val now = columns.map { if (it == "last_chapter_read") "last_read_chapter" else it }
+            withClue(table) { t.values(table, now) shouldBe rows }
+        }
+        // What reads the links runs on new databases in its tests: this one's table is no other
+        val table = "SELECT name, type, `notnull`, dflt_value, pk FROM pragma_table_info('manga_track')"
+        t.rows(table, 5) shouldBe TestDatabase().use { it.rows(table, 5) }
+        t.exec("DELETE FROM manga WHERE id = 1")
+        t.column("SELECT manga_id FROM manga_track") shouldBe listOf("2")
+        t.column("SELECT manga_id FROM neiro_scan_series") shouldBe listOf("2")
+        t.column("SELECT manga_id FROM neiro_scan_tracker").shouldBeEmpty()
+    }
+
+    @Test
     fun `a Mihon migration renaming and dropping series columns opens with Neiro's tables set up`() = runTest {
         // As every start leaves it: set up and in use
         TestDatabase(file).use {

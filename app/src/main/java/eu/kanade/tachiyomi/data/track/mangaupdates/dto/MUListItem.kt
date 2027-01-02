@@ -18,6 +18,12 @@ data class MUListItem(
     fun copyTo(track: Track): Track {
         return track.apply {
             this.status = listId ?: READING_LIST
+            // Neiro: a new entry there has 1 of both, more is what the user read
+            this.last_volume_read = if (listId == WISH_LIST && (this@MUListItem.status?.volume ?: 0) <= 1) {
+                0.0
+            } else {
+                this@MUListItem.status?.volume?.toDouble() ?: 0.0
+            }
             this.last_chapter_read = if (listId == WISH_LIST && (this@MUListItem.status?.chapter ?: 0) <= 1) {
                 0.0
             } else {

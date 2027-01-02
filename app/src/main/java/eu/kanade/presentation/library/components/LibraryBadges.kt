@@ -31,7 +31,7 @@ internal fun UnreadBadge(count: Long) {
 @Composable
 internal fun LanguageBadge(
     isLocal: Boolean,
-    sourceLanguage: String,
+    language: String,
 ) {
     if (isLocal) {
         Badge(
@@ -39,9 +39,9 @@ internal fun LanguageBadge(
             color = MaterialTheme.colorScheme.tertiary,
             iconColor = MaterialTheme.colorScheme.onTertiary,
         )
-    } else if (sourceLanguage.isNotEmpty()) {
+    } else if (language.isNotEmpty()) {
         Badge(
-            text = sourceLanguage.uppercase(),
+            text = language.uppercase(),
             color = MaterialTheme.colorScheme.tertiary,
             textColor = MaterialTheme.colorScheme.onTertiary,
         )
@@ -55,8 +55,8 @@ private fun BadgePreview() {
         Column {
             DownloadsBadge(count = 10)
             UnreadBadge(count = 10)
-            LanguageBadge(isLocal = true, sourceLanguage = "EN")
-            LanguageBadge(isLocal = false, sourceLanguage = "EN")
+            LanguageBadge(isLocal = true, language = "EN")
+            LanguageBadge(isLocal = false, language = "EN")
         }
     }
 }
