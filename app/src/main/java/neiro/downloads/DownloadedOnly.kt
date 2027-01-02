@@ -25,6 +25,11 @@ class DownloadedOnly(private val preferences: BasePreferences, private val cache
     /** The ids of the downloaded ones of [manga]'s [chapters]; null while it is off. */
     suspend fun of(manga: Manga, chapters: List<Chapter>): Set<Long>? {
         if (!preferences.downloadedOnly.get()) return null
+        return stored(manga, chapters)
+    }
+
+    /** The same, whether it is on or off. */
+    suspend fun stored(manga: Manga, chapters: List<Chapter>): Set<Long> {
         if (manga.isLocal()) return chapters.mapTo(HashSet()) { it.id }
         cache.awaitRead()
         return cache.getDownloadedChapterIds(chapters, manga.sourceTitle, manga.source, manga.url)

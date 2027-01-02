@@ -29,7 +29,7 @@ class SeriesDownloadsTest {
 
     /** The series stands at chapter 4. */
     private val places = mockk<PlaceReader> {
-        coEvery { of(any(), any(), any()) } returns Place(next = chapters[3], ahead = chapters.drop(3))
+        coEvery { of(any(), any(), any(), any()) } returns Place(next = chapters[3], ahead = chapters.drop(3))
     }
     private val downloads = SeriesDownloads(manager, places, mockk(), mockk(), mockk())
 
@@ -61,7 +61,8 @@ class SeriesDownloadsTest {
     @Test
     fun `locked chapters don't count as next ones`() = runBlocking<Unit> {
         val withLocked = chapters.map { if (it.id in 6L..7L) it.copy(contentAccess = ContentAccess.Locked) else it }
-        coEvery { places.of(any(), any(), any()) } returns Place(next = withLocked[3], ahead = withLocked.drop(3))
+        coEvery { places.of(any(), any(), any(), any()) } returns
+            Place(next = withLocked[3], ahead = withLocked.drop(3))
         downloads.start(manga, DownloadAction.NEXT_5_CHAPTERS)
         coVerify { manager.downloadChapters(manga, listOf(4L, 8, 9).map { chapters[it.toInt() - 1] }, any(), any()) }
     }

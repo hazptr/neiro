@@ -91,6 +91,9 @@ class SameListTest {
         }
     }
 
+    private fun isLocked(chapter: Chapter) =
+        !chapter.read && chapter.lastPageRead == 0 && chapter.contentAccess == ContentAccess.Locked
+
     private suspend fun PinnedApp.updates(ids: Iterable<Long>): Set<Long> {
         val new = ids.flatMap { id ->
             val cover = now.manga(id).asMangaCover()
@@ -101,6 +104,42 @@ class SameListTest {
             }
         }
         return now.shown.updates(flowOf(new)).first().mapTo(HashSet()) { it.chapterId }
+    }
+
+    @Test
+    fun `a locked chapter is gone on with once it is downloaded, or in its other upload`() = pinned {
+        source(1, "Northwind")
+        series(1, 1, title = "Moonrise")
+        fun chapter(number: Int, group: String) = Chapter.create().copy(
+            mangaId = 1,
+            url = "/$number/$group",
+            number = "$number",
+            name = "Chapter $number",
+            scanlators = listOf(group),
+            sourceOrder = 10L - number,
+            read = number == 1,
+        )
+        val (one, two, other, three) = now.chapters.updateFromRemote(
+            emptyList(),
+            listOf(chapter(1, "Alpha"), chapter(2, "Alpha"), chapter(2, "Beta"), chapter(3, "Alpha")),
+            emptyList(),
+        )
+        now.history.upsertHistory(HistoryUpdate(one.id, Instant.fromEpochMilliseconds(1), 60_000))
+        now.download(three.id)
+        val locked = setOf(two.id, three.id)
+        now.refresh(
+            mangaId = 1,
+            // A source lists the newest first
+            now.chaptersOf(1).sortedBy { it.sourceOrder }
+                .map { if (it.id in locked) it.copy(contentAccess = ContentAccess.Locked) else it },
+        )
+        now.chaptersOf(1).filter { it.contentAccess == ContentAccess.Locked }.mapTo(HashSet()) { it.id } shouldBe locked
+        val manga = now.manga(1)
+        now.uploads.titleMode(manga).set(ChapterUploads.Mode.ONE_PER_CHAPTER.name)
+        // The locked one picked by hand
+        UploadPicks.set(manga, listOf(two, other), two)
+        now.settings.flush()
+        now.places.of(manga).ahead.map { it.id } shouldBe listOf(other.id, three.id)
     }
 
     @Test
@@ -144,11 +183,12 @@ class SameListTest {
                         counts
                     now.places.counts(manga) shouldBe counts
 
-                    // Home goes on from where the series stands, each number once
+                    // Home goes on from where the series stands, each number once, in an upload that isn't locked
                     val place = now.places.of(manga)
                     val at = place.goesOn?.let(::numberOrId) ?: return@withClue
-                    val ahead = own.dropWhile { numberOrId(it) != at }.filter { !it.read }.map(::numberOrId).distinct()
-                    place.ahead.map(::numberOrId) shouldBe ahead
+                    val open = own.dropWhile { numberOrId(it) != at }
+                        .mapNotNull { row -> (listOf(row) + listed.others(row.id)).firstOrNull { !isLocked(it) } }
+                    place.ahead.map(::numberOrId) shouldBe open.filter { !it.read }.map(::numberOrId).distinct()
                 }
             }
         }
