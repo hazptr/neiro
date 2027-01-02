@@ -246,7 +246,9 @@ class DownloadFiles internal constructor(
         if (refs[0].series.equals(refs[1].series, ignoreCase = true)) return
         refs.zip(listOf(manga.sourceTitle, title)).forEach { (ref, called) ->
             // What can't be listed now may be again when the files are moved
-            val names = folders.place(ref)?.let { folders.listedNames(it.uri) } ?: downloadCache.chapterDirNames(called, manga.source)
+            val names =
+                folders.place(ref)?.let { folders.listedNames(it.uri) }
+                    ?: downloadCache.chapterDirNames(called, manga.source)
             chapterFiles.look(ref.key, names.orEmpty())
             if (ref == refs[1]) chapterFiles.keepFrom(manga, ref.key, names.orEmpty())
         }
@@ -393,7 +395,9 @@ class DownloadFiles internal constructor(
             val clean = uri != null && walkLeftovers(fs, uri, { FolderRef(sourceDir.name, it) }) { place ->
                 withFolders(listOf(place.ref)) {
                     recover(place)
-                    if (!folders.isQueued(place.ref.source, place.ref.series) && folders.removeIfEmptyFolder(place.uri)) {
+                    if (!folders.isQueued(place.ref.source, place.ref.series) &&
+                        folders.removeIfEmptyFolder(place.uri)
+                    ) {
                         removed = true
                         logcat(LogPriority.INFO) { "Removed the emptied folder ${place.ref.series}" }
                     }
@@ -402,7 +406,9 @@ class DownloadFiles internal constructor(
             whole = whole && clean
             if (removed && uri != null) {
                 locks.withFolders(listOf(FolderKey(sourceDir.name, null))) {
-                    if (!folders.isQueued(sourceDir.name, null)) folders.removeIfEmptyFolder(uri)
+                    if (!folders.isQueued(sourceDir.name, null)) {
+                        val _ = folders.removeIfEmptyFolder(uri)
+                    }
                 }
             }
         }
@@ -459,7 +465,6 @@ class DownloadFiles internal constructor(
             .takeIf { it.isNotEmpty() }
             ?.let { downloadManager.cancelQueuedDownloads(it) }
     }
-
 }
 
 /** [OpenJournals] in [NeiroTables.OpenJournal]: each write a committed transaction. */

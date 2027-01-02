@@ -26,17 +26,14 @@ object StorageBindings {
     /** The storage the downloads are on, and Local source's folder. */
     @Provides
     @SingleIn(AppScope::class)
-    internal fun providesMoveFs(
-        context: Context,
-        location: DownloadLocation,
-        storageManager: StorageManager,
-    ): MoveFs = CheckedMoveFs(
-        SafStorage(
-            context,
-            root = { location.root()?.uri?.toString() },
-            localRoot = { storageManager.getLocalSourceDirectory()?.uri?.toString() },
-        ),
-    )
+    internal fun providesMoveFs(context: Context, location: DownloadLocation, storageManager: StorageManager): MoveFs =
+        CheckedMoveFs(
+            SafStorage(
+                context,
+                root = { location.root()?.uri?.toString() },
+                localRoot = { storageManager.getLocalSourceDirectory()?.uri?.toString() },
+            ),
+        )
 }
 
 /**

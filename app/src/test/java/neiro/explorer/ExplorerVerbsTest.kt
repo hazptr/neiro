@@ -1,6 +1,7 @@
 package neiro.explorer
 
 import android.content.Context
+import android.net.Uri
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.Downloader
@@ -154,7 +155,8 @@ class ExplorerVerbsTest {
             downloader = downloader,
             sourceManager = mockk(),
             location = mockk {
-                every { root() } returns mockk { every { uri } returns mockk { every { this@mockk.toString() } returns "" } }
+                every { root() } returns
+                    mockk { every { uri } returns mockk { every { this@mockk.toString() } returns "" } }
             },
             fs = fs,
         ),
@@ -230,8 +232,10 @@ class ExplorerVerbsTest {
 
     private fun localDir(name: String) = mockk<UniFile>(relaxed = true) {
         every { isDirectory } returns true
-        every { uri } returns mockk { every { this@mockk.toString() } returns "/.local/$name" }
+        every { uri } returns localUri(name)
     }
+
+    private fun localUri(name: String) = mockk<Uri> { every { this@mockk.toString() } returns "/.local/$name" }
 
     private val messages = PillMessages()
 

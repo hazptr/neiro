@@ -84,7 +84,7 @@ class OwnDownloads(
             record = MoveRecord(File(context.noBackupFilesDir, "neiro_downloads_move")),
             folder = { ref, block ->
                 files.withFolders(listOf(ref)) {
-                    folders.place(ref)?.let { files.recover(it) }
+                    val _ = folders.place(ref)?.let { files.recover(it) }
                     block()
                 }
             },

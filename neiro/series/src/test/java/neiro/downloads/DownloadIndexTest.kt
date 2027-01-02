@@ -111,26 +111,27 @@ class DownloadIndexTest {
     }
 
     @Test
-    fun `picked one by one a file goes unless it is another's, and a listed row takes what it listed`() = index { index ->
-        val mine = FileEntry("Mine", address(1))
-        val others = FileEntry("Others", address(1, "/m/2"))
-        val unclear = FileEntry("Unclear", null, Known.NAME, setOf(series, other))
-        index.change(folder, listOf(mine, others, unclear))
-        val names = listOf("Mine", "Others", "Unclear", "New")
-        val owners = setOf(series, other)
-        fun taken(wanted: Wanted) = index.taken(folder, names, wanted, owners).files
-        taken(Wanted.Picked(series, names)) shouldBe listOf("Mine", "Unclear", "New")
-        taken(Wanted.Picked(series, listOf("unclear.cbz"))) shouldBe listOf("Unclear")
-        taken(Wanted.Picked(null, names)) shouldBe listOf("New")
-        taken(Wanted.OfChapters(series, names)) shouldBe listOf("Mine", "New")
-        // What it has got since is its own, and what nobody knows only where it was listed
-        taken(Wanted.All(series, listOf("Unclear"))) shouldBe listOf("Mine")
-        taken(Wanted.All(null, listOf("Mine"))) shouldBe emptyList()
-        taken(Wanted.All(null, listOf("New"))) shouldBe listOf("New")
-        index.taken(folder, listOf("Mine"), Wanted.All(series), setOf(series)).isFolder shouldBe false
-        index.taken(folder, names, Wanted.All(null), owners).isAllOf(listOf("New", "Mine")) shouldBe false
-        index.taken(folder, names, Wanted.All(null), owners).isAllOf(emptyList()) shouldBe false
-    }
+    fun `picked one by one a file goes unless it is another's, and a listed row takes what it listed`() =
+        index { index ->
+            val mine = FileEntry("Mine", address(1))
+            val others = FileEntry("Others", address(1, "/m/2"))
+            val unclear = FileEntry("Unclear", null, Known.NAME, setOf(series, other))
+            index.change(folder, listOf(mine, others, unclear))
+            val names = listOf("Mine", "Others", "Unclear", "New")
+            val owners = setOf(series, other)
+            fun taken(wanted: Wanted) = index.taken(folder, names, wanted, owners).files
+            taken(Wanted.Picked(series, names)) shouldBe listOf("Mine", "Unclear", "New")
+            taken(Wanted.Picked(series, listOf("unclear.cbz"))) shouldBe listOf("Unclear")
+            taken(Wanted.Picked(null, names)) shouldBe listOf("New")
+            taken(Wanted.OfChapters(series, names)) shouldBe listOf("Mine", "New")
+            // What it has got since is its own, and what nobody knows only where it was listed
+            taken(Wanted.All(series, listOf("Unclear"))) shouldBe listOf("Mine")
+            taken(Wanted.All(null, listOf("Mine"))) shouldBe emptyList()
+            taken(Wanted.All(null, listOf("New"))) shouldBe listOf("New")
+            index.taken(folder, listOf("Mine"), Wanted.All(series), setOf(series)).isFolder shouldBe false
+            index.taken(folder, names, Wanted.All(null), owners).isAllOf(listOf("New", "Mine")) shouldBe false
+            index.taken(folder, names, Wanted.All(null), owners).isAllOf(emptyList()) shouldBe false
+        }
 
     @Test
     fun `an unclear name stays so, an unknown one is looked up again, and a file keeps its chapter`() = index { index ->

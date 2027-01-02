@@ -68,8 +68,13 @@ class SeriesFiles(
     }
 
     /** The file of the downloaded [chapter] of [manga]; null when it is gone. */
-    suspend fun find(manga: Manga, chapter: Chapter): UniFile? =
-        provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga, sourceManager.getOrStub(manga.source))
+    suspend fun find(manga: Manga, chapter: Chapter): UniFile? = provider.findChapterDir(
+        chapter.name,
+        chapter.scanlator,
+        chapter.url,
+        manga,
+        sourceManager.getOrStub(manga.source),
+    )
 
     /** As [isDownloaded], by a look at the storage. */
     suspend fun isStored(manga: Manga, chapter: Chapter, source: Source): Boolean =
@@ -129,7 +134,13 @@ class SeriesFiles(
             files.filterNot { remove(it, taken) }
         }
         if (dir?.listed()?.isEmpty() != true) return@withContext
-        if (folders.isQueued(provider.getSourceDirName(source), provider.getMangaDirName(manga.sourceTitle))) return@withContext
+        if (folders.isQueued(
+                provider.getSourceDirName(source),
+                provider.getMangaDirName(manga.sourceTitle),
+            )
+        ) {
+            return@withContext
+        }
         val _ = dir?.delete()
         cache.removeManga(manga)
         removeIfEmpty(source)

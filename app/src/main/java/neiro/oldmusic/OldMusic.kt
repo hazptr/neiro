@@ -61,7 +61,7 @@ interface OldMusicGraph {
 class OldMusic internal constructor(
     private val context: Context,
     private val downloads: DownloadFiles,
-    private val folders: StoredFolders,
+    folders: StoredFolders,
     fs: MoveFs,
     private val storageManager: StorageManager,
     private val location: DownloadLocation,

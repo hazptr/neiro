@@ -10,12 +10,7 @@ import tachiyomi.domain.manga.model.Manga
  *
  * It says what he wants, not whose the files are: what becomes of them asks [ChapterFiles.taken].
  */
-class PickedFiles(
-    val folder: FolderRef,
-    val manga: Manga?,
-    val files: Map<String, Chapter?>,
-    val isAll: Boolean,
-) {
+class PickedFiles(val folder: FolderRef, val manga: Manga?, val files: Map<String, Chapter?>, val isAll: Boolean) {
     internal val wanted: Wanted
         get() {
             val series = manga?.let(SeriesKey::of)

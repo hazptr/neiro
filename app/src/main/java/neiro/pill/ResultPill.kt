@@ -82,7 +82,7 @@ internal fun ResultPill(requests: PillMessages) {
             dismissed.tryReceive()
             shown = message
             visible = true
-            PillTiming.await(
+            val _ = PillTiming.await(
                 timeout = PillTiming.timeout(message.action != null) {
                     accessibility?.calculateRecommendedTimeoutMillis(it, containsText = true) ?: it
                 },

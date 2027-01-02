@@ -98,7 +98,7 @@ class MovePicked internal constructor(
         files.withFolders(listOf(ref, targetPlace.ref)) {
             withContext(NonCancellable) {
                 try {
-                    files.recover(origin, targetPlace)
+                    val _ = files.recover(origin, targetPlace)
                     val manga = picked.manga
                     val source = manga?.let { sourceManager.getOrStub(it.source) }
                     val entries = folders.chapterEntries(origin) ?: throw IOException("Couldn't list $ref")
@@ -134,7 +134,9 @@ class MovePicked internal constructor(
                         end = null,
                         counts = counts,
                         beforeFiles = { plan ->
-                            PickedOrigin.carried(plan).takeIf { it.isNotEmpty() }?.let { chapterRepository.updateAll(it) }
+                            PickedOrigin.carried(plan).takeIf {
+                                it.isNotEmpty()
+                            }?.let { chapterRepository.updateAll(it) }
                         },
                         resync = {
                             folders.refresh(targetDir to target)

@@ -125,7 +125,8 @@ class DownloadsExplorer internal constructor(
      * Every series folder with downloads, once for each series that has some in it, but those of the series in [hidden]
      * (locked views hide them). What nobody has in a folder several series may have is in a row without one.
      */
-    suspend fun load(hidden: Set<Long>): List<ExplorerSeries> = withContext(Dispatchers.IO) { rows.all(hidden).map(::seriesOf) }
+    suspend fun load(hidden: Set<Long>): List<ExplorerSeries> =
+        withContext(Dispatchers.IO) { rows.all(hidden).map(::seriesOf) }
 
     private fun seriesOf(row: DownloadRow): ExplorerSeries {
         val folder = row.folder
@@ -138,7 +139,13 @@ class DownloadsExplorer internal constructor(
                 file = file.name,
                 chapter = chapter,
                 leaves = chapter != null && chapter.url in kept,
-                status = if (manga?.favorite == true) ExplorerModel.chapterStatus(chapter, kept) else ExplorerStatus.NONE,
+                status = if (manga?.favorite ==
+                    true
+                ) {
+                    ExplorerModel.chapterStatus(chapter, kept)
+                } else {
+                    ExplorerStatus.NONE
+                },
                 bytes = file.bytes,
                 unclear = file.unclear,
             )

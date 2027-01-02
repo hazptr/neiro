@@ -423,7 +423,10 @@ class MoveDownloadsToTarget(
             try {
                 files.awaitSweep()
                 val both =
-                    listOf(folders.ref(currentSource, current.sourceTitle), folders.ref(targetSource, target.sourceTitle))
+                    listOf(
+                        folders.ref(currentSource, current.sourceTitle),
+                        folders.ref(targetSource, target.sourceTitle),
+                    )
                 files.withFolders(both) {
                     withContext(NonCancellable) {
                         moved = runCatching { move(planned, current, target, currentSource, targetSource, counts) }

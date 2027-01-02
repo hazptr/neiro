@@ -424,11 +424,16 @@ class FolderFiles private constructor(private val byKey: Map<String, FileEntry>)
                 isMeant && isSurely(name, wanted.series, owners)
             }
 
-            is Wanted.Picked -> name.key in wanted.keys &&
-                if (wanted.series == null) isSurely(name, null, owners) else of == null || of == wanted.series
+            is Wanted.Picked ->
+                name.key in wanted.keys &&
+                    if (wanted.series == null) isSurely(name, null, owners) else of == null || of == wanted.series
 
-            is Wanted.OfChapters -> name.key in wanted.keys &&
-                (of == wanted.series || (isOpen(name) && this[name]?.mayBe.orEmpty().let { it.isEmpty() || wanted.series in it }))
+            is Wanted.OfChapters ->
+                name.key in wanted.keys &&
+                    (
+                        of == wanted.series ||
+                            (isOpen(name) && this[name]?.mayBe.orEmpty().let { it.isEmpty() || wanted.series in it })
+                        )
 
             is Wanted.Leaving -> isComing(name, wanted.series, series + owners - wanted.series)
         }
