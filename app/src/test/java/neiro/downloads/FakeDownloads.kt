@@ -10,6 +10,7 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.spyk
 import kotlinx.coroutines.runBlocking
 import neiro.db.TestDatabase
 import neiro.library.SeriesKey
@@ -36,11 +37,6 @@ import java.util.concurrent.ConcurrentSkipListMap
  * of chapter rows, for the hooks' tests.
  */
 class FakeDownloads {
-
-    init {
-        // The storage location is a granted folder
-        DownloadLocation.granted = { true }
-    }
 
     /** Chapter folders by name; the value is the folder's identity. Deletes run side by side. */
     val folders: MutableMap<String, Uri> = ConcurrentSkipListMap()
@@ -358,6 +354,13 @@ class FakeDownloads {
         }
     }
 
+    /** Whether the app may use the folder picked. */
+    var isGranted = true
+
+    private val location = spyk(DownloadLocation(mockk(), mockk(), storageManager)) {
+        every { granted() } answers { isGranted }
+    }
+
     val cache = mockk<DownloadCache>(relaxed = true) {
         every { chapterDirNames(any(), any()) } answers {
             indexLookups++
@@ -416,7 +419,7 @@ class FakeDownloads {
         override val seriesFiles = this@FakeDownloads.seriesFiles
         override val downloadProvider = provider
         override val getManga = getManga
-        override val storageManager = this@FakeDownloads.storageManager
+        override val downloadLocation = location
         override val downloadCache = cache
         override val libraryPreferences = this@FakeDownloads.libraryPreferences
         override val sourceManager = this@FakeDownloads.sourceManager

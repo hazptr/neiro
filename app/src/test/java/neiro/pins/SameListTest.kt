@@ -15,12 +15,13 @@ import neiro.place.numberOrId
 import neiro.uploads.ChapterCounts
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
-import neiro.uploads.UploadPicks
-import neiro.uploads.set
+import neiro.uploads.PickUpload
+import neiro.uploads.SameChapter
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.history.model.HistoryUpdate
@@ -90,9 +91,12 @@ class SameListTest {
         }
         if (oneIn(3)) {
             val uploads = all.groupBy { it.chapterNumber }.values.filter { it.size > 1 }.randomOrNull(random) ?: return
-            UploadPicks.set(manga, uploads, uploads.random(random))
+            PickUpload(now.uploads, now.chapters, now.scope)(manga, uploads, uploads.random(random))
         }
     }
+
+    private fun isLocked(chapter: Chapter) =
+        !chapter.read && chapter.lastPageRead == 0 && chapter.contentAccess == ContentAccess.Locked
 
     private suspend fun PinnedApp.updates(ids: Iterable<Long>): Set<Long> {
         val new = ids.flatMap { id ->
@@ -104,6 +108,46 @@ class SameListTest {
             }
         }
         return now.shown.updates(flowOf(new)).first().mapTo(HashSet()) { it.chapterId }
+    }
+
+    @Test
+    fun `a locked chapter is gone on with if it is there or begun, else in its other upload unless picked`() = pinned {
+        source(1, "Northwind")
+        series(1, 1, title = "Moonrise")
+        fun chapter(number: Int, group: String) = Chapter.create().copy(
+            mangaId = 1,
+            url = "/$number/$group",
+            number = MangaOrdinal("$number"),
+            name = "Chapter $number",
+            scanlators = listOf(group),
+            sourceOrder = 10L - number,
+            read = number == 1,
+        )
+        val (one, two, other, three) = now.chapters.updateFromRemote(
+            emptyList(),
+            listOf(chapter(1, "Alpha"), chapter(2, "Alpha"), chapter(2, "Beta"), chapter(3, "Alpha")),
+            emptyList(),
+        )
+        now.history.upsertHistory(HistoryUpdate(one.id, Instant.fromEpochMilliseconds(1), 60_000))
+        now.download(three.id)
+        val locked = setOf(two.id, three.id)
+        now.refresh(
+            mangaId = 1,
+            // A source lists the newest first
+            now.chaptersOf(1).sortedBy { it.sourceOrder }
+                .map { if (it.id in locked) it.copy(contentAccess = ContentAccess.Locked) else it },
+        )
+        now.chaptersOf(1).filter { it.contentAccess == ContentAccess.Locked }.map { it.id }.toSet() shouldBe locked
+        val manga = now.manga(1)
+        now.uploads.titleMode(manga).set(ChapterUploads.Mode.ONE_PER_CHAPTER.name)
+        now.settings.flush()
+        now.places.of(manga).ahead.map { it.id } shouldBe listOf(other.id, three.id)
+        PickUpload(now.uploads, now.chapters, now.scope)(manga, listOf(two, other), two)
+        now.settings.flush()
+        now.places.of(manga).ahead shouldBe emptyList()
+        // Begun
+        now.chapters.update(ChapterUpdate(two.id) { lastPageRead = 3 })
+        now.places.of(manga).ahead.map { it.id } shouldBe listOf(two.id, three.id)
     }
 
     @Test
@@ -147,11 +191,20 @@ class SameListTest {
                         counts
                     now.places.counts(manga) shouldBe counts
 
-                    // Home goes on from where the series stands, each number once
+                    // Home goes on from where the series stands, each number once, up to one without an upload that isn't locked
                     val place = now.places.of(manga)
                     val at = place.goesOn?.let(::numberOrId) ?: return@withClue
-                    val ahead = own.dropWhile { numberOrId(it) != at }.filter { !it.read }.map(::numberOrId).distinct()
-                    place.ahead.map(::numberOrId) shouldBe ahead
+                    val cells = SameChapter.cells(now.chaptersOf(id))
+
+                    // In All uploads they are rows of their own. One read in a hidden group is read
+                    fun isPicked(row: Chapter) = ChapterListFilter.picked(counted, settings, row.id)?.id == row.id
+                    fun otherUploads(row: Chapter) = listed.others(row.id).filter { it.read || !isPicked(row) } +
+                        cells.single { cell -> cell.any { it.id == row.id } }.filter { it.read || it in own }
+                            .sortedByDescending { it.read }
+                    val open = own.dropWhile { numberOrId(it) != at }
+                        .map { row -> if (isLocked(row)) otherUploads(row).firstOrNull { !isLocked(it) } else row }
+                        .takeWhile { it != null }.filterNotNull()
+                    place.ahead.map(::numberOrId) shouldBe open.filter { !it.read }.map(::numberOrId).distinct()
                 }
             }
         }

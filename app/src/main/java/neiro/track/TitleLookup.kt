@@ -1,11 +1,9 @@
 package neiro.track
 
 import android.content.Context
-import androidx.compose.runtime.Immutable
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +13,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
@@ -27,50 +24,13 @@ import neiro.library.SeriesKey
 import neiro.names.SeriesName
 import neiro.network.Connection
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
-import tachiyomi.domain.manga.model.MangaTracker
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
-
-/**
- * An entry that may be a series, from MangaBaka or, with [isFromCatalog] false, from one tracker's own search. [type]
- * is the site's word ("manga", "Light novel"), [ids] are its entries on the trackers.
- */
-@Immutable
-@Serializable
-data class Match(
-    val title: String,
-    val type: String,
-    val year: Int?,
-    val cover: String,
-    val ids: Map<MangaTracker, String>,
-    val isFromCatalog: Boolean = true,
-) {
-    companion object {
-        internal fun of(entry: MangaBakaCatalog.Entry) = Match(
-            title = entry.title.orEmpty(),
-            type = entry.type,
-            year = entry.year,
-            cover = entry.cover?.x150?.x2.orEmpty(),
-            ids = entry.ids,
-        )
-
-        internal fun of(site: MangaTracker, entry: TrackSearch) = Match(
-            title = entry.title,
-            type = entry.publishing_type,
-            year = YEAR.find(entry.start_date)?.value?.toInt(),
-            cover = entry.cover_url,
-            ids = mapOf(site to TrackFinder.idOf(site, entry)),
-            isFromCatalog = false,
-        )
-
-        private val YEAR = Regex("""\d{4}""")
-    }
-}
 
 /** Finds the series whose source names no id of use by their name, and has the source name its ids where it can. */
 @Inject
@@ -113,7 +73,7 @@ class TitleLookup(
      * All MangaBaka finds for the title of [manga]. Where the user gave it one the catalog doesn't have, for the one of
      * its source too.
      */
-    suspend fun entries(manga: Manga): List<MangaBakaCatalog.Entry> {
+    suspend fun entries(manga: Manga): List<CatalogEntry> {
         val found = catalog.search(manga.title)
         val isEnough = manga.sourceTitle == manga.title || SameSeries.named(manga.title, found).isNotEmpty()
         return if (isEnough) found else (found + catalog.search(manga.sourceTitle)).distinctBy { it.id }
@@ -150,12 +110,12 @@ class TitleLookup(
     fun answers(manga: Manga): Flow<List<Match>> = db.followed(KEPT).mapNotNull { known(manga) }.distinctUntilChanged()
 
     /** The user searched for the name of [manga] himself, and MangaBaka gave [found] as [entries]: its page has that too. */
-    suspend fun searched(manga: Manga, found: List<MangaBakaCatalog.Entry>) {
+    suspend fun searched(manga: Manga, found: List<CatalogEntry>) {
         if (finder.isQuiet(manga)) return
         val _ = keep(manga, found)
     }
 
-    private suspend fun keep(manga: Manga, found: List<MangaBakaCatalog.Entry>): List<Match> {
+    private suspend fun keep(manga: Manga, found: List<CatalogEntry>): List<Match> {
         val matches = SameSeries.named(manga.title, found)
             .ifEmpty { SameSeries.named(manga.sourceTitle, found) }
             .map(Match::of)
@@ -212,7 +172,7 @@ class TitleLookup(
 
     /** What the user was asked or said about [manga] before. */
     fun asked(manga: Manga): Set<String> = seriesSettings.get(SeriesKey.of(manga), SeriesSettings.TRACKING_ASKED)
-        ?.let(SeriesSettingsImport::decodeSet)
+        ?.let(StoredSet::decode)
         .orEmpty()
 
     /** Whether the user said of what was found for [manga] that it is none of it. */

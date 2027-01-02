@@ -8,7 +8,7 @@ import tachiyomi.core.common.preference.Preference
  * What [preference] has, decoded once. With [hold] it changes only here until [save]: a run through thousands of series
  * would write all of it for each. Nothing else may write the preference.
  */
-internal class Held<T>(private val preference: Preference<T>) {
+class Held<T>(private val preference: Preference<T>) {
     private val now by lazy { MutableStateFlow(preference.get()) }
 
     @Volatile

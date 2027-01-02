@@ -12,7 +12,7 @@ import neiro.downloads.MigrationEnd
 import neiro.library.SeriesKey
 import neiro.readinglog.ReadingLog
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
 import neiro.track.AutoTracking
 import neiro.track.TrackFinder.LeftOut
 import tachiyomi.core.common.i18n.stringResource
@@ -142,6 +142,6 @@ class TakesAlong(
     }
 
     private fun both(own: String?, its: String?): String? {
-        return SeriesSettingsImport.union(own, its ?: return own)
+        return StoredSet.union(own, its ?: return own)
     }
 }

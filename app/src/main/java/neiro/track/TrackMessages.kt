@@ -29,7 +29,7 @@ internal sealed class Failure(val message: StringResource) {
 }
 
 /** Why those of [picks] failed that did, each with the trackers it is said of, by their ids. */
-internal fun failuresOf(picks: List<AutoTracking.Pick>): Map<Failure, List<Long>> = picks.filter { it.hasFailed }
+internal fun failuresOf(picks: List<Pick>): Map<Failure, List<Long>> = picks.filter { it.hasFailed }
     .groupBy({ pick ->
         if (pick.needsLogin) Failure.LoggedOut else pick.said?.let(Failure::Said) ?: Failure.NotTracked
     }) {

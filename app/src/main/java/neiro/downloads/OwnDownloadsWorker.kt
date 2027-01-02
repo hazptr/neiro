@@ -8,6 +8,8 @@ import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesTo
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
@@ -20,17 +22,23 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.core.metro.metroGraph
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import kotlin.time.Duration.Companion.seconds
 import mihon.icons.materialsymbols.R as MaterialSymbolsR
+
+@ContributesTo(AppScope::class)
+interface OwnDownloadsGraph {
+    val ownDownloads: OwnDownloads
+}
 
 /** Runs [OwnDownloads]' move, also with the app left or killed. */
 class OwnDownloadsWorker(private val context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     @OptIn(FlowPreview::class)
     override suspend fun doWork(): Result {
-        val ownDownloads = DownloadLocation.graph().ownDownloads
+        val ownDownloads = context.metroGraph<OwnDownloadsGraph>().ownDownloads
         try {
             setForegroundSafely()
             withContext(Dispatchers.IO) {

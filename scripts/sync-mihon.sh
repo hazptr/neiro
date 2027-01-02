@@ -56,7 +56,7 @@ if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
     echo "Conflicts to resolve:"
     git diff --name-only --diff-filter=U | sed 's/^/  /'
     echo
-    echo "Resolve them keeping Neiro's hooks (see PORTING.md), then: git add <them> && scripts/sync-mihon.sh --commit"
+    echo "Resolve them keeping Neiro's calls (see PORTING.md), then: git add <them> && scripts/sync-mihon.sh --commit"
     exit 1
 fi
 if ! scripts/owned-areas check; then
@@ -75,4 +75,4 @@ if [ "$before" != "$after" ]; then
     echo "Mihon $before -> $after: neiro.properties reset to release=1"
 fi
 
-echo "Merged. Next: build, run the tests and the device checks in PORTING.md."
+echo "Merged. Next: the list in PORTING.md."

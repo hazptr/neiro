@@ -110,10 +110,8 @@ import neiro.series.SeriesSettings
 import neiro.track.AutoTracking
 import neiro.track.AutoTrackingWorker
 import neiro.track.ListEntry
-import neiro.track.MatchedLinks
-import neiro.track.ReadyChoices
-import neiro.track.ScanStore
 import neiro.track.TrackFinder
+import neiro.track.Tracking
 import neiro.track.TrackingAnswers
 import neiro.undo.ReadMarks
 import neiro.undo.tapMarkAsRead
@@ -150,6 +148,7 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.domain.track.interactor.GetTracks
 import java.io.File
 import java.io.IOException
@@ -270,6 +269,10 @@ internal class PinnedApp(
             every { changes } returns MutableSharedFlow()
         }
 
+        /** No folder was picked. */
+        val location =
+            DownloadLocation(context, StoragePreferences(mockk { every { path() } returns "" }, store), storageManager)
+
         val provider = DownloadProvider(context, storageManager, library, DownloadIndex(data.db))
         val index = DownloadCache(scope, context, provider, sourceManager, storageManager)
         val chapterFiles = ChapterFiles(provider, index, sourceManager, chapters, kept, data.db, store)
@@ -319,6 +322,8 @@ internal class PinnedApp(
             pendingDeleter = DownloadPendingDeleter(context, Json),
             neiroQueue = mockk(relaxed = true),
             seriesFiles = seriesFiles,
+            neiroLocation = location,
+            folderRequest = mockk { every { holdsBack() } returns false },
         )
 
         // The real one asks Android for more than there is
@@ -369,7 +374,7 @@ internal class PinnedApp(
             GetLibraryManga(mangas),
             store,
         )
-        val matched = MatchedLinks(settings, data.db)
+        val parts = Tracking(data.db, data.edits, settings, store)
         val auto = AutoTracking(
             context = context,
             appScope = scope,
@@ -378,10 +383,10 @@ internal class PinnedApp(
             trackPreferences = tracking,
             finder = finder,
             said = said,
-            matched = matched,
+            matched = parts.matched,
             listEntry = ListEntry(tracks, getChapters, mockk { coEvery { await(any()) } returns emptyList() }),
-            store = ScanStore(data.db, data.edits),
-            choices = ReadyChoices(store),
+            store = parts.scans,
+            choices = parts.choices,
             preferenceStore = store,
         )
 
@@ -411,6 +416,7 @@ internal class PinnedApp(
             seriesFiles = seriesFiles,
             chapterFiles = chapterFiles,
             storageManager = storageManager,
+            location = location,
             sourceManager = sourceManager,
             mangaRepository = mangas,
             chapterRepository = chapters,
@@ -574,6 +580,7 @@ internal class PinnedApp(
             seriesFiles = seriesFiles,
             migrate = moveDownloads,
             storageManager = storageManager,
+            location = location,
             messages = messages,
             coverCache = covers,
             scope = scope,
@@ -700,9 +707,6 @@ internal class PinnedApp(
     init {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         HiddenSeries.publish(emptySet(), emptySet())
-        DownloadLocation.granted = { true }
-        DownloadLocation.isGone = { false }
-        DownloadLocation.isMoving = { false }
         Phone.app = this
         now = Run()
         NotOnSource.graph = { graph }
@@ -718,7 +722,7 @@ internal class PinnedApp(
         override val seriesFiles get() = now.seriesFiles
         override val downloadProvider get() = now.provider
         override val getManga get() = GetManga(now.mangas)
-        override val storageManager get() = now.storageManager
+        override val downloadLocation get() = now.location
         override val downloadCache get() = now.index
         override val libraryPreferences get() = now.library
         override val sourceManager get() = now.sourceManager
@@ -781,14 +785,12 @@ internal class PinnedApp(
             mockkObject(*objects)
             every { AutoTrackingWorker.start(any()) } returns Unit
             every { AutoTrackingWorker.isRunning(any()) } returns MutableStateFlow(false)
-            every { ChapterLanguagePreferences.instance } answers { app.now.languages }
             every { AutoTracking.instance } answers { app.now.auto }
             every { SeriesLists.graph } answers {
                 mockk<ChapterUploadsGraph> {
                     every { mangaRepository } answers { app.now.mangas }
                     every { chapterRepository } answers { app.now.chapters }
                     every { chapterUploadsPreferences } answers { app.now.uploads }
-                    every { lockedFilterPreferences } answers { app.now.lockedFilter }
                     every { seriesListFilter } answers { app.now.lists }
                     every { shownUploads } answers { app.now.shown }
                     every { chapterListCounts } answers { app.now.counts }
@@ -804,7 +806,6 @@ internal class PinnedApp(
         }
 
         private val objects = arrayOf(
-            ChapterLanguagePreferences.Companion,
             AutoTracking.Companion,
             AutoTrackingWorker.Companion,
             SeriesLists,

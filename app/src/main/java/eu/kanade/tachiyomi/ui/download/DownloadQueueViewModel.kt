@@ -21,9 +21,10 @@ import kotlin.time.Duration.Companion.seconds
 @ContributesIntoMap(AppScope::class)
 class DownloadQueueViewModel(
     private val downloadManager: DownloadManager,
+    private val locked: neiro.library.LockedDownloads,
 ) : ViewModel() {
 
-    val state: StateFlow<neiro.downloads.QueuePage> = neiro.downloads.queuePage(downloadManager)
+    val state: StateFlow<neiro.downloads.QueuePage> = neiro.downloads.queuePage(downloadManager, locked)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), neiro.downloads.QueuePage())
 
     fun startDownloads() {
@@ -35,7 +36,7 @@ class DownloadQueueViewModel(
     }
 
     fun clearQueue() {
-        if (neiro.library.LockedDownloads.cancelShown(viewModelScope)) return
+        if (locked.cancelShown(viewModelScope)) return
         viewModelScope.launch { downloadManager.clearQueue() }
     }
 
@@ -44,7 +45,7 @@ class DownloadQueueViewModel(
     }
 
     fun reorder(downloads: List<Download>) {
-        viewModelScope.launch { downloadManager.reorderQueue(neiro.library.LockedDownloads.inQueue(downloads)) }
+        viewModelScope.launch { downloadManager.reorderQueue(locked.inQueue(downloads)) }
     }
 
     fun cancel(downloads: List<Download>) {

@@ -11,9 +11,9 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import mihon.core.metro.metroGraph
-import neiro.library.SeriesKey
+import neiro.series.SeriesSettingStore
+import neiro.series.SeriesSettingStore.Pin
 import neiro.series.SeriesSettings
-import neiro.series.changeDefault
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -28,11 +28,11 @@ import uy.kohesive.injekt.api.get
 @SingleIn(AppScope::class)
 class ChapterOrderPreferences internal constructor(
     private val preferences: SharedPreferences,
-    private val seriesSettings: SeriesSettings,
+    private val seriesSettings: SeriesSettingStore,
     private val library: LibraryPreferences,
 ) {
     @Inject
-    constructor(context: Context, seriesSettings: SeriesSettings, library: LibraryPreferences) : this(
+    constructor(context: Context, seriesSettings: SeriesSettingStore, library: LibraryPreferences) : this(
         PreferenceManager.getDefaultSharedPreferences(context),
         seriesSettings,
         library,
@@ -71,6 +71,12 @@ class ChapterOrderPreferences internal constructor(
         val new = isFromPlace(manga)
         val oldSort = library.sortChapterBySourceOrNumber.get() or library.sortChapterByAscendingOrDescending.get()
         val newSort = manga.chapterFlags and SORT_MASK
+        // Without a choice only the series with the default's sort are from your place: these no longer would be, and those
+        // now would
+        val pins = listOfNotNull(
+            Pin("true", SORT_MASK, oldSort).takeIf { old },
+            Pin("false", SORT_MASK, newSort).takeIf { new },
+        )
         seriesSettings.changeDefault(
             manga,
             SeriesSettings.CHAPTERS_FROM_PLACE,
@@ -81,16 +87,8 @@ class ChapterOrderPreferences internal constructor(
                 preferences.edit().putBoolean(DEFAULT_KEY, new).commit()
             },
             restoreDefault = { byDefault.set(old) },
-        ) { db ->
-            if (applyToExisting || (old == new && oldSort == newSort)) return@changeDefault
-            val (source, url) = SeriesKey.of(manga)
-            suspend fun pin(fromPlace: Boolean, sort: Long) =
-                db.execute(PIN_SORTED, SeriesSettings.CHAPTERS_FROM_PLACE, "$fromPlace", source, url, SORT_MASK, sort)
-            // Without a choice only the series with the default's sort are from your place: these no longer would be,
-            // and those now would
-            if (old) pin(true, oldSort)
-            if (new) pin(false, newSort)
-        }
+            pins = if (old == new && oldSort == newSort) emptyList() else pins,
+        )
     }
 
     private fun hasOwnSort(manga: Manga): Boolean = manga.chapterFlags and SORT_MASK !=
@@ -100,14 +98,6 @@ class ChapterOrderPreferences internal constructor(
         const val DEFAULT_KEY = "pref_neiro_chapters_from_place"
 
         private const val SORT_MASK = Manga.CHAPTER_SORTING_MASK or Manga.CHAPTER_SORT_DIR_MASK
-
-        /** Library series without a choice, other than the one given, whose sort is the one given get the choice given. */
-        private const val PIN_SORTED = """
-            INSERT OR IGNORE INTO neiro_series_setting(source_id, url, name, value)
-            SELECT source_id, remote_url, ?, ? FROM manga
-            WHERE user_favorite_at IS NOT NULL AND NOT (source_id = ? AND remote_url = ?)
-                AND user_chapter_flags & ? = ?
-        """
 
         internal fun rule(choice: Boolean?, byDefault: Boolean, hasOwnSort: Boolean): Boolean =
             choice ?: (byDefault && !hasOwnSort)

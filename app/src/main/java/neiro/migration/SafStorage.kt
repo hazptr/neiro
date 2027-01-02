@@ -153,6 +153,18 @@ internal class SafStorage(
 
     override fun child(folder: String, name: String): String? = document(folder, name)?.toString()
 
+    /** The free bytes where the file [name] of [folder] is; null when that can't be told. */
+    fun freeSpace(folder: String, name: String): Long? = try {
+        document(folder, name)?.let { uri ->
+            resolver.openFileDescriptor(uri, "r")?.use {
+                val stat = Os.fstatvfs(it.fileDescriptor)
+                stat.f_bavail * stat.f_frsize
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     override fun probe(folder: String, name: String): Boolean? {
         val uri = Uri.parse(folder)
         if (name.isEmpty() || '/' in name) return null

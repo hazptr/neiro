@@ -1,23 +1,21 @@
 package neiro.track
 
-import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
-import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 
 class SameSeriesTest {
 
     private val known = mapOf(MangaTracker.AniList to "7")
 
-    private fun entry(id: Long, aniList: Int?, type: String = "manga") = MangaBakaCatalog.Entry(
+    private fun entry(id: Long, aniList: Int?, type: String = "manga") = CatalogEntry(
         id = id,
         type = type,
-        source = mapOf("anilist" to aniList?.let { MangaBakaCatalog.SourceId(JsonPrimitive(it)) }),
+        source = mapOf("anilist" to aniList?.let { CatalogEntry.SourceId(JsonPrimitive(it)) }),
     )
 
-    private fun find(vararg found: MangaBakaCatalog.Entry) = SameSeries.byId(known, found.toList())?.id
+    private fun find(vararg found: CatalogEntry) = SameSeries.byId(known, found.toList())?.id
 
     @Test
     fun `the only entry that was found is it, of several none`() {
@@ -39,34 +37,15 @@ class SameSeriesTest {
         find(entry(1, aniList = 7, type = "other")) shouldBe null
     }
 
-    private val manga = Manga.create().copy(title = "Harbour", altTitles = listOf("Minato"), author = "Mori Aoi")
-
-    private fun found(title: String, author: String? = null, type: String = "Manga") = TrackSearch.create(2).apply {
-        this.title = title
-        authors = listOfNotNull(author)
-        publishing_type = type
-    }
-
-    @Test
-    fun `what has a name of the series comes first, then what its author made, novels last`() {
-        val novel = found("Harbour", "Aoi Mori", "Light novel")
-        val other = found("Harbour lights")
-        val same = found("Other days", "Aoi Mori")
-        val named = found("minato")
-        val it = found("Harbour", "Aoi Mori")
-        SameSeries.ordered(manga, listOf(novel, other, same, named, it)) shouldBe listOf(it, named, same, other, novel)
-    }
-
     @Test
     fun `by its name a series is every comic called that, in any language, but no novel and no double`() {
-        fun called(id: Long, vararg names: String, type: String = "manga", mergedWith: Long? = null) =
-            MangaBakaCatalog.Entry(
-                id = id,
-                type = type,
-                title = names.first(),
-                secondaryTitles = mapOf("en" to names.drop(1).map { MangaBakaCatalog.Title(it) }, "ja" to null),
-                mergedWith = mergedWith,
-            )
+        fun called(id: Long, vararg names: String, type: String = "manga", mergedWith: Long? = null) = CatalogEntry(
+            id = id,
+            type = type,
+            title = names.first(),
+            secondaryTitles = mapOf("en" to names.drop(1).map { CatalogEntry.Title(it) }, "ja" to null),
+            mergedWith = mergedWith,
+        )
 
         val found = listOf(
             called(1, "Minato", "harbour!"),
@@ -85,12 +64,12 @@ class SameSeriesTest {
         fun fits(tracker: MangaTracker, theirs: String, id: String) = SameSeries.byId(
             mapOf(tracker to id),
             listOf(
-                MangaBakaCatalog.Entry(
+                CatalogEntry(
                     id = 1,
                     type = "manga",
                     source = mapOf(
                         (if (tracker == MangaTracker.Kitsu) "kitsu" else "manga_updates") to
-                            MangaBakaCatalog.SourceId(JsonPrimitive(theirs)),
+                            CatalogEntry.SourceId(JsonPrimitive(theirs)),
                     ),
                 ),
             ),

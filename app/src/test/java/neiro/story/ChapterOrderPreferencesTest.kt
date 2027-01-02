@@ -1,11 +1,13 @@
 package neiro.story
 
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import neiro.chapters.ChapterSettings
 import neiro.db.TestDatabase
 import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
@@ -55,11 +57,17 @@ class ChapterOrderPreferencesTest {
 
     private fun fromPlace() = library.map(preferences::isFromPlace)
 
-    /** As `MangaViewModel.setCurrentSettingsAsDefault` does it. */
-    private suspend fun setAsDefault(manga: Manga, applyToExisting: Boolean = false) {
-        preferences.setAsDefault(manga, applyToExisting)
-        libraryPreferences.setChapterSettingsDefault(manga)
-    }
+    private suspend fun setAsDefault(manga: Manga, applyToExisting: Boolean = false) = ChapterSettings(
+        thumbnails = mockk(relaxed = true),
+        languages = mockk(relaxed = true),
+        order = preferences,
+        locked = mockk(relaxed = true),
+        uploads = mockk(),
+        mangas = mockk(),
+        library = libraryPreferences,
+        defaultFlags = mockk(relaxed = true),
+        appScope = scope,
+    ).setAsDefault(manga, applyToExisting)
 
     @Test
     fun `a sort of its own as the default changes no library series`() = runBlocking<Unit> {

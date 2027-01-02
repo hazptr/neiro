@@ -2,13 +2,14 @@ package neiro.track
 
 import androidx.compose.runtime.Immutable
 import app.cash.sqldelight.db.SqlCursor
-import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
+import neiro.chapters.ReadPlace
 import neiro.chapters.toChapterNumber
 import neiro.data.db.NeiroDb
 import neiro.data.db.NeiroTables
 import neiro.details.SeriesEditStore
+import neiro.trackers.siteOf
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.MangaStatus
 import kotlin.time.Duration.Companion.days
@@ -23,23 +24,6 @@ enum class ScanStep { SOURCE, IDS, TITLE }
  * ([NOTHING]).
  */
 enum class ScanResult { TRACKED, READY, CHECK, NOT_TRACKED, NOTHING }
-
-/** Why a series isn't tracked. The user [REMOVED] or [SKIPPED] it, or its tracker [REFUSED] the entry, in its own words if it gave any. */
-enum class NotTracked {
-    SEVERAL_MATCHES,
-    NO_MATCH,
-    NO_LINKS,
-    TRACKER_UNREACHED,
-    MANGABAKA_UNREACHED,
-    SOURCE_UNREACHED,
-    LOGGED_OUT,
-    REFUSED,
-    REMOVED,
-    SKIPPED,
-}
-
-/** How a series stands with a tracker: it could be put there ([READY]), or the tracker hasn't got it ([MISSING]). */
-enum class OnTracker { TRACKED, READY, MISSING, UNREACHED, LOGGED_OUT, REFUSED }
 
 /** Who named the entry a series was linked to. */
 enum class Basis { SOURCE, MANGABAKA }
@@ -105,7 +89,7 @@ data class ScanResults(
     data class ToCheck(val series: ScannedSeries, val match: Match)
 
     @Immutable
-    data class Picked(val series: ScannedSeries, val picks: List<AutoTracking.Pick>)
+    data class Picked(val series: ScannedSeries, val picks: List<Pick>)
 
     /** [trackerId]: the one the [reason] is about; [words] are its own. */
     @Immutable
@@ -121,8 +105,7 @@ data class ScanResults(
  * The last scan of the library, in [NeiroTables.ScanSeries], and what was tracked without the user picking it, in
  * [NeiroTables.ScanTracker]: for 30 days, the latest 500 series. Not in backups. Times are in epoch milliseconds.
  */
-@Inject
-class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
+class ScanStore internal constructor(private val db: NeiroDb, private val edits: SeriesEditStore) {
 
     // The scan
 
@@ -712,7 +695,7 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
             Json.encodeToString(begun),
         ) { Triple(getLong(0)!!, getString(1).toChapterNumber(), getLong(2) == 1L) }
             .groupBy({ it.first }, { it.second to it.third })
-        return counts + places.mapValues { (_, chapters) -> ReadTo.Chapter(ListEntry.placeIn(chapters)) }
+        return counts + places.mapValues { (_, chapters) -> ReadTo.Chapter(ReadPlace.ofNumbers(chapters)) }
     }
 
     private fun SqlCursor.series(): ScannedSeries {
@@ -729,7 +712,7 @@ class ScanStore(private val db: NeiroDb, private val edits: SeriesEditStore) {
 
     /** Those that link by themselves say nothing of the others. */
     private fun SqlCursor.linked(at: Int): Set<Long> = getString(at)?.split(',').orEmpty()
-        .mapTo(HashSet()) { it.toLong() }.apply { removeAll { TrackFinder.trackerOf(it) == null } }
+        .mapTo(HashSet()) { it.toLong() }.apply { removeAll { siteOf(it) == null } }
 
     private suspend fun change(sql: String, vararg args: Any?) {
         if (db.execute(sql, *args) > 0) changed()

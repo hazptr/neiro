@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaStatus
 import tachiyomi.domain.manga.model.asMangaCover
@@ -125,7 +126,7 @@ class HomeDataTest {
         val marks = listOf(ReadMark(id * 100 + 5, ago(lastRead ?: 0), 60_000))
         // Nearly caught up when its chapters are new
         val listed = if (fetched < 14) chapters.take(7) else chapters
-        places[id] = Place.of(listed, listed, marks)
+        places[id] = Place.of(listed, listed, marks, Instant.fromEpochMilliseconds(now), held = emptySet())
         series[id] = change(
             Manga.create().copy(
                 id = id,
@@ -288,6 +289,36 @@ class HomeDataTest {
             it.expected shouldBe dayIn(4)
             it.left shouldBe 0
         }
+    }
+
+    @Test
+    fun `with the next chapter locked a series is off Home until it opens`() = runBlocking<Unit> {
+        // Read last, and with a chapter expected soon
+        caughtUp(2, lastRead = 1, due = 1)
+        val opens = Instant.fromEpochMilliseconds(now) + 3.days
+        val chapters = (1L..7L).map {
+            val chapter = Chapter.create().copy(
+                id = 200 + it,
+                mangaId = 2,
+                number = MangaOrdinal("$it"),
+                read = it <= 5,
+            )
+            // The newest is free
+            if (it == 6L) chapter.copy(contentAccess = ContentAccess.Scheduled(opens)) else chapter
+        }
+        fun place(at: Instant) =
+            Place.of(chapters, chapters, listOf(ReadMark(205, ago(1), 60_000)), at, held = emptySet())
+        places[2] = place(Instant.fromEpochMilliseconds(now))
+        ready()
+        content().reading.ids() shouldBe emptyList()
+        series(1, lastRead = 2)
+        test.db.mihonChanged("chapter")
+        content { it.complete && it.reading.isNotEmpty() }.reading.ids() shouldBe listOf(1L)
+        places[2] = place(opens)
+        test.db.mihonChanged("chapter")
+        val first = content { it.complete && it.reading.firstOrNull()?.mangaId == 2L }.reading.first()
+        first.chapterId shouldBe 206
+        first.left shouldBe 2
     }
 
     @Test

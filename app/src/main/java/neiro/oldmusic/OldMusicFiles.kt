@@ -3,7 +3,6 @@ package neiro.oldmusic
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.system.Os
 import com.hippo.unifile.UniFile
 import mihon.core.archive.ArchiveReader
 import mihon.core.archive.archiveReader
@@ -63,14 +62,7 @@ internal class SafMusicFiles(private val context: Context) : OldMusicFiles {
         }
     }
 
-    override fun freeSpace(folder: String, name: String): Long? = try {
-        context.contentResolver.openFileDescriptor(uri(folder, name), "r")?.use {
-            val stat = Os.fstatvfs(it.fileDescriptor)
-            stat.f_bavail * stat.f_frsize
-        }
-    } catch (_: Exception) {
-        null
-    }
+    override fun freeSpace(folder: String, name: String): Long? = storage.freeSpace(folder, name)
 
     private class ReadArchive(private val reader: ArchiveReader) :
         OldArchive,

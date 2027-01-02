@@ -128,7 +128,7 @@ object HomeReader {
     fun attach(activity: ReaderActivity, viewer: () -> Viewer?) {
         val session = Session(activity, viewer)
         activity.lifecycle.addObserver(session)
-        OwnDownloads.readerOpened(activity)
+        activity.metroGraph<HomeReaderGraph>().ownDownloads.readerOpened(activity)
         val opened = opening?.takeIf {
             activity.intent.getBooleanExtra(FROM_HOME, false) &&
                 it.mangaId == activity.viewModel.mangaId &&
@@ -446,4 +446,5 @@ interface HomeReaderGraph {
     val getIncognitoState: GetIncognitoState
     val basePreferences: BasePreferences
     val securityPreferences: SecurityPreferences
+    val ownDownloads: OwnDownloads
 }

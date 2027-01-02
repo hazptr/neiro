@@ -62,6 +62,7 @@ class ExtensionManager(
     private val updateExtensionStores: UpdateExtensionStores,
     private val installer: ExtensionInstaller,
     private val extensionUpdateNotifier: ExtensionUpdateNotifier,
+    private val autoUpdates: neiro.extension.ExtensionAutoUpdates,
 ) {
 
     private val initialized = CompletableDeferred<Unit>()
@@ -225,7 +226,7 @@ class ExtensionManager(
         }
 
         val names = (loadedExtensionMapFlow.value.values + notLoadedExtensionMapFlow.value.values)
-            .filter { it.hasUpdate && !neiro.extension.ExtensionAutoUpdates.updatesItself(it) }
+            .filter { it.hasUpdate && !autoUpdates.updatesItself(it) }
             .map { it.name }
         if (names.isNotEmpty()) {
             extensionUpdateNotifier.promptUpdates(names)
@@ -243,7 +244,7 @@ class ExtensionManager(
         availableExtensionListFlow.value = listings.extensions
         refreshStatuses()
         setupAvailableExtensionsSourcesDataMap(listings.extensions)
-        neiro.extension.ExtensionAutoUpdates.start(this, loadedExtensionMapFlow.value.values)
+        autoUpdates.start(this, loadedExtensionMapFlow.value.values)
     }
 
     /**

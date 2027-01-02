@@ -1,4 +1,4 @@
-# What Neiro's own code is held to, see "Strict checks" in PORTING.md. Only what is named here runs.
+# What Neiro's own code is held to, see docs/checks.md. Only what is named here runs.
 config:
   # detekt doesn't know the rules in strict/src
   excludes: ['neiro']

@@ -608,9 +608,9 @@ class SeriesTrackingTest {
         after(1)
         fun results() = list.state.value!!.results
         list.state.value!!.trackerId shouldBe null
-        // Those on none of his trackers aren't of use
+        // Novels and those on none of his trackers aren't of use
         results().shouldBeInstanceOf<MatchList.Results.Found>().matches.map { it.ids[MangaBaka] } shouldBe
-            listOf("4", "1", "2")
+            listOf("4", "1")
         list.search("Pier")
         after(1)
         results() shouldBe MatchList.Results.NoMatch

@@ -110,6 +110,7 @@ class DownloadFiles(
     private val seriesFiles: SeriesFiles,
     private val chapterFiles: ChapterFiles,
     private val storageManager: StorageManager,
+    private val location: DownloadLocation,
     private val sourceManager: SourceManager,
     private val mangaRepository: MangaRepository,
     private val chapterRepository: ChapterRepository,
@@ -126,7 +127,7 @@ class DownloadFiles(
         CheckedMoveFs(
             SafStorage(
                 context,
-                root = { DownloadLocation.root(storageManager)?.uri?.toString() },
+                root = { location.root()?.uri?.toString() },
                 localRoot = { storageManager.getLocalSourceDirectory()?.uri?.toString() },
             ),
         )
@@ -405,7 +406,7 @@ class DownloadFiles(
                 recoverIndexed(entry, *places)
             }
         }
-        val root = DownloadLocation.root(storageManager)?.uri?.toString()
+        val root = location.root()?.uri?.toString()
         val localRoot = storageManager.getLocalSourceDirectory()?.uri?.toString()
         val roots = "$root\n$localRoot"
         if (walked.get() == roots) return
@@ -443,7 +444,7 @@ class DownloadFiles(
 
     /** The uri of the source folder [source]; null when it isn't there or can't be read. */
     private fun sourceFolder(source: String): String? {
-        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return null
+        val root = location.root()?.uri?.toString() ?: return null
         return (fs.list(root) as? Listing.Listed)?.nodes
             ?.firstOrNull { it.isDirectory && it.name.equals(source, ignoreCase = true) }
             ?.let { fs.child(root, it.name) }
@@ -568,7 +569,7 @@ class DownloadFiles(
 
     /** [removeIfEmpty]'s second folder, on disk only; whether it's deleted. */
     private fun removeSourceIfEmpty(source: String): Boolean {
-        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return false
+        val root = location.root()?.uri?.toString() ?: return false
         val uri = fs.child(root, source) ?: return false
         return !seriesFiles.isQueued(source, null) && removeIfEmptyFolder(uri)
     }
@@ -579,7 +580,7 @@ class DownloadFiles(
      */
     internal fun deleteFolder(ref: FolderRef): Boolean {
         if (ref.isLocal || seriesFiles.isQueued(ref.source, ref.series)) return false
-        val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return false
+        val root = location.root()?.uri?.toString() ?: return false
         val sourceUri = fs.child(root, ref.source) ?: return false
         return fs.delete(sourceUri, ref.series)
     }

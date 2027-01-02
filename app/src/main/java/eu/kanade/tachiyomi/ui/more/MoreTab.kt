@@ -64,6 +64,7 @@ fun MoreTab() {
 @ContributesIntoMap(AppScope::class)
 class MoreViewModel(
     private val downloadManager: DownloadManager,
+    private val locked: neiro.library.LockedDownloads,
     preferences: BasePreferences,
 ) : ViewModel() {
 
@@ -78,7 +79,7 @@ class MoreViewModel(
         viewModelScope.launch {
             combine(
                 downloadManager.isDownloaderRunning,
-                neiro.library.LockedDownloads.queue(downloadManager.queueState),
+                locked.queue,
             ) { isRunning, downloadQueue -> Pair(isRunning, downloadQueue.size) }
                 .collectLatest { (isDownloading, downloadQueueSize) ->
                     val pendingDownloadExists = downloadQueueSize != 0

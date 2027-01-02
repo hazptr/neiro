@@ -320,7 +320,8 @@ class ReadyTest {
                 TrackTo(off = setOf(1), isPrivate = true)
             back.ticked() shouldContainExactly listOf(2L, 3L)
             // Android ended the app
-            ReadyChoices(world.store).now.value shouldBe back.choices.value
+            world.parts().choices.now.value shouldBe
+                back.choices.value
 
             // One that begins by itself changes nothing
             world.said.setLibrary(listOf(1, 2), false)
@@ -416,7 +417,7 @@ class ReadyTest {
     @Test
     fun `what can't be read any more is private and unticked`() = runBlocking<Unit> {
         world.preferences.edit().putString(Preference.appStateKey("neiro_tracking_choices"), "{").commit()
-        val choices = ReadyChoices(world.store)
+        val choices = world.parts().choices
         val row = TrackItem.Row(ScannedSeries(1, "1", MangaCover(1, 9, true, null, null)))
         choices.now.value.to.isPrivate shouldBe true
         row.isTicked(choices.now.value) shouldBe false

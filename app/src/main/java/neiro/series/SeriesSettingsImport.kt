@@ -43,8 +43,10 @@ internal object SeriesSettingsImport {
         ),
         "neiro_uploads_seeded_" to Shape(
             SeriesSettings.UPLOADS_SEEDED,
-            stored = { decodeSet(it).ifEmpty { null }?.let(::encodeSet) },
-            read = { value -> (value as? Set<*>)?.filterIsInstance<String>()?.ifEmpty { null }?.let(::encodeSet) },
+            stored = { StoredSet.decode(it).ifEmpty { null }?.let(StoredSet::encode) },
+            read = { value ->
+                (value as? Set<*>)?.filterIsInstance<String>()?.ifEmpty { null }?.let(StoredSet::encode)
+            },
         ),
         ChapterThumbnailPreferences.TITLE_PREFIX to Shape(
             SeriesSettings.CHAPTER_THUMBNAILS,
@@ -59,10 +61,14 @@ internal object SeriesSettingsImport {
         },
         SeriesSettings.CHAPTERS_FROM_PLACE to { value -> value.toBooleanStrictOrNull()?.toString() },
         SeriesSettings.CHAPTERS_LOCKED to { value -> value.takeIf { it in LockedFilterPreferences.VALUES } },
-        SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
-        SeriesSettings.TRACKERS_UNLINKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
-        SeriesSettings.TRACKERS_MATCHED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
-        SeriesSettings.TRACKING_ASKED to { value -> decodeSet(value).ifEmpty { null }?.let(::encodeSet) },
+        SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to
+            { value -> StoredSet.decode(value).ifEmpty { null }?.let(StoredSet::encode) },
+        SeriesSettings.TRACKERS_UNLINKED to
+            { value -> StoredSet.decode(value).ifEmpty { null }?.let(StoredSet::encode) },
+        SeriesSettings.TRACKERS_MATCHED to { value ->
+            StoredSet.decode(value).ifEmpty { null }?.let(StoredSet::encode)
+        },
+        SeriesSettings.TRACKING_ASKED to { value -> StoredSet.decode(value).ifEmpty { null }?.let(StoredSet::encode) },
         SeriesSettings.TRACKING_SCORE to { value -> value.toIntOrNull()?.takeIf { it in 1..10 }?.toString() },
     )
 
@@ -121,12 +127,4 @@ internal object SeriesSettingsImport {
         val source = titleKey.substringBefore('_', missingDelimiterValue = "").toLongOrNull() ?: return null
         return SeriesKey(source, titleKey.substringAfter('_'))
     }
-
-    /** A set of names as stored: a JSON array, sorted. */
-    fun encodeSet(names: Collection<String>): String = GroupListFormat.encode(names.toSortedSet().toList())
-
-    fun decodeSet(text: String): Set<String> = GroupListFormat.decode(text).toSet()
-
-    /** [old] and [new] (stored sets) joined. */
-    fun union(old: String?, new: String): String = encodeSet(old?.let(::decodeSet).orEmpty() + decodeSet(new))
 }

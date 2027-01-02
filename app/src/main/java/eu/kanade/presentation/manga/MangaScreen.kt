@@ -288,7 +288,7 @@ private fun MangaScreenSmallImpl(
 ) {
     val chapterListState = rememberLazyListState()
     story.follow(chapterListState)
-    val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)
+    val thumbnailsShown = story.sheet.first.thumbnails
     val notOnSource = story.kept
 
     val (chapters, listItem, isAnySelected) = remember(state) {
@@ -483,7 +483,7 @@ fun MangaScreenLargeImpl(
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
-    val thumbnailsShown = neiro.thumbnails.rememberChapterThumbnailsShown(state.manga)
+    val thumbnailsShown = story.sheet.first.thumbnails
     val notOnSource = story.kept
 
     val (chapters, listItem, isAnySelected) = remember(state) {

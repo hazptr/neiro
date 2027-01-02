@@ -40,7 +40,9 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.metroGraph
+import neiro.chapters.ReadPlace
 import neiro.track.TrackFinder.LeftOut
+import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
@@ -240,7 +242,7 @@ class AutoTracking(
     /** The user unlinked the series [mangaId] from a tracker. Off the last one, it isn't tracked by itself any more. */
     fun onUnlinked(mangaId: Long, trackerId: Long) {
         // One that links by itself says nothing of the others
-        if (TrackFinder.trackerOf(trackerId) == null) return
+        if (siteOf(trackerId) == null) return
         appScope.launch {
             val manga = getManga.await(mangaId) ?: return@launch
             matched.remove(manga, setOf(trackerId))
@@ -282,7 +284,7 @@ class AutoTracking(
         if (line != null) {
             val named = finder.named(target).keys
             val expected = line.expected.filter {
-                TrackFinder.trackerOf(it) in named && it !in linked && !leftOut.has(it)
+                siteOf(it) in named && it !in linked && !leftOut.has(it)
             }
             lineUp(mapOf(target.id to line.copy(expected = expected)))
         } else if (picks.isNotEmpty()) {
@@ -889,7 +891,7 @@ class AutoTracking(
     }
 
     /** How far the user has read the series [mangaId] here. */
-    private suspend fun placeOf(mangaId: Long): Double = ListEntry.placeOf(getChapters.await(mangaId))
+    private suspend fun placeOf(mangaId: Long): Double = ReadPlace.of(getChapters.await(mangaId))
 
     /** What came of [block], which asks [tracker]. */
     private suspend fun answerOf(tracker: Tracker, block: suspend () -> Link): Link {
@@ -1074,35 +1076,6 @@ class AutoTracking(
     } catch (e: Throwable) {
         logcat(LogPriority.WARN, e) { "${finder.nameOf(link.trackerId)}: the list stays as it is" }
         false
-    }
-
-    /**
-     * The entry with [id] on a tracker, which is put on the user's list [isPrivate] when it is new there. [isChange]: the
-     * series is on others. [isMatched]: MangaBaka gave the id. [isInLibrary]: it was picked for one in the library, and
-     * is dropped if that leaves it. [isKept]: a scan left it to him, whatever became of that one since. One that
-     * [hasFailed] may have been refused: [said] is what the tracker said to it, and [needsLogin] that it wants the user to
-     * log in. It is for the [account] he had there, if that is known. [isThoughHidden]: he picked it while the series was
-     * locked or in incognito.
-     */
-    @Serializable
-    data class Pick(
-        val trackerId: Long,
-        val id: String,
-        val hasFailed: Boolean = false,
-        val isPrivate: Boolean = false,
-        val isChange: Boolean = false,
-        val isMatched: Boolean = false,
-        val isInLibrary: Boolean = false,
-        val said: String? = null,
-        val needsLogin: Boolean = false,
-        val isKept: Boolean = false,
-        val account: Int? = null,
-        val isThoughHidden: Boolean = false,
-    ) {
-        internal fun anew() = copy(hasFailed = false, said = null, needsLogin = false)
-
-        internal fun refusedFor(why: Refusal) =
-            copy(hasFailed = true, said = (why as? Refusal.No)?.words, needsLogin = why == Refusal.LoggedOut)
     }
 
     /**

@@ -36,7 +36,6 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
-import neiro.category.CategoryParents
 import neiro.db.TestDatabase
 import neiro.library.HiddenSeries
 import neiro.network.networkChanges
@@ -67,7 +66,8 @@ class ScanSourcesTest {
     private val preferences = FakeSharedPreferences()
     private val store = AndroidPreferenceStore(preferences)
     private val settings = SeriesSettings(base.db, FakeSharedPreferences(), scope, { false })
-    private val sourceAsked = SourceAsked(base.db)
+    private val tracking = Tracking(base.db, base.edits, settings, store)
+    private val sourceAsked = tracking.sourceAsked
 
     private val aniList = tracker(2)
     private val mal = tracker(1)
@@ -175,7 +175,7 @@ class ScanSourcesTest {
     private var scan = scan()
 
     /** A new one, as after the app was closed. */
-    private fun scan() = LibraryScan(
+    private fun scan(parts: Tracking = Tracking(base.db, base.edits, settings, store)) = LibraryScan(
         context = context,
         appScope = scope + Dispatchers.Unconfined,
         getManga = getManga,
@@ -184,10 +184,10 @@ class ScanSourcesTest {
         sources = ScanSources(base.db, sourceManager, getManga, finder, sourceAsked, updateFromRemote),
         titles = titles(),
         auto = auto,
-        store = ScanStore(base.db, base.edits),
-        choices = ReadyChoices(store),
+        store = parts.scans,
+        choices = parts.choices,
         untracked = untracked,
-        parents = CategoryParents(base.db),
+        within = { setOf(it) },
         preferenceStore = store,
     )
 

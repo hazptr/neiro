@@ -13,12 +13,6 @@ import tachiyomi.domain.manga.model.MangaTracker
  * break the lib's contract are left out here, at display time.
  */
 
-/** Other titles: trimmed, each once whatever its case, without the series' own title. */
-internal val Manga.shownAltTitles: List<String>
-    get() = altTitles.map(String::trim).filter(String::isNotEmpty)
-        .distinctBy(String::lowercase)
-        .filterNot { it.equals(title, ignoreCase = true) }
-
 /** The banner, when it is a web URL, or a file the user gave it. */
 internal val Manga.shownBanner: String?
     get() = banner?.trim()?.takeIf { isWebUrl(it) || (bannerSource == NO_SOURCE && it.startsWith("file:")) }

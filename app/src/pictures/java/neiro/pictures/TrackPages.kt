@@ -30,6 +30,7 @@ import neiro.track.TrackPageState
 import neiro.track.TrackTo
 import neiro.track.TrackView
 import neiro.track.TrackersToPick
+import neiro.trackers.MihonTracker
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.manga.model.asMangaCover
 import kotlin.time.Duration.Companion.days
@@ -181,8 +182,8 @@ private fun Page(
 ) {
     val trackers = LocalContext.current.appGraph.trackerManager
     val state = remember {
-        val lists =
-            TrackLists(listOf(ANILIST, MAL, KITSU), TimeZone.UTC, setOf(ANILIST, KITSU)) { trackers.get(it)!!.name }
+        val own = listOf(ANILIST, MAL, KITSU).map { MihonTracker(trackers.get(it)!!) }
+        val lists = TrackLists(own, TimeZone.UTC) { trackers.get(it)!!.name }
         val now = TrackNow(
             scan = scan,
             results = ScanResults(tracked, ready, toCheck, missed),

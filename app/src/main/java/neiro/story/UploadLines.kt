@@ -32,7 +32,6 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
-import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
@@ -45,11 +44,8 @@ import neiro.look.uncovered
 import neiro.preview.ChapterRow
 import neiro.uploads.ChapterUploads
 import neiro.uploads.RAIL
-import neiro.uploads.SeriesLists
 import neiro.uploads.SeriesUploads
 import neiro.uploads.UploadLine
-import neiro.uploads.UploadPicks
-import neiro.uploads.set
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -112,7 +108,7 @@ private fun Uploads(
     val (state, actions) = story.sheet
     val pick: (Chapter?) -> Unit = { picked ->
         // The row may go with the upload it showed
-        SeriesLists.graph.appScope.launch { UploadPicks.set(uploads.manga, uploads.all, picked) }
+        story.model.pickUpload.start(uploads, picked)
     }
     val read = item.chapter.read
     val container = movingCoverColors(uploads.manga.asMangaCover()).container

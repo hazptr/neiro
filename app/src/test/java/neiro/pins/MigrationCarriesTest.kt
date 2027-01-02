@@ -14,8 +14,8 @@ import neiro.library.SeriesKey
 import neiro.migration.MigrationRun
 import neiro.readinglog.Sitting
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport.encodeSet
-import neiro.track.AutoTracking.Pick
+import neiro.series.StoredSet.encode
+import neiro.track.Pick
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.domain.track.model.Track
@@ -149,25 +149,25 @@ class MigrationCarriesTest {
             now.tracks.upsert(Track(0, NEW, 2, 600, null, "Ember Peak", 0.0, 1.0, 0, 0, 1, 7.0, "", null, null, false))
             val key = SeriesKey.of(now.manga(NEW))
             now.settings.setNow(key, SeriesSettings.TRACKING_SCORE, "3")
-            now.settings.setNow(key, SeriesSettings.TRACKERS_UNLINKED, encodeSet(listOf("3")))
-            now.settings.setNow(key, SeriesSettings.TRACKERS_MATCHED, encodeSet(listOf("2:600")))
-            now.settings.setNow(key, SeriesSettings.TRACKING_ASKED, encodeSet(listOf("7")))
+            now.settings.setNow(key, SeriesSettings.TRACKERS_UNLINKED, encode(listOf("3")))
+            now.settings.setNow(key, SeriesSettings.TRACKERS_MATCHED, encode(listOf("2:600")))
+            now.settings.setNow(key, SeriesSettings.TRACKING_ASKED, encode(listOf("7")))
         }
         val names = listOf("trackers_unlinked", "trackers_matched", "tracking_score", "picked links")
         // He isn't asked about any tracker again
-        val asked = encodeSet(listOf("7", "volumes"))
+        val asked = encode(listOf("7", "volumes"))
         pinned {
             ownTracking()
             now.migrate(OLD, NEW)
             names.map(belongings(NEW)::get) shouldBe
-                listOf(encodeSet(listOf("1", "3")), encodeSet(listOf("2:500")), "8", "[1 to 77, 2 to 78]")
+                listOf(encode(listOf("1", "3")), encode(listOf("2:500")), "8", "[1 to 77, 2 to 78]")
             belongings(NEW)["tracking_asked"] shouldBe asked
         }
         pinned {
             ownTracking()
             now.sourceMigrates(listOf(OLD), NEW_SOURCE, "/$NEW")
             names.map(belongings(NEW)::get) shouldBe
-                listOf(encodeSet(listOf("1", "3")), encodeSet(listOf("2:500", "2:600")), "3", "[1 to 79]")
+                listOf(encode(listOf("1", "3")), encode(listOf("2:500", "2:600")), "3", "[1 to 79]")
             belongings(NEW)["tracking_asked"] shouldBe asked
         }
     }
@@ -473,7 +473,7 @@ class MigrationCarriesTest {
     }
 
     private suspend fun PinnedApp.keptOff(id: Long, vararg from: String) =
-        now.settings.setNow(SeriesKey.of(now.manga(id)), SeriesSettings.TRACKERS_UNLINKED, encodeSet(from.toList()))
+        now.settings.setNow(SeriesKey.of(now.manga(id)), SeriesSettings.TRACKERS_UNLINKED, encode(from.toList()))
 
     @Test
     fun `a source migrator links nothing where the kept one was taken off, Migrate does what was picked`() {
@@ -606,7 +606,7 @@ class MigrationCarriesTest {
         downloaded(OLD_FOLDER, "Tideway_Chapter 6")
         now.migrate(OLD, NEW)
         belongings(NEW)[SeriesSettings.UPLOADS_GROUP_ORDER] shouldBe
-            encodeSet(listOf("Tideway"))
+            encode(listOf("Tideway"))
     }
 
     @Test

@@ -15,7 +15,8 @@ import kotlinx.serialization.json.Json
 import neiro.library.HiddenSeries
 import neiro.library.SeriesKey
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport
+import neiro.series.StoredSet
+import neiro.trackers.siteOf
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.library.model.LibraryManga
@@ -67,7 +68,7 @@ class TrackFinder(
 
     /** The trackers series have to be put on, in their order in the settings. */
     fun own(): Map<MangaTracker, Tracker> =
-        trackerManager.loggedInTrackers().mapNotNull { tracker -> trackerOf(tracker.id)?.let { it to tracker } }.toMap()
+        trackerManager.loggedInTrackers().mapNotNull { tracker -> siteOf(tracker.id)?.let { it to tracker } }.toMap()
 
     /** The trackers [manga] isn't on. */
     suspend fun unlinked(manga: Manga): Map<MangaTracker, Tracker> = own().without(tracks.getTracksByMangaId(manga.id))
@@ -128,7 +129,7 @@ class TrackFinder(
     /** What keeps a series off trackers: those [named] in [SeriesSettings.TRACKERS_UNLINKED], and a private entry. */
     class LeftOut(private val named: Set<String> = emptySet(), private val hasPrivateEntry: Boolean = false) {
         constructor(stored: String?, hasPrivateEntry: Boolean = false) :
-            this(stored?.let(SeriesSettingsImport::decodeSet).orEmpty(), hasPrivateEntry)
+            this(stored?.let(StoredSet::decode).orEmpty(), hasPrivateEntry)
 
         /** What it is put on has to be private. */
         val isPrivate: Boolean get() = hasPrivateEntry || PUBLIC in named
@@ -233,7 +234,7 @@ class TrackFinder(
                 manga = manga,
                 open = open,
                 byIds = byIds,
-                isLinked = own.any { trackerOf(it.trackerId) != null },
+                isLinked = own.any { siteOf(it.trackerId) != null },
                 leftOut = leftOutAs(manga, own, byIds, trackers),
                 lastRead = series.lastRead,
             )
@@ -250,11 +251,11 @@ class TrackFinder(
 
     /** Whether [manga] is on a tracker that doesn't link by itself. */
     suspend fun isTracked(manga: Manga): Boolean =
-        tracks.getTracksByMangaId(manga.id).any { trackerOf(it.trackerId) != null && loggedIn(it.trackerId) != null }
+        tracks.getTracksByMangaId(manga.id).any { siteOf(it.trackerId) != null && loggedIn(it.trackerId) != null }
 
     /** The links of [manga] to trackers that don't link by themselves. */
     suspend fun links(manga: Manga): List<Track> =
-        tracks.getTracksByMangaId(manga.id).filter { trackerOf(it.trackerId) != null }
+        tracks.getTracksByMangaId(manga.id).filter { siteOf(it.trackerId) != null }
 
     /** Whether what is added to [manga] by itself has to be private: he said so, or an entry of it is. */
     suspend fun isPrivate(manga: Manga): Boolean =
@@ -280,7 +281,7 @@ class TrackFinder(
 
     /** The entry with [id] on [tracker], null when it has none. */
     suspend fun entry(tracker: Tracker, id: String): TrackSearch? {
-        val site = trackerOf(tracker.id)!!
+        val site = siteOf(tracker.id)!!
         if (!isId(site, id)) return null
         return tracker.search(query(site, id)).firstOrNull()
             // Whatever else it found isn't what was asked for
@@ -397,7 +398,7 @@ class TrackFinder(
 
     /** The trackers the series [key] is kept off, by their ids. */
     private fun leftOut(key: SeriesKey): Set<String> =
-        seriesSettings.get(key, SeriesSettings.TRACKERS_UNLINKED)?.let(SeriesSettingsImport::decodeSet).orEmpty()
+        seriesSettings.get(key, SeriesSettings.TRACKERS_UNLINKED)?.let(StoredSet::decode).orEmpty()
 
     /**
      * What the user did that keeps [manga] off all his trackers: he took it off, or skipped it where its ids lead. Null
@@ -414,7 +415,7 @@ class TrackFinder(
     ): NotTracked? {
         val leftOut = leftOut(SeriesKey.of(manga))
         return when {
-            leftOut.isEmpty() || links.any { trackerOf(it.trackerId) != null } -> null
+            leftOut.isEmpty() || links.any { siteOf(it.trackerId) != null } -> null
             EVERYWHERE in leftOut -> NotTracked.REMOVED
             byIds.isEmpty() && trackers.values.any { "${it.id}" in leftOut } -> NotTracked.SKIPPED
             else -> null
@@ -450,7 +451,7 @@ class TrackFinder(
     private fun store(manga: Manga, leftOut: Set<String>) = seriesSettings.set(
         SeriesKey.of(manga),
         SeriesSettings.TRACKERS_UNLINKED,
-        leftOut.ifEmpty { null }?.let(SeriesSettingsImport::encodeSet),
+        leftOut.ifEmpty { null }?.let(StoredSet::encode),
     )
 
     /** What the catalog said [at] a time to a series [about] whom this was known. */
@@ -470,15 +471,11 @@ class TrackFinder(
         /** Among them too: all without private entries. Any other gets a private one. */
         private const val PUBLIC = "public"
 
-        /** The site of the tracker with Mihon's [id], when series can be looked up on it by id. */
-        fun trackerOf(id: Long): MangaTracker? =
-            if (id == AnimePlanet.ID) MangaTracker.AnimePlanet else SourceLink.trackerOf(id)
-
         /** The id that finds [entry] again, as [TrackFinder.entry] takes it. */
         fun idOf(site: MangaTracker, entry: DbTrack): String = idOf(site, entry.remote_id, entry.tracking_url)
 
         private fun idOf(track: Track): Pair<MangaTracker, String>? =
-            trackerOf(track.trackerId)?.let { it to idOf(it, track.remoteId, track.remoteUrl) }
+            siteOf(track.trackerId)?.let { it to idOf(it, track.remoteId, track.remoteUrl) }
 
         // Those of some aren't numbers
         private fun idOf(site: MangaTracker, id: Long, url: String): String =

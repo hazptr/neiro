@@ -33,6 +33,8 @@ import kotlinx.coroutines.launch
 import mihon.domain.extension.interactor.GetExtensionStores
 import mihon.domain.extension.model.ContentWarning
 import mihon.domain.extension.model.ExtensionStore
+import neiro.downloads.DownloadLocation
+import neiro.downloads.FolderRequest
 import neiro.extension.ExtensionAutoUpdates
 import neiro.extension.ExtensionUpdates
 import neiro.library.HiddenSeries
@@ -40,6 +42,7 @@ import neiro.setup.InstallPermission
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.repository.SourceRepository
+import tachiyomi.source.local.isLocal
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -58,6 +61,9 @@ class BrowseHomeViewModel(
     private val browseLanguages: BrowseLanguages,
     getExtensionStores: GetExtensionStores,
     private val installPermission: InstallPermission,
+    private val autoUpdates: ExtensionAutoUpdates,
+    private val location: DownloadLocation,
+    private val folderRequest: FolderRequest,
 ) : ViewModel() {
 
     private val steps = MutableStateFlow<Map<String, InstallStep>>(emptyMap())
@@ -66,7 +72,11 @@ class BrowseHomeViewModel(
     private val refused = MutableStateFlow<Set<String>>(emptySet())
     private val isRefreshing = MutableStateFlow(false)
     private val chosen = MutableStateFlow<String?>(null)
-    private val updates = ExtensionUpdates(extensionManager, installPermission, steps, refused)
+    private val updates =
+        ExtensionUpdates(extensionManager, installPermission, steps, refused, autoUpdates.runningPackages)
+
+    /** Names of the extensions updated by themselves since [updatedSeen]. */
+    val updated: StateFlow<List<String>> = autoUpdates.updated
 
     private val extensions: Flow<Extensions> = combine(
         extensionManager.loadedExtensionsFlow,
@@ -170,8 +180,8 @@ class BrowseHomeViewModel(
         isRefreshing,
         refused,
         combine(
-            ExtensionAutoUpdates.runningPackages,
-            ExtensionAutoUpdates.updatingThemselves(extensionManager.loadedExtensionsFlow),
+            autoUpdates.runningPackages,
+            autoUpdates.updatingThemselves(extensionManager.loadedExtensionsFlow),
             chosen,
             ::Triple,
         ),
@@ -208,6 +218,12 @@ class BrowseHomeViewModel(
     fun choose(choice: String?) {
         chosen.value = choice
     }
+
+    fun updatedSeen() = autoUpdates.clearUpdated()
+
+    /** Whether [source] can't be opened before the user picked a folder for it, which it then asks for. */
+    fun asksForFolder(source: Source): Boolean =
+        (source.isLocal() && !location.hasFolder()).also { if (it) folderRequest.ask() }
 
     fun togglePin(source: Source) {
         val pinned = "${source.id}" !in sourcePreferences.pinnedSources.get()

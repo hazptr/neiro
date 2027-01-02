@@ -26,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import neiro.downloads.DownloadLocation
+import neiro.downloads.FolderRequest
 import neiro.storage.hasFolder
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -140,6 +140,7 @@ private fun madeAt(name: String): LocalDateTime? {
 class OtherFolder(
     private val context: Context,
     private val storagePreferences: StoragePreferences,
+    private val folderRequest: FolderRequest,
     preferenceStore: PreferenceStore,
 ) {
     private val folder = preferenceStore.getString(Preference.appStateKey("neiro_restore_folder"), "")
@@ -196,7 +197,7 @@ class OtherFolder(
     /** Makes it this app's own, as if it was picked in the settings. */
     fun use() {
         val picked = uri?.let { UniFile.fromUri(context, it) } ?: return
-        DownloadLocation.picking().set(picked.uri.toString())
+        folderRequest.picking().set(picked.uri.toString())
     }
 
     private fun children(tree: Uri, id: String): List<FolderFile> = try {

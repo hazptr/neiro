@@ -1021,7 +1021,6 @@ class MangaViewModel(
         val manga = successState?.manga ?: return
         viewModelScope.launch {
             appScope.launch {
-                neiro.series.setChapterSettingsAsDefault(manga, applyToExisting)
                 libraryPreferences.setChapterSettingsDefault(manga)
                 if (applyToExisting) {
                     setMangaDefaultChapterFlags.awaitAll()
@@ -1033,7 +1032,6 @@ class MangaViewModel(
 
     fun resetToDefaultSettings() {
         val manga = successState?.manga ?: return
-        neiro.series.resetChapterSettings(manga)
         viewModelScope.launch {
             setMangaDefaultChapterFlags.await(manga)
         }

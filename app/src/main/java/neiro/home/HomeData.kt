@@ -368,7 +368,7 @@ class HomeData internal constructor(
             val shown = when {
                 last?.place?.next != null -> listOf(last) + others
                 others.isNotEmpty() -> others
-                else -> listOfNotNull(last?.takeIf { it.place.anchor != null })
+                else -> listOfNotNull(last?.takeIf { it.place.isReadToEnd })
             }
             return series(shown + caughtUp(minOf(HomeChoice.WAITING_MAX, HomeChoice.ROW_MAX - shown.size), shown))
         }

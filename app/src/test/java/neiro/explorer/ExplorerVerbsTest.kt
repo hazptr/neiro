@@ -229,6 +229,7 @@ class ExplorerVerbsTest {
             ),
             migrate = migrate,
             storageManager = mockk(relaxed = true) { every { getLocalSourceDirectory() } returns localRoot },
+            location = mockk(relaxed = true),
             messages = messages,
             coverCache = mockk(relaxed = true),
             scope = CoroutineScope(Dispatchers.Unconfined),

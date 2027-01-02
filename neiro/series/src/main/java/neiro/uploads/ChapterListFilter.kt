@@ -95,13 +95,44 @@ object ChapterListFilter {
 
     /**
      * Those of [chapters] the series is read through by its [settings], [keepId] among them. A read one doesn't stand
-     * for a series with every chapter hidden: then there are none.
+     * for a series with every chapter hidden: then there are none. Where the upload shown [isLocked], the next best
+     * that isn't stands for it, but not for one the reader picked.
      */
-    fun readThrough(chapters: List<Chapter>, settings: Settings, keepId: Long?): List<Chapter> {
-        val shown = apply(chapters, settings, keepId) { it }
+    fun readThrough(
+        chapters: List<Chapter>,
+        settings: Settings,
+        keepId: Long?,
+        isLocked: (Chapter) -> Boolean,
+    ): List<Chapter> {
+        val shown = open(chapters, settings, keepId, isLocked)
         val only = shown.singleOrNull() ?: return shown
         if (!only.read || only.id != keepId) return shown
-        return apply(chapters, settings) { it }
+        return open(chapters, settings, keepId = null, isLocked)
+    }
+
+    private fun open(
+        chapters: List<Chapter>,
+        settings: Settings,
+        keepId: Long?,
+        isLocked: (Chapter) -> Boolean,
+    ): List<Chapter> {
+        if (!settings.filters) return chapters
+        val listed = list(chapters, settings, keepId)
+        val shown = chapters.filter { it.id !in listed.hidden }
+        if (shown.none(isLocked)) return shown
+        val picked = picked(chapters, settings)
+        return shown.map { chapter ->
+            if (!isLocked(chapter) || chapter.id in picked) return@map chapter
+            listed.others(chapter.id).firstOrNull { !isLocked(it) } ?: chapter
+        }
+    }
+
+    /** The ids of the uploads the reader picked. */
+    private fun picked(chapters: List<Chapter>, settings: Settings): Set<Long> {
+        if (settings.picks.isEmpty()) return emptySet()
+        val cells = SameChapter.cells(chapters) { it.url in settings.keptUrls }
+        val picks = UploadPicks.Lookup(settings.picks, cells)
+        return cells.mapNotNullTo(HashSet()) { picks.pick(it)?.id }
     }
 
     /**

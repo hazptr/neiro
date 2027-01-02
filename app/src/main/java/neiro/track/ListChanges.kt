@@ -13,8 +13,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.metroGraph
+import neiro.chapters.ReadPlace
 import neiro.network.FailedAnswers
 import neiro.network.NetworkErrors
+import neiro.trackers.siteOf
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.manga.model.Manga
@@ -78,7 +80,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
      */
     suspend fun catchUp(mangaId: Long, entry: DbTrack, status: ListStatus?) {
         if (status in ListStatus.KEEPS_PLACE) {
-            val here = ListEntry.atMost(ListEntry.placeOf(getChapters.await(mangaId)), entry)
+            val here = ListEntry.atMost(ReadPlace.of(getChapters.await(mangaId)), entry)
             entry.last_chapter_read = maxOf(entry.last_chapter_read, here)
         }
         // Completed would set the place back to it
@@ -168,7 +170,7 @@ class ListChanges(private val finder: TrackFinder, private val getChapters: GetC
         /** [link] as it is on the list of [tracker] now, null when that can't be read. */
         suspend fun listed(tracker: Tracker, link: Track): DbTrack? {
             // One that links by itself goes by the chapters read there
-            if (TrackFinder.trackerOf(tracker.id) == null) return null
+            if (siteOf(tracker.id) == null) return null
             val entry = link.toDbTrack()
             return try {
                 entry.takeIf { ListEntry.readList(tracker, it) }

@@ -13,8 +13,8 @@ import neiro.details.sourceTitle
 import neiro.library.SeriesKey
 import neiro.readinglog.Sitting
 import neiro.series.SeriesSettings
-import neiro.series.SeriesSettingsImport.encodeSet
-import neiro.track.AutoTracking.Pick
+import neiro.series.StoredSet.encode
+import neiro.track.Pick
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.track.model.Track
@@ -34,12 +34,12 @@ internal const val NEW_FOLDER = "/Moonrise (EN)/Ember Peak"
 /** What a series has besides its chapters, files and place in the library, each with everything the app keeps of it. */
 internal val SETTINGS = mapOf(
     SeriesSettings.UPLOADS_MODE to "ALL_UPLOADS",
-    SeriesSettings.UPLOADS_GROUP_ORDER to encodeSet(listOf("Lantern")),
-    SeriesSettings.UPLOADS_SEEDED to encodeSet(listOf("Harbour")),
+    SeriesSettings.UPLOADS_GROUP_ORDER to encode(listOf("Lantern")),
+    SeriesSettings.UPLOADS_SEEDED to encode(listOf("Harbour")),
     SeriesSettings.UPLOADS_PICKS to "picks",
     SeriesSettings.CHAPTER_THUMBNAILS to "shown",
     SeriesSettings.CHAPTER_LANGUAGE_DISPLAY to "code",
-    SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to encodeSet(listOf("fr")),
+    SeriesSettings.CHAPTER_LANGUAGES_HIDDEN to encode(listOf("fr")),
     SeriesSettings.UNMATCHED_DISMISSED to "3",
     SeriesSettings.HOME_HIDDEN to "true",
     SeriesSettings.CHAPTERS_FROM_PLACE to "true",
@@ -49,9 +49,9 @@ internal val LOCKED = mapOf(SeriesSettings.CHAPTERS_LOCKED to "only")
 
 /** What the user said of the series' tracking, and what is still to be linked. */
 internal val TRACKING = mapOf(
-    SeriesSettings.TRACKERS_UNLINKED to encodeSet(listOf("1")),
-    SeriesSettings.TRACKERS_MATCHED to encodeSet(listOf("2:500")),
-    SeriesSettings.TRACKING_ASKED to encodeSet(listOf("volumes")),
+    SeriesSettings.TRACKERS_UNLINKED to encode(listOf("1")),
+    SeriesSettings.TRACKERS_MATCHED to encode(listOf("2:500")),
+    SeriesSettings.TRACKING_ASKED to encode(listOf("volumes")),
     SeriesSettings.TRACKING_SCORE to "8",
     "picked links" to "[1 to 77]",
     "waits for its ids" to "true",

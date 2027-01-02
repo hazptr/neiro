@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Who may use what in Neiro's own code (PORTING.md, "Boundaries"). Reads the files as text: no Gradle, about a second.
+"""Who may use what in Neiro's own code (docs/checks.md). Reads the files as text: no Gradle, about a second.
 
   scripts/check-boundaries [commit]
 
@@ -151,8 +151,8 @@ def owned(hits, files, mihon):
             # Another package names it in full
             code = COMMENT_OR_STRING.sub("", mihon.get(caller, ""))
             is_called = any(re.search(rf"\b{re.escape(it)}\b", code) for it in files[name].declares)
-            is_worker = caller == "Android" and "CoroutineWorker(" in files[name].code
-            held = held if is_called or is_worker else []
+            is_made = caller == "Android" and re.search(r"\b(?:CoroutineWorker|BroadcastReceiver)\(", files[name].code)
+            held = held if is_called or is_made else []
         if held:
             kept.append(line.replace(names, ", ".join(held), 1))
             found.update(f"{rule} {name} {what}" for what in held)

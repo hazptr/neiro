@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import neiro.network.AsksUser
 import neiro.network.CheckNeeded
+import neiro.trackers.ANIME_PLANET
 import org.jsoup.nodes.Document
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -40,7 +41,7 @@ class AnimePlanet(dependencies: TrackerDependencies, json: Json, checks: Cloudfl
 
     companion object {
         // Mihon numbers its trackers from 1 up, so Neiro's stay well clear of them
-        const val ID = 1001L
+        const val ID = ANIME_PLANET
 
         // The site's own status ids
         const val READ = 1L
