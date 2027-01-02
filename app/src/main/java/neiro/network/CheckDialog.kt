@@ -69,10 +69,10 @@ fun checkDialog(): Boolean {
         onPauseOrDispose { isSeen = false }
     }
     if (!isSeen) return true
-    val queue = context.appGraph.cloudflareChallengeQueue
-    val asked by queue.challenges.collectAsState()
-    val verifying by queue.verifying.collectAsState()
-    val pages by inPages.collectAsState()
+    val checks = siteChecks()
+    val asked by checks.asked.collectAsState()
+    val verifying by checks.verifying.collectAsState()
+    val pages by checks.pages.collectAsState()
     val inPage = pages.filterNot { it.isInMessage }.flatMap { it.sites }
     val left = asked - asked.of(inPage).toSet()
     val inMessage = left.of(pages.filter { it.isInMessage }.flatMap { it.sites })
@@ -80,9 +80,9 @@ fun checkDialog(): Boolean {
     val check = asked.firstOrNull { it.host in verifying } ?: (left - inMessage).firstOrNull()
     (verifying - asked.map { it.host }.toSet()).forEach { host ->
         key(host) {
-            LaunchedEffect(queue) {
+            LaunchedEffect(checks) {
                 delay(NEXT_WITHIN)
-                queue.forget(host)
+                checks.forget(host)
             }
         }
     }
@@ -90,13 +90,13 @@ fun checkDialog(): Boolean {
     val shown = held.with(inMessage)
     CheckMessage(
         checks = if (check == null) shown - shown.of(inPage).toSet() else emptyList(),
-        onVerify = { checks ->
+        onVerify = {
             held.clear()
-            queue.verify(checks.map { it.host })
+            checks.verify(it)
         },
-        onClose = { checks ->
+        onClose = {
             held.clear()
-            checks.forEach(queue::turnDown)
+            it.forEach(checks::turnDown)
         },
     )
     if (check?.host != full) full = null
@@ -111,7 +111,7 @@ fun checkDialog(): Boolean {
             onFull = { full = if (it) check.host else null },
             onCancel = {
                 full = null
-                queue.turnDown(check)
+                checks.turnDown(check)
             },
         )
     }

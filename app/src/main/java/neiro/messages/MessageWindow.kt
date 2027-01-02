@@ -1,6 +1,5 @@
 package neiro.messages
 
-import android.app.Activity
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity

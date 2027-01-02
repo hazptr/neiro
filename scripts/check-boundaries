@@ -166,6 +166,8 @@ def main():
     if commit != "0" * 40 and not git("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"):
         sys.exit(f"git doesn't know the commit '{commit}': name the one these changes started from")
     folders = [ROOT / module / "src/main" for module in MODULES] + sorted(ROOT.glob("neiro/*/src/main"))
+    # It checks the app from outside and is no part of it
+    folders.remove(ROOT / "neiro/device/src/main")
     files = [File(path, path.read_text()) for folder in folders for path in folder.glob("*/neiro/**/*.kt")]
     drawn = {name for file in files if file.draws for name in file.declares}
     drawn -= {name for file in files if not file.draws for name in file.declares}

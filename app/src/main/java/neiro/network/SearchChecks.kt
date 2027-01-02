@@ -4,9 +4,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.source.Source
-import mihon.app.di.appGraph
 import neiro.network.CloudflareChecks.of
 import neiro.setup.ActionLine
 import tachiyomi.i18n.MR
@@ -21,8 +19,7 @@ class SearchChecks internal constructor(private val checks: PageChecks) {
     fun Row(source: Source, loading: @Composable () -> Unit) {
         val sites = remember(source) { listOfNotNull(CloudflareChecks.siteOf(source)) }
         val asked = checks.asked.of(sites).firstOrNull() ?: return loading()
-        val queue = LocalContext.current.appGraph.cloudflareChallengeQueue
-        CheckRow(onVerify = { queue.verify(listOf(asked.host)) })
+        CheckRow(onVerify = { checks.onVerify(asked) })
     }
 }
 
