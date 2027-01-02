@@ -7,9 +7,6 @@ import neiro.story.StoryTrack
 @Immutable
 sealed interface TrackState {
 
-    /** What he is asked by itself while the page is open, null for nothing. It doesn't change by his being asked. */
-    val asks: TrackPopup.Question? get() = null
-
     /** Nothing: the user is logged in to no tracker for it, or it isn't in the library. */
     data object Nothing : TrackState
 
@@ -28,19 +25,19 @@ sealed interface TrackState {
         val canUndo: Boolean = false,
         val isWaiting: Boolean = false,
         val isWorking: Boolean = false,
-        override val asks: TrackPopup.Question? = null,
     ) : TrackState
 
     /**
      * Track, which with [isOneTap] is all it takes ([SeriesTracking.track]), as the series' ids lead to the trackers
      * [byIds], and else opens the list, or the popup with [Lookup.One]. Its source names it on those of them in [named],
-     * and [lookup] is what MangaBaka has.
+     * and [lookup] is what MangaBaka has. [asks] is what he is asked by itself while the page is open, null for nothing:
+     * it doesn't change by his being asked.
      */
     data class Untracked(
         val byIds: List<Long> = emptyList(),
         val named: List<Long> = emptyList(),
         val lookup: Lookup = Lookup.None,
-        override val asks: TrackPopup.Question? = null,
+        val asks: TrackPopup.Same? = null,
     ) : TrackState {
         val isOneTap: Boolean get() = byIds.isNotEmpty()
     }

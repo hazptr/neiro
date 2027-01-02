@@ -135,9 +135,7 @@ fetches neiro/track/TrackMessages.kt AutoTrackingGraph
 fetches neiro/track/TrackMessages.kt appGraph.trackerManager
 fetches neiro/track/TrackPage.kt AutoTrackingGraph
 fetches neiro/track/TrackPage.kt ViewMenuGraph
-fetches neiro/track/TrackPage.kt appGraph.trackerManager
 fetches neiro/track/TrackingSettings.kt AutoTrackingGraph
-fetches neiro/track/TrackingSettings.kt appGraph.trackerManager
 fetches neiro/track/TrackingSheet.kt AutoTrackingGraph
 fetches neiro/track/TrackingSheet.kt appGraph.timeZoneContext
 fetches neiro/updates/LibraryUpdatesRow.kt updatesGraph()  # moved

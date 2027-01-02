@@ -147,8 +147,6 @@ internal class TrackingQuestionsModel(
 
             is TrackingQuestion.Library -> {
                 scan.trackLibrary(asked.trackers, isYes)
-                // Ask first, whatever the switch said before
-                if (!isYes) answers.asksToTrack.set(true)
                 isOver = true
             }
 
@@ -239,11 +237,7 @@ internal fun TrackingQuestionPage(
         },
         foot = {
             StartButton(stringResource(MR.strings.neiro_tracking_yes)) { answer(true) }
-            val no = when (question) {
-                TrackingQuestion.MangaBaka -> MR.strings.action_not_now
-                is TrackingQuestion.Library -> MR.strings.neiro_tracking_ask_first
-            }
-            SecondButton(stringResource(no)) { answer(false) }
+            SecondButton(stringResource(MR.strings.action_not_now)) { answer(false) }
         },
     )
 }

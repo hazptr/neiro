@@ -68,16 +68,13 @@ class TrackingAnswersTest {
     }
 
     @Test
-    fun `each series is asked about for the trackers he said no to, and by its name for those he ticked too`() {
+    fun `he is asked about a series only for trackers the library is tracked on, and not once he wants none`() {
         said.setLibrary(listOf(2), true)
-        said.askedAbout(isTrackedToo = false) shouldBe emptySet()
-        said.askedAbout(isTrackedToo = true) shouldBe setOf(2L)
         said.setLibrary(listOf(1), false)
-        said.askedAbout(isTrackedToo = false) shouldBe setOf(1L)
-        said.askedAbout(isTrackedToo = true) shouldBe setOf(2L, 1L)
+        said.askedAbout() shouldBe setOf(2L)
         said.notTracked() shouldBe TrackingAnswers.Questions(listOf(1), asksMangaBaka = false)
         said.asksToTrack.set(false)
-        said.askedAbout(isTrackedToo = true) shouldBe emptySet()
+        said.askedAbout() shouldBe emptySet()
     }
 
     @Test
@@ -93,7 +90,7 @@ class TrackingAnswersTest {
         matches() shouldBe true
         open().isAny.shouldBeFalse()
         said.asksToTrack.get().shouldBeTrue()
-        said.askedAbout(isTrackedToo = false) shouldBe emptySet()
+        said.askedAbout() shouldBe setOf(2L, 1L)
     }
 
     @Test
@@ -101,11 +98,11 @@ class TrackingAnswersTest {
         carry("ASK")
         said.trackedOn() shouldBe emptySet()
         open() shouldBe TrackingAnswers.Questions(emptyList(), asksMangaBaka = true)
-        said.askedAbout(isTrackedToo = false) shouldBe setOf(2L, 1L)
+        said.askedAbout() shouldBe emptySet()
         carry("OFF", match = true)
         // Off never asked, and doesn't now
         said.asksToTrack.get().shouldBeFalse()
-        said.askedAbout(isTrackedToo = true) shouldBe emptySet()
+        said.askedAbout() shouldBe emptySet()
         matches() shouldBe false
         open().isAny.shouldBeFalse()
     }

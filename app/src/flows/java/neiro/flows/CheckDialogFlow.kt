@@ -42,7 +42,7 @@ class CheckDialogFlow : Flow() {
         see(ASKS)
         tap("Cancel")
         seeNo(ASKS)
-        see("Anime-Planet: Cloudflare check needed")
+        see("Anime-Planet: Human check")
         assertEquals("Thrown away", 0, CheckPages.open.size)
 
         // He wants it after all
@@ -76,8 +76,7 @@ class CheckDialogFlow : Flow() {
         tap("More")
         tap("Settings")
         tap("Tracking")
-        swipe(-0.4f)
-        tap("Cloudflare check needed")
+        tap("Human check")
         see("Log out")
         see("Open")
         clock.pass(1.seconds)
@@ -101,7 +100,7 @@ class CheckDialogFlow : Flow() {
         assertEquals("One each time", 4, CheckPages.opened.size)
         clock.pass(1.minutes)
         assertEquals("Sent once", 1, sites.sent.count { it.id == 8L })
-        seeNo("Anime-Planet: Cloudflare check needed")
+        seeNo("Anime-Planet: Human check")
     })
 
     private companion object {

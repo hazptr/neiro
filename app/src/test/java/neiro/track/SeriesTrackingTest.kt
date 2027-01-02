@@ -79,7 +79,7 @@ class SeriesTrackingTest {
 
     private fun lookup() = (page.state.value as TrackState.Untracked).lookup
 
-    private fun asks() = page.state.value?.asks
+    private fun asks() = (page.state.value as? TrackState.Untracked)?.asks
 
     private fun adding() = (page.state.value as TrackState.Tracked).adding
 
@@ -103,7 +103,7 @@ class SeriesTrackingTest {
 
     @Test
     fun `one match opens the popup by itself, once, and tracks it on a tap`() = test {
-        world.said.setLibrary(listOf(2), false)
+        world.said.setLibrary(listOf(2), true)
         world.byName =
             { listOf(world.entry(aniList = 5, mal = 6), world.entry(aniList = 7, called = "Harbour lights")) }
         open()
@@ -291,7 +291,7 @@ class SeriesTrackingTest {
 
     @Test
     fun `taken off one of his trackers only, the popup asks about the others`() = test {
-        world.said.setLibrary(listOf(1, 2), false)
+        world.said.setLibrary(listOf(1, 2), true)
         world.loggedIn.value = listOf(world.aniList, world.mal)
         world.finder.leaveOut(world.series.value.getValue(1), setOf(1))
         world.byName = { listOf(world.entry(aniList = 5, mal = 6)) }
@@ -923,13 +923,13 @@ class SeriesTrackingTest {
 
     @Test
     fun `a popup stays until it is folded, and one under the list isn't unasked any more`() = test {
-        world.said.setLibrary(listOf(2), false)
+        world.said.setLibrary(listOf(2), true)
         world.byName = { listOf(world.entry(aniList = 5)) }
         val on = PageTracking(page, mockk(), backgroundScope)
         // Never started, there is nothing to end
         on.close()
         on.start()
-        val question = after(1)!!.asks.shouldBeInstanceOf<TrackPopup.Same>()
+        val question = after(1).shouldBeInstanceOf<TrackState.Untracked>().asks.shouldBeInstanceOf<TrackPopup.Same>()
         on.open(question, isUnasked = true)
         after(1)
         on.question shouldBe question

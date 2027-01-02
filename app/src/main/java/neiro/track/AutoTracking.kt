@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -1119,7 +1118,7 @@ interface AutoTrackingGraph {
     val untracked: Untracked
     val logins: Logins
     val trackingAnswers: TrackingAnswers
-    val matchedLinks: MatchedLinks
+    val trackerAccounts: TrackerAccounts
     val seriesTrackings: SeriesTrackings
     val listChanges: ListChanges
 }

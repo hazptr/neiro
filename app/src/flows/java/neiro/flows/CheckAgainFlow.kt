@@ -54,7 +54,7 @@ class CheckAgainFlow : Flow() {
         CheckPages.giveUp(clock)
         seeNo(ASKS)
         assertEquals("Thrown away", 0, CheckPages.open.size)
-        see("Anime-Planet: Cloudflare check needed")
+        see("Anime-Planet: Human check")
     })
 
     private companion object {

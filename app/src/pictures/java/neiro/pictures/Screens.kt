@@ -170,18 +170,20 @@ import neiro.story.text
 import neiro.track.Adding
 import neiro.track.AutoTracking
 import neiro.track.ListStatus
+import neiro.track.Logins
 import neiro.track.Lookup
 import neiro.track.MatchList
-import neiro.track.MatchMangaBakaRow
-import neiro.track.ScanLibraryRow
+import neiro.track.ProgressSent
 import neiro.track.ScanNews
 import neiro.track.ScanState
 import neiro.track.TrackInfoDialogHome
-import neiro.track.TrackLibraryRow
 import neiro.track.TrackPopup
 import neiro.track.TrackState
 import neiro.track.TrackingQuestion
 import neiro.track.TrackingQuestionPage
+import neiro.track.addsChoices
+import neiro.track.progressChoices
+import neiro.track.trackersWithLogin
 import neiro.ui.SearchField
 import neiro.ui.TOAST_WIDTH
 import neiro.ui.Toast
@@ -250,12 +252,6 @@ internal val screens: Map<String, Screen> = linkedMapOf(
         { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(longFound, listOf(1, 2, 7))) },
     "track-same-unasked" to { Same(oneFound.match, listOf(2, 1)) },
     "track-same-long-unasked" to { Same(longFound, listOf(1, 2, 7)) },
-    "track-ask" to { Asked(listOf(2, 1, 3)) },
-    "track-ask-one" to { Asked(listOf(2)) },
-    "track-ask-looking" to { Asked(listOf(2), looking = listOf(1, 3)) },
-    "track-ask-many" to { Asked(listOf(1, 2, 3, 4, 5, 7), looking = listOf(10, 1001)) },
-    "track-ask-tracked" to { Asked(listOf(1)) { tracked(2, points = 8).copy(asks = it) } },
-    "track-ask-black" to { Black { Asked(listOf(2), looking = listOf(1, 3)) } },
     "track-status" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Status(ListStatus.entries.toList())) },
     "track-score" to { Tracks(tracked(2, 1, points = 8), TrackPopup.Score) },
     "track-score-new" to { Tracks(tracked(2, 1), TrackPopup.Score) },
@@ -364,6 +360,7 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "history-scanned" to { Tab(TopLevelRoute.History, scan(scanned)) { History(message = null) } },
     "history-scanning-side" to { AtSide { Tab(TopLevelRoute.History, scan(scanning)) { History(message = null) } } },
     "home-tracking" to { Tab(HomeRoute, Need.Tracking) { Home() } },
+    "home-logged-out" to { Tab(HomeRoute, loggedOut) { Home() } },
     "history-unlinked" to { Tab(TopLevelRoute.History, Need.Unlinked(87)) { History(message = null) } },
     "queue" to { Queue(QueueStatus.Running) },
     "queue-waiting" to { Queue(QueueStatus.Waiting(QueueWait.WIFI)) },
@@ -379,7 +376,14 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     "settings-appearance-scrolled" to { Scrolled { AppearanceScreen.Content() } },
     "settings-tracking" to { Answered { SettingsTrackingScreen.Content() } },
     "settings-tracking-new" to { LoggedIn(listOf(1, 2)) { SettingsTrackingScreen.Content() } },
-    "settings-tracking-rows" to { TrackingRows() },
+    "settings-tracking-one" to { TrackingPage(oneTracker) },
+    "settings-tracking-many" to { TrackingPage(manyTrackers) },
+    "settings-tracking-off" to { TrackingPage(trackingOff) },
+    "settings-tracking-none" to { TrackingPage(noTracker) },
+    "settings-tracking-auto" to { TrackingDialog(MR.strings.neiro_tracking_auto, addsChoices(), true) },
+    "settings-tracking-progress" to {
+        TrackingDialog(MR.strings.neiro_tracking_progress, progressChoices(ProgressSent.ALWAYS), ProgressSent.ALWAYS)
+    },
     "question-mangabaka" to { Question(TrackingQuestion.MangaBaka) },
     "question-mangabaka-black" to { Black { Question(TrackingQuestion.MangaBaka) } },
     "question-library" to { Library(count = 52) },
@@ -633,22 +637,13 @@ private fun Answered(content: Screen) = LoggedIn(listOf(1, 2)) {
     content()
 }
 
+private val loggedOut =
+    Need.LoggedOut(listOf("AniList", "Kitsu").mapIndexed { at, name -> Logins.Lost(at + 2L, name, isPutOff = false) })
 private val scanning = ScanState.Running(31, 89)
 private val scanWaits = ScanState.Running(31, 89, ScanState.Wait.Connection)
 private val scanned = ScanState.Over(tracked = 24, ready = 0, toCheck = 12)
 
 private fun scan(state: ScanState) = Need.Scan(ScanNews(state, Shelf.library.first().libraryManga.manga.asMangaCover()))
-
-@Composable
-private fun TrackingRows() = Scaffold { padding ->
-    Column(Modifier.padding(padding)) {
-        TrackLibraryRow(mapOf(1L to "MyAnimeList", 2L to "AniList"), setOf(1, 2)) {}
-        listOf(ScanState.None, scanning, scanWaits, scanned).forEach { ScanLibraryRow(it, untracked = 163, {}, {}, {}) }
-        MatchMangaBakaRow(isOn = true, matched = 24) {}
-        MatchMangaBakaRow(isOn = false, matched = 24) {}
-        TrackLibraryRow(mapOf(1L to "MyAnimeList"), emptySet()) {}
-    }
-}
 
 private val likeApps = listOf("app.mihon" to "Mihon", "app.komikku" to "Komikku").map { (id, name) ->
     LikeApp(id, name, Drawn.picture("https://neiro.invalid/icon/$id").asImageBitmap())
@@ -666,6 +661,7 @@ private fun Restoring(
     series = if (stage == RestoreStage.RESTORED) 1498 else 620,
     reason = reason,
     needs = listOf(Need.NotRestored(3), Need.Missing(listOf(1, 2, 3, 4))),
+    loggedOut = trackersWithLogin().filter { it.tracker.id in listOf(2L, 3L) },
     offered = "Mihon",
     isFirst = isFirst,
     actions = RestoreActions({}, {}, {}, {}),

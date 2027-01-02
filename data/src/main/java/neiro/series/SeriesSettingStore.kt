@@ -75,9 +75,4 @@ interface SeriesSettingStore {
 
     /** The choice [value] for library series without one: all, or those whose chapter flags are [flags] under [mask]. */
     class Pin(val value: String, val mask: Long = 0, val flags: Long = 0)
-
-    /** The [name] of every series that has one and is on a tracker, once for each of those links. */
-    suspend fun ofLinked(name: String): List<OfLinked>
-
-    class OfLinked(val value: String, val mangaId: Long, val trackerId: Long, val remoteId: Long)
 }

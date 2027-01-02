@@ -26,6 +26,7 @@ internal fun ChoiceRow(
     subtitle: String? = null,
     color: Color = Color.Unspecified,
     maxLines: Int = 2,
+    subtitleLines: Int = 1,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -50,7 +51,7 @@ internal fun ChoiceRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = subtitleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -2,7 +2,13 @@ package neiro.pictures
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -12,10 +18,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.StringResource
+import eu.kanade.presentation.more.settings.PreferenceScaffold
 import kotlinx.coroutines.flow.MutableStateFlow
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
@@ -23,16 +32,28 @@ import neiro.story.StoryTrack
 import neiro.story.storyOf
 import neiro.track.Adding
 import neiro.track.AutoTrackingGraph
+import neiro.track.Choice
+import neiro.track.Choices
 import neiro.track.ListStatus
 import neiro.track.Lookup
 import neiro.track.Match
 import neiro.track.MatchContent
 import neiro.track.MatchList
 import neiro.track.PageTracking
+import neiro.track.ProgressSent
+import neiro.track.ScanState
 import neiro.track.TrackPopup
 import neiro.track.TrackState
+import neiro.track.TrackingSettingsActions
+import neiro.track.TrackingSettingsState
+import neiro.track.trackersWithLogin
+import neiro.track.trackingRows
 import org.robolectric.RuntimeEnvironment
 import tachiyomi.domain.manga.model.MangaTracker
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.AlertDialogContent
+import tachiyomi.presentation.core.components.material.TextButton
+import tachiyomi.presentation.core.i18n.stringResource
 
 // Tracking on the page of a series, in every state it can be in
 
@@ -137,15 +158,66 @@ internal fun Matches(results: MatchList.Results, on: Long? = null) {
     )
 }
 
-/** The popup that comes by itself for a series whose ids lead to [on], over [state]. */
-@Composable
-internal fun Asked(
-    on: List<Long>,
-    looking: List<Long> = emptyList(),
-    state: (TrackPopup.Named) -> TrackState = { TrackState.Untracked(on, named = on, asks = it) },
-) = TrackPopup.Named(on, looking).let { Tracks(state(it), it, isUnasked = true) }
-
 /** The one that comes by itself for the [match] with its name. */
 @Composable
 internal fun Same(match: Match, on: List<Long>) =
     Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(match, on), isUnasked = true)
+
+private val doing = TrackingSettingsState(
+    own = emptyList(),
+    toDo = null,
+    isAsking = false,
+    addsOn = emptySet(),
+    asks = true,
+    progress = ProgressSent.ALWAYS,
+    isMatched = true,
+)
+
+private val kitsu = TrackingSettingsState.Own(3, "Kitsu", "lantern45", isLost = false, needsCheck = false)
+private val aniList = TrackingSettingsState.Own(2, "AniList", "lantern", isLost = false, needsCheck = false)
+private val animePlanet = TrackingSettingsState.Own(1001, "Anime-Planet", "lantern", isLost = false, needsCheck = true)
+
+/** One tracker, and something to check. */
+internal val oneTracker =
+    doing.copy(own = listOf(kitsu), toDo = TrackingSettingsState.ToDo.ToCheck(13), addsOn = setOf(3))
+
+/** One of them logged out, and one with a check. */
+internal val manyTrackers = doing.copy(
+    own = listOf(kitsu.copy(isLost = true), aniList, animePlanet),
+    toDo = TrackingSettingsState.ToDo.Running(ScanState.Running(17, 31)),
+    addsOn = setOf(2, 3),
+    asks = false,
+    progress = ProgressSent.ONLY_ASK,
+    isMatched = false,
+)
+internal val trackingOff = doing.copy(own = listOf(aniList, kitsu), toDo = TrackingSettingsState.ToDo.NotOn(31))
+internal val noTracker = doing
+
+/** The page of the trackers in [state]. */
+@Composable
+internal fun TrackingPage(state: TrackingSettingsState) = PreferenceScaffold(
+    titleRes = MR.strings.pref_category_tracking,
+    onBackPressed = {},
+    itemsProvider = {
+        trackingRows(state, trackersWithLogin(), TrackingSettingsActions({}, {}, {}, {}, {}, {}, {}))
+    },
+)
+
+/** The dialog of one of its rows, over the page. Android's own, a window by itself, isn't in a picture. */
+@Composable
+internal fun <T> TrackingDialog(title: StringResource, choices: List<Choice<T>>, now: T) {
+    TrackingPage(oneTracker)
+    Box(Modifier.fillMaxSize().background(DrawerDefaults.scrimColor), contentAlignment = Alignment.Center) {
+        Surface(
+            modifier = Modifier.widthIn(max = 324.dp),
+            shape = AlertDialogDefaults.shape,
+            color = AlertDialogDefaults.containerColor,
+        ) {
+            AlertDialogContent(
+                title = { Text(stringResource(title)) },
+                text = { Choices(choices, now) {} },
+                buttons = { TextButton(onClick = {}) { Text(stringResource(MR.strings.action_cancel)) } },
+            )
+        }
+    }
+}

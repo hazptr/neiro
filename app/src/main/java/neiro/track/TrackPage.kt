@@ -443,7 +443,7 @@ private fun Rows(
     ) {
         if (onMangaBaka != null) {
             item(key = "mangabaka", span = { GridItemSpan(maxLineSpan) }, contentType = "mangabaka") {
-                MatchMangaBakaRow(isOn = false, matched = null) { onMangaBaka() }
+                MatchMangaBakaRow(isOn = false) { onMangaBaka() }
             }
         }
         items(

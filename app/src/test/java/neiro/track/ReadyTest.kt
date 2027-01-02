@@ -829,23 +829,20 @@ class ReadyTest {
     // In place of an answer
 
     @Test
-    fun `tracking what he chose himself is Ask first, and leaving without isn't`() = runBlocking<Unit> {
+    fun `tracking what he chose himself is a no to the library, and leaving without is none`() = runBlocking<Unit> {
         has(2)
         world.said.setMangaBaka(false)
-        world.said.asksToTrack.set(false)
         val questions = TrackingQuestionsModel(world.auto, world.scan, world.said, world.logins)
         val door = world.begun { world.scan.open(TrackScope.Library) }
         world.scanned()
         val model = model(door, isAnswer = true)
         model.tick(2, false)
         world.said.openNow().trackers.toSet() shouldBe setOf(1L, 2L)
-        world.said.asksToTrack.get() shouldBe false
         (questions.question.value is TrackingQuestion.Library) shouldBe true
 
         model.trackReady(setOf(1))
         world.said.openNow().isAny shouldBe false
         world.said.trackedOn().shouldBeEmpty()
-        world.said.asksToTrack.get() shouldBe true
         questions.question.first { it == null }
         questions.back() shouldBe false
         world.work()

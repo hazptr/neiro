@@ -313,20 +313,6 @@ class TrackFinder(
     /** Those of [named] that count, as [SeriesIds.named]. */
     suspend fun sourceIds(manga: Manga): Map<MangaTracker, String> = idsOf(manga).named
 
-    /** What is known of a series' [ids] without asking anyone; [isAll] when the catalog has no more to say. */
-    class Known(val ids: Map<MangaTracker, String>, val isAll: Boolean)
-
-    /**
-     * The ids of [manga] that its source names and those the catalog said, by the entries the user linked too. What was
-     * known [before] still counts, unless he linked another entry since.
-     */
-    suspend fun known(manga: Manga, before: Map<MangaTracker, String> = emptyMap()): Known {
-        val ids = idsOf(manga)
-        val said = if (asksCatalog) answerOf(manga, ids.all) else null
-        val old = SeriesIds(before, ids.linked).named
-        return Known(old + said.orEmpty() + ids.named, isAll = said != null || !canAskBy(ids.all))
-    }
-
     /** What the catalog has for the ids [known] of [manga], unless that speaks against any of them. */
     private suspend fun catalogIds(manga: Manga, known: Map<MangaTracker, String>): Map<MangaTracker, String> {
         answerOf(manga, known)?.let { return it }

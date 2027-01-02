@@ -20,6 +20,23 @@ its tests and a review. What we put right in Mihon's own tracker files is in [PO
 - What was picked for one account isn't put on another's list (`Pick.account`).
 - Adding many series at once must not call `onAdded` for each.
 
+## Logins
+
+- `Logins` alone says who the user is logged in as, which login is lost and which he ended himself. Ask it, not
+  `Tracker.isLoggedIn`; only the trackers themselves, and what wraps them, know that.
+- A login is lost where the library waits for it or its series are linked there, and nobody is logged in: the site turned it
+  down, or a restore brought the links without it. Logging out by hand (`neiro.track.logOut`) is no loss.
+- An answer the site didn't give, or one that only wants a check, is never a login turned down.
+- More, Home, the Library, Restored and the settings name the lost ones from `Logins.lost`. "Not now" holds until one is lost
+  anew.
+
+## How far it goes by itself
+
+- `TrackingAnswers` has what the user said for all series: the trackers new ones are added on, whether he is asked about the
+  others, and MangaBaka. `askedAbout` is empty while nothing is added by itself: that was Ask first once, and is Off now.
+- Off in the settings also takes out the trackers he is logged out of, or adding would begin again with the login.
+- Automatic without asking is an older answer. It is kept and named, not offered.
+
 ## May it go there
 
 `TrackFinder.open` alone says where a series may go right now: locked, incognito, left out, private. It is asked when something

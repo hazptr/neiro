@@ -126,6 +126,8 @@ new.
 | The worker's reasons to skip a series | `SkipReason`, which goes by their strings |
 | `TrackInfoDialogHome`, `TrackerSearch` and its screen | `neiro.track.TrackInfoDialogHome`, `MatchScreen` |
 | `SearchableSettings.Content` | `TrackingSettings` |
+| `SettingsTrackingScreen.getPreferences` | `trackingPreferences`. Mihon's own is `getMihonPreferences`: its trackers and their dialogs are on our page by themselves, a new setting of Mihon's there has to be added to `trackingRows` |
+| `SettingsTrackingScreen.TrackingLogoutDialog`, its Log out | `neiro.track.logOut` |
 | `SettingsAppearanceScreen.getThemeGroup`, theme preferences | `AppearanceScreen`, `LookDraft` |
 | The name of a backup file in `BackupCreator` | `findBackups`, which reads the app and the time from it |
 | `Theme.Tachiyomi.SplashScreen` in `themes.xml` | `Theme.Neiro.SplashScreen` in `neiro_splash.xml` |

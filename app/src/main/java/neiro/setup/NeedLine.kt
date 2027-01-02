@@ -203,6 +203,11 @@ internal fun NeedLine(need: Need, modifier: Modifier = Modifier, isSaid: Boolean
             { context.metroGraph<AutoTrackingGraph>().untracked.answered() }
         }
 
+        // Only over the tabs: More says it in its row, and a restore's page each tracker in one
+        need is Need.LoggedOut -> {
+            { context.metroGraph<AutoTrackingGraph>().logins.putOff(need.trackers.map { it.id }) }
+        }
+
         else -> null
     }
     if (notNow != null) {
@@ -260,6 +265,9 @@ private fun SeenOnceRead(need: Need) {
 }
 
 private const val SEEN_MS = 6_000L
+
+/** More trackers than these have no room for their names. */
+private const val NAMED = 3
 
 /**
  * One line of [text] and what a tap does, if anything; the [action] goes under a text it doesn't fit beside. [running] is
@@ -480,7 +488,11 @@ internal fun needText(need: Need): String = when (need) {
     is Need.OldMusic -> oldMusicText(need.line)
 
     is Need.LoggedOut ->
-        pluralStringResource(MR.plurals.neiro_setup_logged_out, need.trackers, need.trackers)
+        if (need.trackers.size > NAMED) {
+            pluralStringResource(MR.plurals.neiro_setup_logged_out, need.trackers.size, need.trackers.size)
+        } else {
+            stringResource(MR.strings.neiro_logged_out, need.trackers.joinToString { it.name })
+        }
 
     is Need.Scan -> when (val state = need.news.state) {
         is ScanState.Running ->
@@ -520,7 +532,7 @@ private val Need.action: StringResource
 
         is Need.OldMusic -> line.action
 
-        is Need.LoggedOut -> MR.strings.login
+        is Need.LoggedOut -> MR.strings.neiro_not_tracked_log_in
 
         Need.Tracking -> MR.strings.neiro_tracking_set_up
 

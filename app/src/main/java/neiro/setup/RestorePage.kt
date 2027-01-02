@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEventBus
+import eu.kanade.presentation.more.settings.Preference.PreferenceItem.TrackerPreference
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,8 @@ import mihon.core.navigation.Navigator
 import neiro.look.AlertDialog
 import neiro.look.appLook
 import neiro.look.lookColors
+import neiro.track.TrackerLogo
+import neiro.track.trackersWithLogin
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -137,6 +140,7 @@ private fun RestorePage(stage: RestoreStage, restore: Restore, resultEventBus: R
             currentNeeds().filter { it is Need.NotRestored || (it.isAboutSources && it !is Need.Elsewhere) }
                 .sortedBy { it !is Need.NotRestored }
         },
+        loggedOut = if (stage == RestoreStage.RESTORED) loggedOut() else emptyList(),
         offered = offered,
         isFirst = isFirst,
         actions = RestoreActions(
@@ -151,6 +155,13 @@ private fun RestorePage(stage: RestoreStage, restore: Restore, resultEventBus: R
     )
 }
 
+/** The trackers that are logged out and were used, each with its way to log in, which comes back to this page. */
+@Composable
+private fun loggedOut(): List<TrackerPreference> {
+    val lost = currentNeeds().firstNotNullOfOrNull { (it as? Need.LoggedOut)?.trackers } ?: return emptyList()
+    return trackersWithLogin().filter { one -> lost.any { it.id == one.tracker.id } }
+}
+
 internal class RestoreActions(
     val onCancel: () -> Unit,
     val onAgain: () -> Unit,
@@ -160,8 +171,8 @@ internal class RestoreActions(
 
 /**
  * A restore at a [stage] that isn't NONE: [progress] while it runs; then how many [series] there are or the [reason] it
- * stopped, what it left to do ([needs]) and the name of the app whose folder is [offered]. In setup ([isFirst]) its end is
- * setup's too.
+ * stopped, what it left to do ([needs]), the trackers whose login didn't come along ([loggedOut]) and the name of the app whose
+ * folder is [offered]. In setup ([isFirst]) its end is setup's too.
  */
 @Composable
 internal fun RestorePage(
@@ -170,6 +181,7 @@ internal fun RestorePage(
     series: Int?,
     reason: String?,
     needs: List<Need>,
+    loggedOut: List<TrackerPreference>,
     offered: String?,
     isFirst: Boolean,
     actions: RestoreActions,
@@ -227,6 +239,14 @@ internal fun RestorePage(
             AnimatedVisibility(stage == RestoreStage.RESTORED) {
                 Column(Modifier.padding(top = 4.dp)) {
                     needs.forEach { NeedLine(it) }
+                    loggedOut.forEach {
+                        ActionLine(
+                            text = stringResource(MR.strings.neiro_logged_out, it.tracker.name),
+                            action = stringResource(MR.strings.neiro_not_tracked_log_in),
+                            onClick = it.login,
+                            leading = { TrackerLogo(it.tracker, 32.dp, Modifier.clearAndSetSemantics {}) },
+                        )
+                    }
                     if (offered != null) {
                         ActionLine(
                             text = stringResource(MR.strings.neiro_restore_same_folder, offered),

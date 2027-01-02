@@ -60,7 +60,11 @@ sealed interface Need {
     /** They couldn't be, for want of [space] when that is known. */
     data class NotMoved(val space: Long?) : Need
     data class OldMusic(val line: OldMusicLine) : Need
-    data class LoggedOut(val trackers: Int) : Need
+
+    /** [trackers] aren't empty. [isPutOff]: he was told, and it is only said where he looks for it. */
+    data class LoggedOut(val trackers: List<Logins.Lost>) : Need {
+        val isPutOff: Boolean get() = trackers.all { it.isPutOff }
+    }
 
     /** The library is scanned for series to track, or was: what came of it goes by itself. */
     data class Scan(val news: ScanNews) : Need
@@ -107,7 +111,7 @@ internal data class NeedFacts(
     val noSpace: Boolean = false,
     val move: MoveState? = null,
     val oldMusic: OldMusicLine? = null,
-    val loggedOut: Int = 0,
+    val loggedOut: List<Logins.Lost> = emptyList(),
     val scan: ScanNews? = null,
     val asksTracking: Boolean = false,
     /** The series a scan is recommended for. */
@@ -153,7 +157,7 @@ internal fun needs(facts: NeedFacts): List<Need> = buildList {
         is MoveState.Stuck -> add(Need.NotMoved(facts.move.space))
     }
     facts.oldMusic?.let { add(Need.OldMusic(it)) }
-    if (facts.loggedOut > 0) add(Need.LoggedOut(facts.loggedOut))
+    if (facts.loggedOut.isNotEmpty()) add(Need.LoggedOut(facts.loggedOut))
     facts.scan?.let { add(Need.Scan(it)) }
     if (facts.asksTracking) {
         add(Need.Tracking)
@@ -251,7 +255,7 @@ class Needs(
                     scan = atWork.scan,
                     asksTracking = atWork.asksTracking,
                     unlinked = atWork.unlinked,
-                    loggedOut = lost.size,
+                    loggedOut = lost,
                 ),
             )
         }.stateIn(

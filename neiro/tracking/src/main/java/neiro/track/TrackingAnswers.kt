@@ -14,8 +14,8 @@ import tachiyomi.core.common.preference.PreferenceStore
 
 /**
  * What the user said to the two questions about tracking: which trackers the library is tracked on, and whether series
- * are matched with MangaBaka. Each may not have been asked yet, which counts as no. Where he said no to the first he is
- * asked about each series, as long as [asksToTrack].
+ * are matched with MangaBaka. Each may not have been asked yet, which counts as no. Where he said yes to the first he is
+ * asked about a series that doesn't follow by itself, as long as [asksToTrack].
  */
 class TrackingAnswers internal constructor(private val preferences: PreferenceStore, private val logins: Logins) {
 
@@ -29,7 +29,7 @@ class TrackingAnswers internal constructor(private val preferences: PreferenceSt
 
     private val mangaBaka = preferences.getBoolean("pref_neiro_match_mangabaka", false)
 
-    /** Whether the popup about a series may come by itself. */
+    /** Whether the popup about a series may come by itself, where the library is tracked: [askedAbout]. */
     val asksToTrack: Preference<Boolean> = preferences.getBoolean("pref_neiro_ask_to_track", true)
 
     private val mutableChosen = MutableStateFlow(0)
@@ -59,12 +59,8 @@ class TrackingAnswers internal constructor(private val preferences: PreferenceSt
 
     fun trackedOn(): Set<Long> = yes(library.get())
 
-    /**
-     * The trackers he may be asked about for a series, by their ids: those the library isn't tracked on, or all he
-     * answered for, as with [isTrackedToo]. None is asked about before the question whether the library is tracked there.
-     */
-    fun askedAbout(isTrackedToo: Boolean): Set<Long> =
-        if (asksToTrack.get()) library.get().filterValues { !it || isTrackedToo }.keys else emptySet()
+    /** The trackers he may be asked about for a series, by their ids: where nothing is tracked by itself, nothing asks. */
+    fun askedAbout(): Set<Long> = if (asksToTrack.get()) trackedOn() else emptySet()
 
     fun matchesWithMangaBaka(): Boolean = mangaBaka.get()
 
@@ -84,10 +80,9 @@ class TrackingAnswers internal constructor(private val preferences: PreferenceSt
 
     private fun yes(answers: Map<Long, Boolean>): Set<Long> = answers.filterValues { it }.keys
 
-    /** He picked series himself where the question was, which is Ask first to that. */
+    /** He picked series himself where the question was, which is no to that. */
     fun choseSeries() {
         setLibrary(openNow().trackers, false)
-        asksToTrack.set(true)
         mutableChosen.update { it + 1 }
     }
 

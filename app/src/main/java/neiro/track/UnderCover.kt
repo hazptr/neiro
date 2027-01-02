@@ -189,14 +189,9 @@ private fun popupActions(story: Story, popup: TrackPopup, context: Context, auto
     onTrack = { isPrivate ->
         val tracking = story.tracking.tracking
         when (popup) {
-            is TrackPopup.Named -> tracking.track(popup, isPrivate)
             is TrackPopup.Same -> tracking.track(popup.match, isPrivate, popup.trackerIds, context::sayNotPrivate)
             is TrackPopup.Status, TrackPopup.Score -> Unit
         }
-        story.foldPopup()
-    },
-    onSkip = {
-        if (popup is TrackPopup.Named) story.tracking.tracking.skip(popup)
         story.foldPopup()
     },
     onStatus = {
@@ -297,17 +292,11 @@ internal fun TrackingOnPage(story: Story) {
             val moment = AskMoment(view.touches)
             page.state.collectLatest { state ->
                 moment.follow(state)
-                val question = state?.asks
+                val question = (state as? TrackState.Untracked)?.asks
                 val open = page.popup.takeIf { page.isOpen }
-                when {
-                    state == null -> return@collectLatest
-
-                    open is TrackPopup.Named && question is TrackPopup.Named -> page.update(question)
-
-                    // It is tracked by now, or nobody is to be asked any more
-                    open is TrackPopup.Named || (open is TrackPopup.Same && state !is TrackState.Untracked) ->
-                        shown.foldPopup()
-                }
+                if (state == null) return@collectLatest
+                // It is tracked by now
+                if (open is TrackPopup.Same && state !is TrackState.Untracked) shown.foldPopup()
                 if (question == null || page.hasAsked) return@collectLatest
                 // The dialog it was added from may still be closing
                 val _ = withTimeoutOrNull(CLOSING) { snapshotFlow { window.isWindowFocused }.first { it } }
