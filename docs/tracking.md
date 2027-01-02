@@ -20,7 +20,9 @@ its tests and a review. What we put right in Mihon's own tracker files is in [PO
   stored here may be older than the site, so they are read before the first public entry is added (`ListEntry.keepPrivacy`).
 - **Undo takes off only what was added by itself then,** on the same account, if the user neither read on in it nor changed it
   (`Added`). Else only the link goes.
-- What was picked for one account isn't put on another's list (`Pick.account`).
+- What was picked for one account isn't put on another's list (`Pick.account`), nor what was picked for one series on for
+  another that has its library id since (`Pick.series`). What moves series to another address in place does so in
+  `AutoTracking.whileMoving`, or their picks are dropped.
 - Adding many series at once must not call `onAdded` for each.
 
 ## Logins
@@ -52,13 +54,15 @@ its tests and a review. What we put right in Mihon's own tracker files is in [PO
 `TrackFinder.open` alone says where a series may go right now: locked, incognito, left out, private. It is asked when something
 is about to be written, never before, and never answered from what a row or the scan knew.
 
-What the user said about a series is in its settings, and so in backups: trackers it is kept off (`TRACKERS_UNLINKED`), what was
-asked (`TRACKING_ASKED`), the score the user picked (`TRACKING_SCORE`) and links found by the catalog (`TRACKERS_MATCHED`).
+What the user said about a series is in its settings, and so in backups. `Wishes` alone writes them: the trackers it is kept off
+(`TRACKERS_UNLINKED`), what was asked and which entries it isn't (`TRACKING_ASKED`), and the score he picked (`TRACKING_SCORE`).
+**What can't be read keeps the series off all trackers,** and is never read as "nothing said".
 
 ## Which entry it is
 
-`SeriesIds` alone says which ids a series is known by: those its source names and those of the entries it is linked to. Either
-leads to the other trackers by MangaBaka, in a scan, on the Track page and while reading.
+`Identity` alone says which entry a series is, by its ids (`ids`) or by its name (`byName`), and how that is known. Nobody else
+asks MangaBaka for what the app does by itself, and it asks for no series that is locked, Local or in incognito. Then it answers
+null, which is no "there is none". Ids are those the source names and those of the entries the series is linked to.
 
 - Where MangaBaka contradicts any of them (`SameSeries.differ`), nothing is added.
 - Where the source names another entry than the series is linked to, the source's ids don't count, and nothing is added by
@@ -66,7 +70,17 @@ leads to the other trackers by MangaBaka, in a scan, on the Track page and while
 - On the trackers the library is tracked on, a started series also follows when its page is opened, by an id of its source or
   by a link, without a scan or a chapter read.
 - An entry of MangaBaka's may have been merged into another: it is asked by its own id first, which follows that.
-- A match by title alone is no id: it waits for the user's check, and counts once he linked it.
+- **How it is known goes along (`Proof`):** the user's own pick, an id of its source, title and author, or the title alone. What
+  is found by an entry is never known better than that entry. Only the first two lead to another tracker by themselves. Behind
+  the others the series is in Ready without a tick, as "Title only".
+- `LinkProofs` has that for each link, in `TRACKERS_MATCHED`. A link an older version named there counts as by title only.
+- **By its name** MangaBaka is asked for the title, then the source's own title, and for up to five other names only when it has
+  nothing by those. `MangaBakaCatalog.called` uses an address that is still a beta, and searches instead once that is gone or
+  says something unreadable.
+- `SameSeries.judged` says what speaks against an entry (`Doubt`): a novel, another author, another season, color version or
+  edition, far more or fewer chapters, an entry on another tracker. Title and author are only enough with nothing against it
+  and both numbers of chapters known.
+- A match by name is no id: it waits for the user's check, and counts once he linked it.
 
 `PreviewSourceHooks.onDetails` tells of a new id a source names. An update without details still stores the source's ids
 (`SourceLink.keepIds`), or the series loses them.
@@ -74,7 +88,10 @@ leads to the other trackers by MangaBaka, in a scan, on the Track page and while
 ## The library scan
 
 - `LibraryScan` goes through the series in three steps: ask their sources for ids, follow ids, look titles up in the catalog.
-  What is found by title is only ever offered: nothing is tracked by it without a tick.
+  What is found by title is only ever offered: nothing is tracked by it without a tick and his Track.
+- Check says for each why it may be the series, or what speaks against it. A tick is set only for title and author. **What he
+  only saw isn't answered:** it stays in Check. Only a tick he took off himself is "it isn't this one", and then that entry isn't
+  offered for the series again.
 - `ScanStore` has where each series is, also outside a scan. It isn't in backups. There is one scan: a door opened while one
   runs goes first in it.
 - What the user skipped or took off is listed, never gone through by itself. What the user does on a series' page is told to
