@@ -198,7 +198,15 @@ class ChapterFiles(
         index.load()
         val key = keyOf(manga)
         val open = names.filter(index.folder(key)::isOpen)
-        if (open.isNotEmpty()) look(open, folder(manga))
+        if (open.isNotEmpty()) {
+            // One only looked at doesn't make the library's files unclear
+            val library = if (manga.favorite) null else ownersOf(setOf(key), isLibrary = true).getValue(key)
+            if (library.isNullOrEmpty()) {
+                look(open, folder(manga))
+            } else {
+                look(open, folder(key, 0, 0, library), folder(manga))
+            }
+        }
         findSeries(setOf(key), manga)
         return index.folder(key)
     }

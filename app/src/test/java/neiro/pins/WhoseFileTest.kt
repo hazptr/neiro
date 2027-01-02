@@ -81,4 +81,16 @@ class WhoseFileTest {
         now.deleteAllFromSeries(OLD)
         storage.names(OLD_FOLDER) shouldBe listOf("Chapter 1")
     }
+
+    @Test
+    fun `a library series' file stays its own when one only browsed is opened before the first look`() = pinned {
+        prepare()
+        series(NEW, OLD_SOURCE, isInLibrary = false)
+        chapter(21, NEW, 1)
+        now.index.awaitIndex()
+        downloaded(OLD_FOLDER, "Chapter 1")
+        now.deleteFromSeries(NEW, 21)
+        now.index.rebuild()
+        now.downloaded(OLD) shouldBe setOf(11L)
+    }
 }
