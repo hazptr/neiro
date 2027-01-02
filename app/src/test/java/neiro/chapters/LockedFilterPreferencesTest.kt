@@ -3,8 +3,10 @@ package neiro.chapters
 import eu.kanade.domain.chapter.model.applyFilters
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.manga.ChapterList
+import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -12,7 +14,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import neiro.db.TestDatabase
 import neiro.downloads.KeptChapters
 import neiro.preview.ChapterLanguagePreferences
@@ -33,6 +38,7 @@ import tachiyomi.domain.chapter.model.ContentAccess
 import tachiyomi.domain.manga.model.Manga
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 class LockedFilterPreferencesTest {
 
@@ -57,8 +63,8 @@ class LockedFilterPreferencesTest {
         ChapterLanguagePreferences(shared, settings),
         preferences,
         KeptChapters(t.db, scope),
-        mockk(),
-        mockk(),
+        mockk { every { getDownloadedChapterIds(any(), any(), any(), any()) } returns emptySet() },
+        mockk { coEvery { getMangaById(4) } returns manga(4) },
     )
 
     private val inLibrary = manga(1)
@@ -114,6 +120,42 @@ class LockedFilterPreferencesTest {
     }
 
     @Test
+    fun `a row of the open page keeps its other uploads, and the page follows a changed setting`() = runBlocking<Unit> {
+        val uploads = listOf(
+            chapter(1, ContentAccess.Open).copy(number = "1", scanlators = listOf("A")),
+            chapter(2, ContentAccess.Open, "Chapter 1").copy(number = "1", scanlators = listOf("B")),
+            chapter(3, ContentAccess.Locked).copy(number = "2", scanlators = listOf("A")),
+        ).map { ChapterList.Item(it, Download.State.NOT_DOWNLOADED) }
+        val page = Channel<List<Pair<Long, List<Long>>>>()
+        preferences.set(current, ENABLED_NOT)
+        val open = launch {
+            lists.settings(current.id).collect { settings ->
+                val state = MangaViewModel.State.Success(
+                    manga = current,
+                    source = mockk(),
+                    sourceName = "",
+                    isFromSource = true,
+                    chapters = uploads,
+                    availableScanlators = emptySet(),
+                    excludedScanlators = emptySet(),
+                    listFilter = settings,
+                )
+                val rows = state.processedChapters.map { row -> row.id to row.others.map { it.id } }
+                page.send(rows.sortedBy { (id) -> id })
+            }
+        }
+        // The state of before a change may come first
+        withTimeout(5.seconds) {
+            page.receiveUntil(listOf(1L to listOf(2L)))
+            preferences.set(current, DISABLED)
+            page.receiveUntil(listOf(1L to listOf(2L), 3L to emptyList()))
+            preferences.set(current, ENABLED_IS)
+            page.receiveUntil(listOf(3L to emptyList()))
+        }
+        open.cancel()
+    }
+
+    @Test
     fun `it is off by default, and kept by series`() = runBlocking<Unit> {
         all.map(preferences::filter) shouldBe List(4) { DISABLED }
         preferences.set(current, ENABLED_NOT)
@@ -153,5 +195,10 @@ class LockedFilterPreferencesTest {
         preferences.copy(choosing, browsed)
         settings.flush()
         preferences.filter(browsed) shouldBe DISABLED
+    }
+
+    /** Fails by the caller's timeout when [expected] never comes. */
+    private suspend fun <T> Channel<T>.receiveUntil(expected: T) {
+        while (receive() != expected) continue
     }
 }
