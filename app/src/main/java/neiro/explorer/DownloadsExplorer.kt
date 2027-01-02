@@ -128,6 +128,7 @@ class DownloadsExplorer(
     private val seriesFiles: SeriesFiles,
     private val migrate: MoveDownloadsToTarget,
     private val storageManager: StorageManager,
+    private val location: DownloadLocation,
     private val messages: MigrationMessages,
     private val coverCache: CoverCache,
     @AppCoroutineScope private val scope: CoroutineScope,
@@ -357,7 +358,7 @@ class DownloadsExplorer(
     /** Reads the whole downloads folder for the size index; false when it can't be read, and nothing changed. */
     suspend fun scan(): Boolean = withContext(Dispatchers.IO) {
         working.withLock {
-            val root = DownloadLocation.root(storageManager)?.uri?.toString() ?: return@withContext false
+            val root = location.root()?.uri?.toString() ?: return@withContext false
             index.write(SizeIndex.scan(files.fs, root, index.read()) ?: return@withContext false)
         }
         changed()

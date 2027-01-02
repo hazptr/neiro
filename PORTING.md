@@ -122,7 +122,7 @@ After the merge:
     `metroGraph`, `appGraph`, `.instance`, function called `...Graph()` or object that keeps what it fetched (`NotOnSource`). A page may use them to
     make its view model (`viewModel { }`), nowhere else. Mihon's own settings are read as Mihon does (`appGraph.uiPreferences`).
     Who is called from outside can't be handed anything, so it may have an owner's line: what it fetches, and the one file of Mihon's that
-    calls it (`for App.kt`, or `for Android`, a worker). When that file doesn't name it any more, a run takes the line out. Called by ours only? Then it's a fault.
+    calls it (`for App.kt`, or `for Android`, a worker or a receiver). When that file doesn't name it any more, a run takes the line out. Called by ours only? Then it's a fault.
   - `tables`: SQL on a `neiro_` table stands in its store alone.
   - `files`, `folders`: who touches download files, and that a series' folder is named after its source's title.
     A door that is closed later is a line in `DOORS`.
@@ -259,7 +259,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `MangaViewModel` (`runDownloadAction` starts with `startNext` and returns when that took the action).
 - **Switching uploads in the reader:** `neiro.uploads.ReaderUploads`. `ReaderTopBar` starts its actions with
   `ReaderGroupButton`; `ReaderError` and `ReaderTransitionPage`'s error end with `OtherUploadsButton`; `ReaderActivity`
-  draws `ReaderUploadsHost` (the list), makes a new viewer in `setChapters` for `ReaderViewModel.openedChapter` (the old
+  has their `uploads` (`ReaderUploadsViewModel`), draws `ReaderUploadsHost` (the list), makes a new viewer in `setChapters` for `ReaderViewModel.openedChapter` (the old
   one would keep its page), hides its `ChapterLoading` once `hasFailedToOpen()`, and `setInitialChapterError` first
   asks `ReaderUploads.offers`. `ReaderViewModel.openChapter`
   loads the other upload before it lets go of the open one, and keeps the page it opened on in `openedOn` for Home.
@@ -523,7 +523,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   Strings and plurals `neiro_browse_*`.
 - **Automatic extension updates:** `neiro.extension.ExtensionAutoUpdates` updates loaded extensions through Mihon's
   `ExtensionManager.updateExtension` after each store refresh, only where Android won't ask (Mihon's
-  `PackageInstallerInstaller` already sets `USER_ACTION_NOT_REQUIRED`). Hooks:
+  `PackageInstallerInstaller` already sets `USER_ACTION_NOT_REQUIRED`). Hooks: `ExtensionManager` has it in its constructor,
   `ExtensionManager.setAvailableExtensions` starts them (one line), `checkForUpdates`
   leaves the same packages out of the update notification (one changed filter line), `ExtensionManager.isInstalling`
   and `ExtensionInstaller.isActive` (one line each) tell whether the installer has a package.
@@ -677,7 +677,7 @@ The changes inside Mihon's files, so a conflict is quick to place:
   bars goes there too; New's refresh is in the list's heading (`UpdatesHeader`). Selecting in History is
   `neiro.history`: `HistoryViewModel` has the `selection`, `removeSelected` and `Dialog.DeleteSelected`, `HistoryScreen` the
   bar and `PickingHistory` round its list; the rows are `neiro.history.historyRow` in every look (first in `HistoryItem`, whose own
-  row after it isn't used). History's search is Find, `neiro.history.HistoryFind` in `HistoryViewModel` (`find`):
+  row after it isn't used). History's search is Find, `neiro.history.HistoryFind` in `HistoryViewModel` (`find`, made by the `HistoryFind.Factory` in its constructor):
   `HistoryTab` wraps its `HistoryScreen` in `HistoryOrFind` and gives it `find::search` for `onSearchQueryChange`, so Mihon's
   `searchQuery` stays null and its search in the database isn't reached. Find's Unread counts by `neiroHistory.sq`, whose
   condition is `libraryView.sq`'s: a change there goes there too. `DownloadQueueScreen`'s `navigateUp`
@@ -1011,9 +1011,12 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `neiro_storage_own`, and `neiro.setup.DownloadsMoveLine` is under it.
   A folder that was picked and is gone is never replaced by the app's storage: `neiro.downloads.DownloadLocation`
   tells, and Neiro's download code (the recovery sweep, the explorer's size index, migration moves, kept rows) reads
-  the downloads folder through its `root`. `DownloadManager.startDownloads` gains one line after its `isRunning` check,
-  `if (neiro.downloads.DownloadLocation.holdsBack()) return`: with the folder gone, or a move under way, the queue
-  stays. For a folder that is gone `neiro.downloads.DownloadFolderHost` (composed by `MigrationHost`) asks with Mihon's
+  the downloads folder through its `root`. It knows where downloads are and nothing of who uses them. Asking for a folder,
+  and going on once there is one, is `neiro.downloads.FolderRequest`. `DownloadManager` has both in its constructor, and
+  `startDownloads` gains one line after its `isRunning` check, before `neiroQueue.starting`:
+  `if (folderRequest.holdsBack()) return`: with the folder gone, or a move under way, the queue
+  stays. The request asks for the manager, the queue and `OwnDownloads` late (`Lazy`), only inside its functions, as they need it
+  themselves; `DownloadGraphFlow` makes each of them first. For a folder that is gone `neiro.downloads.DownloadFolderHost` (composed by `MigrationHost`) asks with Mihon's
   `SettingsDataScreen.storageLocationPicker`, or, with no screen in front, a notification does (its tap opens the
   download queue and the prompt); it also asks when Local source is opened without a folder. `Downloader`'s four
   `createDirectory(...)!!`/`createFile(...)!!` (the chapter's temporary folder, a page's `.tmp` file in
@@ -1166,9 +1169,10 @@ The changes inside Mihon's files, so a conflict is quick to place:
   `setMangaCategories` drops nothing). `UpcomingViewModel` and `MigrateMangaViewModel` gain
   `.let(HiddenSeries::manga)`; `MigrateSourceViewModel`'s `getSourcesWithFavoriteCount.subscribe()` gains
   `.let { HiddenSeries.sourceCounts(it) { s -> s.id } }` (Neiro's Browse home counts too). `DownloadQueueViewModel`'s
-  `queueState` gains `.let(LockedDownloads::queue)` (also `MoreViewModel`'s, the More tab's "N remaining"), its
-  `clearQueue` starts with `if (LockedDownloads.cancelShown(viewModelScope)) return` (Cancel all leaves hidden
-  downloads queued) and `reorder` passes `LockedDownloads.inQueue(downloads)` (hidden downloads keep their slots);
+  `state` is `queuePage(downloadManager, locked)`, with `neiro.library.LockedDownloads` from its constructor (`MoreViewModel` reads
+  `locked.queue`, for the More tab's "N remaining"), its
+  `clearQueue` starts with `if (locked.cancelShown(viewModelScope)) return` (Cancel all leaves hidden
+  downloads queued) and `reorder` passes `locked.inQueue(downloads)` (hidden downloads keep their slots);
   `StatsViewModel` reads `HiddenSeries.awaitVisible(getLibraryManga.await())` and wraps the read time and download
   count in `HiddenStats.readDuration(...)` / `HiddenStats.downloadCount(...)`; `CategoryScreen`'s create and rename
   dialogs get `categories = takenCategoryNames(...)` (a closed view's name is refused as taken, Mihon's message);

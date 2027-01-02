@@ -7,7 +7,10 @@ import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.BindingContainer
+import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreWorker
@@ -41,6 +44,7 @@ import mihon.core.metro.metroGraph
 import neiro.backup.BackupErrors
 import neiro.data.db.NeiroDb
 import neiro.discover.DiscoverGraph
+import neiro.downloads.StartFolder
 import neiro.home.HomePreferences
 import neiro.look.LookDraft
 import tachiyomi.core.common.i18n.stringResource
@@ -105,6 +109,15 @@ internal fun minutesLeft(elapsed: Duration, share: Float): Int? {
     if (share < 0.1f) return null
     val left = elapsed * ((1 - share) / share).toDouble()
     return if (left > 1.minutes) ceil(left / 1.minutes).toInt() else null
+}
+
+@BindingContainer
+@ContributesTo(AppScope::class)
+object StartFolderBindings {
+
+    /** Made when a picker opens, not with the download queue. */
+    @Provides
+    fun providesStartFolder(restore: Lazy<Restore>): StartFolder = StartFolder { restore.value.startFolder() }
 }
 
 /** Mihon's restore of a backup, wherever it was started: how far it is and how it ended. */

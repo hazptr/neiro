@@ -17,6 +17,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -77,14 +78,23 @@ class OwnDownloadsTest {
     /** Mihon's storage follows the folder picked. */
     private lateinit var storageFollows: Job
     private lateinit var ownDownloads: OwnDownloads
-    private val graphBefore = DownloadLocation.graph
 
     /** The folders there are. */
     private val reachable = hashSetOf("/app", "/card")
 
+    private val location = spyk(
+        DownloadLocation(
+            context,
+            preferences,
+            mockk { every { changes } returns this@OwnDownloadsTest.changes },
+        ),
+    ) {
+        every { isGone() } answers { preferences.hasFolder && preferences.baseStorageDirectory.get() !in reachable }
+    }
+
     /** The app started again. */
     private fun restart() {
-        ownDownloads = OwnDownloads(context, preferences, files, manager, cache, store)
+        ownDownloads = OwnDownloads(context, preferences, files, manager, cache, location, store)
         ownDownloads.storage = storage
     }
 
@@ -102,14 +112,6 @@ class OwnDownloadsTest {
         every { context.workManager } returns mockk()
         mockkObject(OwnDownloadsWorker.Companion)
         every { OwnDownloadsWorker.start(any()) } returns Unit
-        DownloadLocation.graph = {
-            mockk {
-                every { storagePreferences } returns preferences
-                every { downloadManager } returns manager
-                every { storageManager } returns mockk { every { changes } returns this@OwnDownloadsTest.changes }
-            }
-        }
-        DownloadLocation.isGone = { preferences.hasFolder && preferences.baseStorageDirectory.get() !in reachable }
         storage.putFolder("/app/downloads/Src/One", "Ch 1", mapOf("001.jpg" to "one".toByteArray()))
         val _ = storage.mkdirs("/card/downloads")
         val _ = storage.mkdirs("/usb/downloads")
@@ -133,11 +135,9 @@ class OwnDownloadsTest {
     @AfterEach
     fun tearDown() {
         scope.cancel()
-        DownloadLocation.graph = graphBefore
-        DownloadLocation.isGone = { false }
     }
 
-    /** As the picker does ([DownloadLocation.picking]). */
+    /** As the picker does ([FolderRequest.picking]). */
     private fun pick(folder: String) = ownDownloads.pick(folder)
 
     private fun run() = runBlocking { ownDownloads.run() }
@@ -258,7 +258,7 @@ class OwnDownloadsTest {
             every { lifecycle } returns mockk { every { addObserver(capture(observer)) } returns Unit }
             every { isChangingConfigurations } returns true
         }
-        OwnDownloads.readerOpened(activity)
+        ownDownloads.readerOpened(activity)
         return { observer.captured.onDestroy(activity) }
     }
 

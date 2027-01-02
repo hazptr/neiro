@@ -35,7 +35,6 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
-import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
@@ -50,7 +49,7 @@ interface NotOnSourceGraph {
     val seriesFiles: SeriesFiles
     val downloadProvider: DownloadProvider
     val getManga: GetManga
-    val storageManager: StorageManager
+    val downloadLocation: DownloadLocation
     val downloadCache: DownloadCache
     val libraryPreferences: LibraryPreferences
     val sourceManager: SourceManager
@@ -591,7 +590,7 @@ object NotOnSource {
     }
 
     internal fun downloadsRootReadable(): Boolean {
-        val root = DownloadLocation.root(graph().storageManager) ?: return false
+        val root = graph().downloadLocation.root() ?: return false
         return root.exists() && root.canRead() && root.listed() != null
     }
 

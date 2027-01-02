@@ -28,12 +28,12 @@ import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import neiro.bgm.ChapterAudioSupport
 import neiro.downloads.DownloadLocation
+import neiro.downloads.FolderRequest
 import neiro.explorer.DownloadsExplorer
 import neiro.library.HiddenSeries
 import neiro.migration.DownloadFiles
 import neiro.migration.MigrationMessage
 import neiro.migration.MigrationMessages
-import neiro.setup.Restore
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
@@ -60,6 +60,8 @@ class OldMusic(
     private val context: Context,
     private val downloads: DownloadFiles,
     private val storageManager: StorageManager,
+    private val location: DownloadLocation,
+    private val folderRequest: FolderRequest,
     private val explorer: DownloadsExplorer,
     private val messages: MigrationMessages,
     private val readerPreferences: ReaderPreferences,
@@ -90,7 +92,7 @@ class OldMusic(
             },
         ),
         storage = {
-            DownloadLocation.root(storageManager)?.let {
+            location.root()?.let {
                 Storage(it.uri.toString(), storageManager.getLocalSourceDirectory()?.uri?.toString())
             }
         },
@@ -122,7 +124,7 @@ class OldMusic(
         scope.launch {
             combine(
                 storageManager.changes.onStart { emit(Unit) },
-                DownloadLocation.picks,
+                location.picks,
                 readerPreferences.bgmEnabled.changes(),
             ) { _, _, isOn -> isOn }.conflate().collect { isOn ->
                 if (!isOn && work.state.value.phase != Phase.RUNNING) return@collect
@@ -186,7 +188,7 @@ class OldMusic(
         }
     }
 
-    fun choose() = DownloadLocation.choose(Restore.instance.startFolder())
+    fun choose() = folderRequest.choose()
 
     /** For [OldMusicWorker]. */
     internal suspend fun run() {
@@ -230,7 +232,7 @@ class OldMusic(
     }
 
     private fun lost() {
-        val isChosen = DownloadLocation.granted()
+        val isChosen = location.granted()
         work.change { it.copy(phase = if (isChosen) Phase.LOST else Phase.NO_FOLDER) }
         val text = context.stringResource(MR.strings.neiro_old_music_lost)
         if (isChosen) {

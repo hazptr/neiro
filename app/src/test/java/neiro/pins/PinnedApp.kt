@@ -150,6 +150,7 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.domain.track.interactor.GetTracks
 import java.io.File
 import java.io.IOException
@@ -271,6 +272,10 @@ internal class PinnedApp(
             every { changes } returns MutableSharedFlow()
         }
 
+        /** No folder was picked. */
+        val location =
+            DownloadLocation(context, StoragePreferences(mockk { every { path() } returns "" }, store), storageManager)
+
         val provider = DownloadProvider(context, storageManager, library, DownloadIndex(data.db))
         val index = DownloadCache(scope, context, provider, sourceManager, storageManager)
         val chapterFiles = ChapterFiles(provider, index, sourceManager, chapters, kept, data.db, store)
@@ -321,6 +326,8 @@ internal class PinnedApp(
             pendingDeleter = DownloadPendingDeleter(context, Json),
             neiroQueue = mockk(relaxed = true),
             seriesFiles = seriesFiles,
+            neiroLocation = location,
+            folderRequest = mockk { every { holdsBack() } returns false },
         )
 
         // The real one asks Android for more than there is
@@ -413,6 +420,7 @@ internal class PinnedApp(
             seriesFiles = seriesFiles,
             chapterFiles = chapterFiles,
             storageManager = storageManager,
+            location = location,
             sourceManager = sourceManager,
             mangaRepository = mangas,
             chapterRepository = chapters,
@@ -571,6 +579,7 @@ internal class PinnedApp(
             seriesFiles = seriesFiles,
             migrate = moveDownloads,
             storageManager = storageManager,
+            location = location,
             messages = messages,
             coverCache = covers,
             scope = scope,
@@ -697,9 +706,6 @@ internal class PinnedApp(
     init {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         HiddenSeries.publish(emptySet(), emptySet())
-        DownloadLocation.granted = { true }
-        DownloadLocation.isGone = { false }
-        DownloadLocation.isMoving = { false }
         Phone.app = this
         now = Run()
         NotOnSource.graph = { graph }
@@ -715,7 +721,7 @@ internal class PinnedApp(
         override val seriesFiles get() = now.seriesFiles
         override val downloadProvider get() = now.provider
         override val getManga get() = GetManga(now.mangas)
-        override val storageManager get() = now.storageManager
+        override val downloadLocation get() = now.location
         override val downloadCache get() = now.index
         override val libraryPreferences get() = now.library
         override val sourceManager get() = now.sourceManager

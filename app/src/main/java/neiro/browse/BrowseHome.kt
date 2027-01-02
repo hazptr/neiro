@@ -53,8 +53,6 @@ import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Extension
 import mihon.icons.materialsymbols.rounded.SwapCalls
-import neiro.downloads.DownloadLocation
-import neiro.extension.ExtensionAutoUpdates
 import neiro.home.WhileCurrentTab
 import neiro.look.LocalBarScroll
 import neiro.look.LocalTabSeen
@@ -72,7 +70,6 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
-import tachiyomi.source.local.isLocal
 import kotlin.math.roundToInt
 
 /**
@@ -122,9 +119,7 @@ private fun BrowseHome() {
     val actions = remember(viewModel, navigator) {
         BrowseActions(
             openSource = { source ->
-                if (source.isLocal() && !DownloadLocation.hasFolder()) {
-                    DownloadLocation.ask()
-                } else {
+                if (!viewModel.asksForFolder(source)) {
                     navigator.push(BrowseSourceRoute(source.id, Listing.Popular.query))
                 }
             },
@@ -193,8 +188,8 @@ private fun BrowseHome() {
     WhileCurrentTab(TopLevelRoute.Browse) {
         LaunchedEffect(lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                ExtensionAutoUpdates.updated.filter { it.isNotEmpty() }.collect { names ->
-                    ExtensionAutoUpdates.clearUpdated()
+                viewModel.updated.filter { it.isNotEmpty() }.collect { names ->
+                    viewModel.updatedSeen()
                     val result = snackbarHostState.showSnackbar(
                         message = context.pluralStringResource(MR.plurals.neiro_browse_updated, names.size, names.size),
                         actionLabel = context.stringResource(MR.strings.neiro_browse_details),

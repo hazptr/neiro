@@ -56,6 +56,7 @@ class ExtensionUpdatesTest {
         ),
         steps,
         refused,
+        updatingThemselves = MutableStateFlow(emptySet()),
         install = { _, start, _, onStep ->
             start().first {
                 onStep(it)
