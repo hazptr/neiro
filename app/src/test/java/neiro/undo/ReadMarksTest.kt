@@ -1,5 +1,6 @@
 package neiro.undo
 
+import androidx.compose.material3.SnackbarHostState
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.download.interactor.DeleteDownload
 import eu.kanade.domain.track.interactor.RefreshTracks
@@ -22,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -156,8 +158,9 @@ class ReadMarksTest {
             read: Boolean = true,
             track: Boolean = false,
             of: List<Long> = listOf(1, 2, 3),
+            isFromList: Boolean = false,
             undo: suspend (Int) -> Boolean,
-        ) = marks.mark(read, track, { of.map(table::getValue) }, undo)
+        ) = marks.mark(read, track, { of.map(table::getValue) }, isFromList, undo)
     }
 
     private fun set(id: Long, read: Boolean?, page: Int?) {
@@ -243,6 +246,46 @@ class ReadMarksTest {
         Start().marks.finishLeft()
         deleted shouldBe listOf(2L, 3L)
         tracked shouldBe listOf(3.0)
+    }
+
+    @Test
+    fun `marked from a tracker's list, downloads go after Undo and no tracker is asked for the series`() =
+        runBlocking<Unit> {
+            Start().mark(isFromList = true) {
+                deleted shouldBe emptyList()
+                false
+            }
+            deleted shouldBe listOf(2L, 3L)
+            tracked shouldBe emptyList()
+            verify(exactly = 0) { autoTracking.onMarkedRead(any()) }
+        }
+
+    @Test
+    fun `marked from a tracker's list twice, the first can still be undone`() = runBlocking<Unit> {
+        val start = Start()
+        val bar = SnackbarHostState()
+        val old = now
+        val first = launch(Dispatchers.Unconfined) { start.marks.markFromList(bar, old) }
+        val said = bar.currentSnackbarData
+        val second = launch(Dispatchers.Unconfined) { start.marks.markFromList(bar, old) }
+        bar.currentSnackbarData shouldBe said
+        deleted shouldBe emptyList()
+        said!!.performAction()
+        joinAll(first, second)
+        now shouldBe before
+        deleted shouldBe emptyList()
+    }
+
+    @Test
+    fun `a page turned since a tracker's list was looked at comes back with Undo`() = runBlocking<Unit> {
+        val bar = SnackbarHostState()
+        val old = now
+        set(3, read = null, page = 5)
+        val marking = launch(Dispatchers.Unconfined) { Start().marks.markFromList(bar, old) }
+        now.all { it.read } shouldBe true
+        bar.currentSnackbarData!!.performAction()
+        marking.join()
+        now shouldBe listOf(before[0], before[1], chapter(3, page = 5))
     }
 
     @Test

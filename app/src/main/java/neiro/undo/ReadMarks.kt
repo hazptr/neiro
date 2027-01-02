@@ -96,11 +96,22 @@ class ReadMarks(
         bar?.offerUndo(context, said, duration) == true
     }
 
+    /**
+     * Marks [chapters] read that a tracker's list has as read already, and says so with Undo on [bar]. No tracker is told,
+     * nor is their series put on one for it. They are marked as they are by now, not as they were when the list was looked at.
+     */
+    suspend fun markFromList(bar: SnackbarHostState, chapters: List<Chapter>) {
+        val _ = mark(read = true, track = false, { now(chapters.bySeries()) }, isFromList = true) { count ->
+            bar.offerUndo(context, context.stringResource(MR.strings.neiro_story_count_read, count))
+        }
+    }
+
     /** [undo]: whether the mark of so many chapters is to be taken back. */
     internal suspend fun mark(
         read: Boolean,
         track: Boolean,
         chapters: suspend () -> List<Chapter>,
+        isFromList: Boolean = false,
         undo: suspend (count: Int) -> Boolean,
     ): Boolean {
         // Written, and finished, even if the screen closes
@@ -110,7 +121,7 @@ class ReadMarks(
             val mark = written.await()
             if (mark.before.isNotEmpty()) isUndone = undo(mark.count)
         } finally {
-            appScope.launch { end(written.await(), isUndone) }
+            appScope.launch { end(written.await(), isUndone, isFromList) }
         }
         return !isUndone
     }
@@ -127,10 +138,14 @@ class ReadMarks(
         return true
     }
 
-    private suspend fun end(mark: Mark, isUndone: Boolean) {
+    private suspend fun end(mark: Mark, isUndone: Boolean, isFromList: Boolean = false) {
         guarded { if (isUndone) takeBack(mark) else finish(mark.rest) }
         forget(mark.rest)
-        if (mark.read && !isUndone) autoTracking.onMarkedRead(mark.before.mapTo(HashSet()) { it.mangaId })
+        if (mark.read && !isUndone &&
+            !isFromList
+        ) {
+            autoTracking.onMarkedRead(mark.before.mapTo(HashSet()) { it.mangaId })
+        }
     }
 
     /** Finishes what waited when the app was closed. */

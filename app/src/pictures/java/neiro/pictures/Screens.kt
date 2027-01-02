@@ -249,6 +249,9 @@ internal val screens: Map<String, Screen> = linkedMapOf(
     },
     "track-row" to { Tracks(tracked(2, 1)) },
     "track-row-score" to { Tracks(tracked(2, 1, 3, 4, 7, 5, points = 8, status = ListStatus.PLAN_TO_READ)) },
+    "track-on-list" to { OnList("Kitsu", 20.0) },
+    "track-on-list-long" to { OnList("MangaUpdates", 1120.5) },
+    "track-on-list-right" to { AtEnd { OnList("Kitsu", 20.0) } },
     "track-same" to { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(oneFound.match, listOf(2))) },
     "track-same-long" to
         { Tracks(TrackState.Untracked(lookup = oneFound), TrackPopup.Same(longFound, listOf(1, 2, 7))) },

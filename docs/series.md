@@ -37,6 +37,24 @@ it. `Place`, which works it out, is `internal`. **Don't look at a chapter's lock
   it was locked still counts as new when it opens.
 - With Downloaded only in All uploads, a downloaded upload that is open stands for a locked one wherever its row is.
 
+## Further on a tracker
+
+"Read to 32 on Kitsu · Mark 4–32 read" stands on the page's button where a list is further than `SeriesStand` is here and reading
+goes on after that. The button stays where it is until he marks them. `ReadOnList` decides, `FurtherOnList` gathers for it.
+
+- It goes by what is stored of the links and asks no site. Only trackers he is logged in to count, and no server of his own, which
+  marks its chapters here itself. Nothing for a series that is locked, Local or in incognito.
+- **In doubt it says nothing:** the list's chapter isn't here, nothing that can be read follows it, the entry has far fewer
+  chapters than the source or as many volumes as chapters, the source numbers its volumes as chapters, or the numbers start over
+  here. Of several lists only the furthest is looked at: if that one makes no sense here, the others aren't asked.
+- With a chapter read here at the list's number or above, the list isn't further, wherever his place is.
+- Locked chapters up to there are marked too: he read them elsewhere. Skipped ones behind his place stay unread.
+- `ReadMarks.markFromList` tells no tracker, and the mark itself has the series put on none. But the series counts as started from
+  then on: the next time its page opens, or a scan comes, it goes on the other trackers his library is on, at the chapter it is
+  read to here, and a server of his own hears of it at the next refresh.
+- The chapters are read anew at the tap, so Undo leaves what he read since alone. Downloads go as with any mark, once Undo is gone.
+- × keeps the number with the series (`Wishes.waveOff`). Nothing up to it is said again, whichever list has it, only what is further.
+
 ## What the reader goes through
 
 `ReadingList` is what next, previous, "delete after reading" and the download ahead go by. It is the list of the page, always in

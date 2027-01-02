@@ -1,10 +1,12 @@
 package neiro.story
 
 import android.content.Context
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.Inject
@@ -26,6 +28,7 @@ import neiro.chapters.ChapterSettings
 import neiro.live.LiveLoaders
 import neiro.live.SeriesPlace
 import neiro.live.SeriesPlaces
+import neiro.place.ReadOnList
 import neiro.place.SeriesStand
 import neiro.track.AutoTracking
 import neiro.track.PageTracking
@@ -52,6 +55,7 @@ class StoryViewModel(
     private val trackings: SeriesTrackings,
     private val chapters: ChapterRepository,
     private val ahead: SeriesAhead,
+    private val furtherOnList: FurtherOnList,
     internal val chapterSettings: ChapterSettings,
     internal val pickUpload: PickUpload,
 ) : ViewModel() {
@@ -78,6 +82,10 @@ class StoryViewModel(
     /** Whether it can be on one of the user's trackers. */
     var canTrack by mutableStateOf(false)
         private set
+
+    /** The list that has it read further than it is here. */
+    var onList: ReadOnList? by mutableStateOf(null)
+        internal set
 
     /** Whether [stand] and [tracks] are read: they are there from the first frame on, or not at all. */
     var isKnown by mutableStateOf(false)
@@ -141,6 +149,7 @@ class StoryViewModel(
                 this@StoryViewModel.canTrack = canTrack
             }
             isKnown = true
+            launch { furtherOnList.of(id, snapshotFlow { stand }.filterNotNull()).collect { onList = it } }
             shown.flowOn(Dispatchers.IO).collect { tracks = it }
         }
     }
@@ -152,6 +161,25 @@ class StoryViewModel(
     /** Opens the reader where the series stands. */
     fun read(context: Context) {
         place?.read(context)
+    }
+
+    /** What [markOnList] is at, until its Undo is gone. */
+    private var marking: ReadOnList? = null
+
+    /** Marks what [onList] has as read, and says so with Undo on [bar]. Once, however often it's tapped. */
+    fun markOnList(bar: SnackbarHostState) {
+        val read = onList?.takeIf { it != marking } ?: return
+        marking = read
+        viewModelScope.launch {
+            furtherOnList.mark(read, bar)
+            if (marking == read) marking = null
+        }
+    }
+
+    fun waveOffList() {
+        val id = place?.mangaId ?: return
+        val read = onList ?: return
+        viewModelScope.launch { furtherOnList.waveOff(id, read) }
     }
 
     /** What [manga] has is the default from now on ([ChapterSettings.setAsDefault]), and [onDone] says so on the page. */

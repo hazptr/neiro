@@ -10,7 +10,7 @@ import tachiyomi.domain.manga.model.Manga
 
 /**
  * What the user said about tracking a series: the trackers it is kept off, that it is private there, what he was asked,
- * and the score he picked. Nobody else writes these settings. Where it can't be read what he kept a series off, it is
+ * the score he picked, and how far a list had it read that he waved off. Nobody else writes these settings. Where it can't be read what he kept a series off, it is
  * kept off all.
  */
 class Wishes internal constructor(private val settings: SeriesSettingStore, private val logins: Logins) {
@@ -118,6 +118,11 @@ class Wishes internal constructor(private val settings: SeriesSettingStore, priv
 
     fun setScore(manga: Manga, points: Int?) = settings.set(SeriesKey.of(manga), TRACKING_SCORE, points?.toString())
 
+    /** The chapter a list has [manga] read to that he didn't want marked here. */
+    fun wavedOff(manga: Manga): Double? = settings.get(SeriesKey.of(manga), TRACKING_WAVED_OFF)?.toDoubleOrNull()
+
+    fun waveOff(manga: Manga, chapter: Double) = settings.set(SeriesKey.of(manga), TRACKING_WAVED_OFF, "$chapter")
+
     // Along to another source
 
     /** What a series was kept off before it got what he said of another, its [own], and is [now]. */
@@ -140,6 +145,7 @@ class Wishes internal constructor(private val settings: SeriesSettingStore, priv
         // Asked about a tracker for either, he isn't asked again
         settings.copy(from, to, TRACKING_ASKED) { own, its -> encoded(askedIn(own) + askedIn(its)) }
         settings.copy(from, to, TRACKING_SCORE) { own, its -> if (keepsOwn) own ?: its else its ?: own }
+        settings.copy(from, to, TRACKING_WAVED_OFF) { own, its -> if (keepsOwn) own ?: its else its ?: own }
         return Taken(own = LeftOut(before), now = LeftOut(now, hasPrivateEntry))
     }
 
@@ -150,6 +156,7 @@ class Wishes internal constructor(private val settings: SeriesSettingStore, priv
         /** A [StoredSet] of the ids of the trackers he was asked about, [NONE], [SHOWN] and [NOT] with an id. */
         const val TRACKING_ASKED = "tracking_asked"
         const val TRACKING_SCORE = "tracking_score"
+        const val TRACKING_WAVED_OFF = "tracking_waved_off"
 
         /** All trackers there will ever be. */
         private const val EVERYWHERE = "all"

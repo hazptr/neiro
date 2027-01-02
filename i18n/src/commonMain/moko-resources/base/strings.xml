@@ -677,6 +677,8 @@
     <string name="neiro_story_show_page">Show page</string>
     <string name="neiro_story_offline">Offline</string>
     <string name="neiro_story_count_read">%1$d read</string>
+    <string name="neiro_story_read_to">Read to %1$s on %2$s</string>
+    <string name="neiro_story_mark_read">Mark %1$s read</string>
     <string name="neiro_story_unfold">Show</string>
     <string name="neiro_story_fold">Hide</string>
     <string name="neiro_story_fold_read">Fold read chapters</string>

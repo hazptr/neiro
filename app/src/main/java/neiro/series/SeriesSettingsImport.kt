@@ -69,6 +69,7 @@ internal object SeriesSettingsImport {
         SeriesSettings.TRACKERS_MATCHED to LinkProofs::readStored,
         SeriesSettings.TRACKING_ASKED to { value -> StoredSet.decode(value).ifEmpty { null }?.let(StoredSet::encode) },
         SeriesSettings.TRACKING_SCORE to { value -> value.toIntOrNull()?.takeIf { it in 1..10 }?.toString() },
+        SeriesSettings.TRACKING_WAVED_OFF to { value -> value.toDoubleOrNull()?.toString() },
     )
 
     /**
