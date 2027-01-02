@@ -19,6 +19,10 @@ class PlaceLockTest {
 
     private fun opens(id: Long, days: Int) = open(id).copy(contentAccess = ContentAccess.Scheduled(now + days.days))
 
+    /** Another group's upload of the chapter [number]. */
+    private fun Chapter.copyOf(number: Int) =
+        copy(name = "$number", number = "$number", scanlators = listOf("Larkspur"))
+
     private fun place(
         vararg chapters: Chapter,
         at: Long? = chapters.lastOrNull { it.read }?.id,
@@ -43,27 +47,47 @@ class PlaceLockTest {
     }
 
     @Test
-    fun `locked chapters further on aren't ahead`() {
-        val place = place(read(1), open(2), open(3), locked(4), opens(5, days = 1))
+    fun `what is ahead ends at a locked chapter`() {
+        val place = place(read(1), open(2), open(3), locked(4), open(5))
         place.next?.id shouldBe 2
         place.ahead() shouldBe listOf(2L, 3L)
         place.lock shouldBe null
+        place(locked(1), open(2), locked(3), open(4)).ahead() shouldBe listOf(2L)
     }
 
     @Test
-    fun `an open chapter behind locked ones is gone on with, as at the start`() {
-        place(read(1), locked(2), locked(3), open(4), locked(5), open(6)).ahead() shouldBe listOf(4L, 6L)
-        place(locked(1), open(2), locked(3), open(4)).let {
-            it.goesOn?.id shouldBe 2
-            it.ahead() shouldBe listOf(2L, 4L)
+    fun `behind a locked chapter nothing is gone on with, however much is open`() {
+        val place = place(read(1), opens(2, days = 3), open(3), open(4))
+        place.next shouldBe null
+        place.ahead() shouldBe emptyList()
+        place.lock shouldBe Lock(opens = now + 3.days)
+        place.isReadToEnd shouldBe false
+    }
+
+    @Test
+    fun `a page turned in the newest free chapters doesn't lose what is locked before them`() {
+        fun chapters(between: (Long) -> Chapter) = (1L..250L).map {
+            when (it) {
+                in 1L..3L -> read(it)
+                in 4L..247L -> between(it)
+                else -> open(it)
+            }
         }
-    }
+        val marks = listOf(
+            ReadMark(248, at = 2, duration = 60_000, moved = true),
+            ReadMark(3, at = 1, duration = 60_000, moved = true),
+        )
+        fun place(chapters: List<Chapter>) = Place.of(chapters, chapters, marks, now, held = setOf(248))
 
-    @Test
-    fun `what was left halfway behind the locked ones is where the user is`() {
-        val halfway = open(6).copy(lastPageRead = 4)
-        // Nothing that could be read was skipped for it, so it is no peek
-        place(read(1), locked(2), locked(3), locked(4), open(5), halfway, at = 6).next?.id shouldBe 6
+        val locked = place(chapters(::locked))
+        locked.anchor?.id shouldBe 3
+        locked.next shouldBe null
+        SeriesStand.of(locked, complete = true).kind shouldBe SeriesStand.Kind.UP_TO_DATE
+
+        val unlocked = place(chapters(::open))
+        unlocked.next?.id shouldBe 4
+        unlocked.ahead.size shouldBe 247
+        SeriesStand.of(unlocked, complete = true).kind shouldBe SeriesStand.Kind.MIDDLE
     }
 
     @Test
@@ -75,14 +99,14 @@ class PlaceLockTest {
 
     @Test
     fun `an open upload is taken instead of the locked one`() {
-        val copy = open(12).copy(number = "2")
+        val copy = open(12).copyOf(2)
         place(read(1), locked(2), copy, open(3)).ahead() shouldBe listOf(12L, 3L)
     }
 
     @Test
     fun `a locked chapter that was begun or is downloaded can be read`() {
         place(read(1), locked(2).copy(lastPageRead = 3), locked(3)).ahead() shouldBe listOf(2L)
-        place(read(1), locked(2), locked(3), held = setOf(3)).ahead() shouldBe listOf(3L)
+        place(read(1), locked(2), locked(3), held = setOf(2)).ahead() shouldBe listOf(2L)
         place(locked(1), open(2), held = setOf(1)).first?.id shouldBe 1
     }
 
@@ -96,10 +120,10 @@ class PlaceLockTest {
     }
 
     @Test
-    fun `it opens when the first of the locked ones does, and is there from then on`() {
-        val chapters = arrayOf(read(1), locked(2), opens(3, days = 9), opens(4, days = 2))
-        place(*chapters).lock shouldBe Lock(opens = now + 2.days)
-        place(*chapters, now = now + 2.days).ahead() shouldBe listOf(4L)
+    fun `it opens with the first upload of the next chapter, and is there from then on`() {
+        val chapters = arrayOf(read(1), opens(2, days = 9), opens(12, days = 5).copyOf(2), opens(3, days = 2))
+        place(*chapters).lock shouldBe Lock(opens = now + 5.days)
+        place(*chapters, now = now + 5.days).ahead() shouldBe listOf(12L, 3L)
         // An update says it is open
         place(read(1), open(2), opens(3, days = 9)).ahead() shouldBe listOf(2L)
     }

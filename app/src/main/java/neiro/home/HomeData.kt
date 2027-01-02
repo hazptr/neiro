@@ -366,7 +366,7 @@ class HomeData internal constructor(
             val shown = when {
                 last?.place?.next != null -> listOf(last) + others
                 others.isNotEmpty() -> others
-                else -> listOfNotNull(last?.takeIf { it.place.anchor != null })
+                else -> listOfNotNull(last?.takeIf { it.place.isReadToEnd })
             }
             return series(shown + caughtUp(minOf(HomeChoice.WAITING_MAX, HomeChoice.ROW_MAX - shown.size), shown))
         }
@@ -482,7 +482,7 @@ class HomeData internal constructor(
                     lastNumber = candidate.place.anchor?.takeIf { it.isRecognizedNumber }?.chapterNumber,
                     newCount = HomeChoice.newChapters(candidate, time).size,
                     isUpToDate = isUpToDate,
-                    expected = manga.nextToRead(candidate.place.lock?.opens).takeIf { isUpToDate },
+                    expected = manga.nextChapter?.takeIf { isUpToDate },
                 )
                 if (isUpToDate) return@map home
                 val away = HomeChoice.away(candidate.lastRead, time)

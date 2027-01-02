@@ -14,6 +14,7 @@ import neiro.uploads.ChapterCounts
 import neiro.uploads.ChapterListFilter
 import neiro.uploads.ChapterUploads
 import neiro.uploads.PickUpload
+import neiro.uploads.SameChapter
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import tachiyomi.core.common.preference.TriState
@@ -183,11 +184,18 @@ class SameListTest {
                         counts
                     now.places.counts(manga) shouldBe counts
 
-                    // Home goes on from where the series stands, each number once, in an upload that isn't locked
+                    // Home goes on from where the series stands, each number once, up to one without an upload that isn't locked
                     val place = now.places.of(manga)
                     val at = place.goesOn?.let(::numberOrId) ?: return@withClue
+                    val cells = SameChapter.cells(now.chaptersOf(id))
+
+                    // In All uploads they are rows of their own. One read in a hidden group is read
+                    fun otherUploads(row: Chapter) = listed.others(row.id) +
+                        cells.single { cell -> cell.any { it.id == row.id } }.filter { it.read || it in own }
+                            .sortedByDescending { it.read }
                     val open = own.dropWhile { numberOrId(it) != at }
-                        .mapNotNull { row -> (listOf(row) + listed.others(row.id)).firstOrNull { !isLocked(it) } }
+                        .map { row -> if (isLocked(row)) otherUploads(row).firstOrNull { !isLocked(it) } else row }
+                        .takeWhile { it != null }.filterNotNull()
                     place.ahead.map(::numberOrId) shouldBe open.filter { !it.read }.map(::numberOrId).distinct()
                 }
             }

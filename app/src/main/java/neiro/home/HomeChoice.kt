@@ -105,10 +105,9 @@ object HomeChoice {
 
     /** Whether [candidate] is read to its end, not long ago, and its next chapter is expected [soon]. */
     fun isWaiting(candidate: HomeCandidate, now: Long, soon: LongRange): Boolean = candidate.manga.favorite &&
-        candidate.place.next == null &&
-        candidate.place.anchor != null &&
+        candidate.place.isReadToEnd &&
         (candidate.lastRead ?: 0) >= now - STOPPED.inWholeMilliseconds &&
-        candidate.manga.nextToRead(candidate.place.lock?.opens)?.toEpochDays()?.let { it in soon } == true
+        candidate.manga.nextChapter?.toEpochDays()?.let { it in soon } == true
 
     /**
      * The minutes the chapter to go on with still takes at the [Place.pace], [share] of it read. Null when that can't be
