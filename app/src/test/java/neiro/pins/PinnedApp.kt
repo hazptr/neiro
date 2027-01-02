@@ -336,7 +336,7 @@ internal class PinnedApp(
         private val base = mockk<BasePreferences> {
             every { downloadedOnly } returns store.getBoolean("downloaded_only", false)
         }
-        val lists = SeriesListFilter(uploads, languages, lockedFilter, kept, index, mangas)
+        val lists = SeriesListFilter(uploads, languages, lockedFilter, kept, seriesFiles, mangas)
         val shown = SeriesListBindings.providesShownUploads(lists, mangas, chapters, data.db)
         val counts = SeriesListBindings.providesChapterListCounts(lists, shown, mangas)
         val places = PlaceReader(

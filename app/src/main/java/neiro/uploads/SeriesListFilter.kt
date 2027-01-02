@@ -6,7 +6,6 @@ import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.data.download.DownloadCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -16,9 +15,9 @@ import kotlinx.coroutines.flow.map
 import neiro.chapters.LockedFilter
 import neiro.chapters.LockedFilterPreferences
 import neiro.data.db.NeiroDb
-import neiro.details.sourceTitle
 import neiro.downloads.KeptChapters
 import neiro.downloads.KeptRow
+import neiro.downloads.SeriesFiles
 import neiro.library.SeriesKey
 import neiro.preview.ChapterLanguagePreferences
 import tachiyomi.domain.chapter.model.Chapter
@@ -37,7 +36,7 @@ class SeriesListFilter(
     private val languages: ChapterLanguagePreferences,
     private val lockedFilter: LockedFilterPreferences,
     private val keptChapters: KeptChapters,
-    private val downloads: DownloadCache,
+    private val files: SeriesFiles,
     private val mangas: MangaRepository,
 ) {
     /** [manga]'s settings as they read now, for what lists its chapters. */
@@ -64,7 +63,7 @@ class SeriesListFilter(
         mode = uploads.effectiveMode(manga),
         order = uploads.effectiveOrder(manga),
         picks = uploads.picks(manga).get(),
-        downloads = SeriesDownloads(manga.sourceTitle, manga.source, manga.url, downloads),
+        downloads = files.of(manga),
         kept = { kept().keys },
     ).copy(locked = lockedFilter.filter(manga))
 
@@ -78,8 +77,7 @@ class SeriesListFilter(
     }
 
     /** The ids of the downloaded ones of [chapters], all [manga]'s. */
-    fun downloaded(manga: Manga, chapters: List<Chapter>): Set<Long> =
-        SeriesDownloads(manga.sourceTitle, manga.source, manga.url, downloads)(chapters)
+    fun downloaded(manga: Manga, chapters: List<Chapter>): Set<Long> = files.downloaded(manga, chapters)
 
     /** Those of [items] that [manga]'s list shows before Mihon's own filters. */
     fun <T> listed(items: Sequence<T>, manga: Manga, chapterOf: (T) -> Chapter): Sequence<T> {
@@ -97,13 +95,6 @@ class SeriesListFilter(
         val listed = ChapterListFilter.apply(chapters, settings, chapterId) { it }
         return if (skips) LockedFilter.apply(listed, settings.locked, chapterId) else listed
     }
-}
-
-/** The downloads of the series called [title] in [source]. Equal for one series, as [ChapterListFilter.Settings] are. */
-private data class SeriesDownloads(val title: String, val source: Long, val url: String, val cache: DownloadCache) :
-    (List<Chapter>) -> Set<Long> {
-    override fun invoke(chapters: List<Chapter>): Set<Long> =
-        cache.getDownloadedChapterIds(chapters, title, source, url)
 }
 
 /** What asks [SeriesListFilter], and knows nothing of the app. */

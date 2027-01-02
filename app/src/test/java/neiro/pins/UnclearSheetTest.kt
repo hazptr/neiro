@@ -99,7 +99,7 @@ class UnclearSheetTest {
         state.question!!.choices.single { it.of.chapter.id == choice.chapter.id }.of.isDownloaded shouldBe true
     }
 
-    private fun PinnedApp.pages() = UnclearPages(context, now.provider, now.folders, now.sourceManager, mockk())
+    private fun PinnedApp.pages() = UnclearPages(context, now.seriesFiles, now.sourceManager, mockk())
 
     @Test
     fun `the pages of a sold chapter aren't asked for`() = pinned {

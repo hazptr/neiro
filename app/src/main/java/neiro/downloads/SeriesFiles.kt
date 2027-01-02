@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.download.Downloader
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import neiro.details.sourceTitle
@@ -49,6 +50,26 @@ class SeriesFiles(
     /** The ids of the downloaded ones of [manga]'s [chapters]. */
     fun downloaded(manga: Manga, chapters: List<Chapter>): Set<Long> =
         cache.getDownloadedChapterIds(chapters, manga.sourceTitle, manga.source, manga.url)
+
+    /** Which of some chapters of [manga] are downloaded, by their ids: equal for one series, and read when it is asked. */
+    fun of(manga: Manga): (List<Chapter>) -> Set<Long> = Downloaded(manga.sourceTitle, manga.source, manga.url, cache)
+
+    /** How many downloads each of [series] has, by its id. */
+    fun counts(series: List<Manga>): Map<Long, Int> = cache.getDownloadCounts(series)
+
+    /** When a download came or went. */
+    val changes: Flow<Unit> get() = cache.changes
+
+    /** The file [name] of [manga]'s folder, as the download index names it or as it is stored; null when it is gone. */
+    suspend fun find(manga: Manga, name: String): UniFile? {
+        val source = sourceManager.getOrStub(manga.source)
+        val files = provider.findMangaDir(manga.sourceTitle, source)?.let(folders::listed).orEmpty()
+        return files[name] ?: files["$name.cbz"]
+    }
+
+    /** The file of the downloaded [chapter] of [manga]; null when it is gone. */
+    suspend fun find(manga: Manga, chapter: Chapter): UniFile? =
+        provider.findChapterDir(chapter.name, chapter.scanlator, chapter.url, manga, sourceManager.getOrStub(manga.source))
 
     /** As [isDownloaded], by a look at the storage. */
     suspend fun isStored(manga: Manga, chapter: Chapter, source: Source): Boolean =
@@ -297,4 +318,11 @@ class SeriesFiles(
         val _ = dir.delete()
         cache.removeSource(source)
     }
+}
+
+/** The downloads of the series called [title] in [source]. Equal for one series, as what a list goes by is compared. */
+private data class Downloaded(val title: String, val source: Long, val url: String, val cache: DownloadCache) :
+    (List<Chapter>) -> Set<Long> {
+    override fun invoke(chapters: List<Chapter>): Set<Long> =
+        cache.getDownloadedChapterIds(chapters, title, source, url)
 }

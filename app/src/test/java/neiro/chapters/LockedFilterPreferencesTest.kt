@@ -57,7 +57,7 @@ class LockedFilterPreferencesTest {
         ChapterLanguagePreferences(shared, settings),
         preferences,
         KeptChapters(t.db, scope),
-        mockk(),
+        mockk { every { of(any()) } returns { emptySet() } },
         mockk(),
     )
 

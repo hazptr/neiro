@@ -6,7 +6,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import eu.kanade.presentation.history.HistoryUiModel
-import eu.kanade.tachiyomi.data.download.DownloadCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +22,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import neiro.downloads.SeriesFiles
 import neiro.uploads.ChapterListCounts
 import tachiyomi.core.common.util.lang.pausedWhileUnsubscribed
 import tachiyomi.data.Database
@@ -41,7 +41,7 @@ class HistoryFind(
     @Assisted history: Flow<List<HistoryUiModel>>,
     @Assisted scope: CoroutineScope,
     database: Database,
-    private val downloadCache: DownloadCache,
+    private val files: SeriesFiles,
     counts: ChapterListCounts,
 ) {
 
@@ -70,7 +70,7 @@ class HistoryFind(
         history,
         _asked,
         unread,
-        downloadCache.changes.pausedWhileUnsubscribed(),
+        files.changes.pausedWhileUnsubscribed(),
     ) { rows, asked, unread, _ ->
         when {
             asked == null -> emit(null)
@@ -113,7 +113,7 @@ class HistoryFind(
         val series = read.map {
             Manga.create().copy(id = it.item.mangaId, source = it.item.coverData.sourceId, title = it.item.sourceTitle)
         }
-        val counts = downloadCache.getDownloadCounts(series)
+        val counts = files.counts(series)
         return series.filter { it.source == LocalSource.ID || counts.getValue(it.id) > 0 }.mapTo(HashSet()) { it.id }
     }
 }
