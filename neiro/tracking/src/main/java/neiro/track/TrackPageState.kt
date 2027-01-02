@@ -201,7 +201,7 @@ class TrackLists(
                 series = one.series,
                 on = inOrder(goesOn(one, now.to).associateWith { OnTracker.READY }),
                 say = now.readTo[one.series.id]?.let(Say::Will),
-                isLeftOut = one.isLeftOut,
+                isLeftOut = one.isLeftOut || one.isUnsure,
             )
         }
         return TrackList(TrackTab.READY, rows.size, standing(shown, rows))
@@ -303,7 +303,7 @@ class TrackLists(
 
             NotTracked.LOGGED_OUT -> Act.LOG_IN
 
-            NotTracked.REMOVED, NotTracked.SKIPPED -> Act.TRACK
+            NotTracked.REMOVED, NotTracked.SKIPPED, NotTracked.UNSURE -> Act.TRACK
         }
     }
 }

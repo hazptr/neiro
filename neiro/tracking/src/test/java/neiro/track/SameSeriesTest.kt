@@ -1,5 +1,6 @@
 package neiro.track
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
@@ -57,6 +58,59 @@ class SameSeriesTest {
         SameSeries.named("Harbour", found).map { it.id } shouldBe listOf(1L, 5L)
         SameSeries.named("Pier", found) shouldBe emptyList()
         SameSeries.named(" ", found) shouldBe emptyList()
+    }
+
+    /** A series here, and the entry with its name. */
+    private fun judged(
+        title: String = "Harbour",
+        here: Int? = 40,
+        genres: List<String> = emptyList(),
+        people: List<String> = listOf("Aki Ito"),
+        vararg found: CatalogEntry,
+    ) = SameSeries.judged(SameSeries.Facts(listOf(title), people, genres, known, here), found.toList())
+
+    private fun theirs(
+        title: String = "Harbour",
+        by: List<String> = listOf("ITOU Aki"),
+        chapters: Int? = 40,
+        genres: List<String> = emptyList(),
+        aniList: Int? = null,
+        id: Long = 1,
+    ) = entry(id, aniList).copy(
+        title = title,
+        authors = by,
+        genres = genres,
+        totalChapters = chapters?.let(::JsonPrimitive),
+    )
+
+    @Test
+    fun `what speaks against a match of the same name`() {
+        fun doubt(one: List<Match>) = one.single().doubt
+        doubt(judged(found = arrayOf(theirs()))) shouldBe null
+        doubt(judged(found = arrayOf(theirs(aniList = 8)))) shouldBe Doubt.LINKED
+        doubt(judged(title = "Harbour (Official Colored)", found = arrayOf(theirs()))) shouldBe Doubt.COLOR
+        doubt(judged(found = arrayOf(theirs(genres = listOf("One Shot"))))) shouldBe Doubt.ONE_SHOT
+        doubt(judged(genres = listOf("Oneshot"), found = arrayOf(theirs(genres = listOf("One Shot"))))) shouldBe null
+        doubt(judged(title = "Harbour: Season 2", found = arrayOf(theirs()))) shouldBe Doubt.SEASON
+        doubt(judged(found = arrayOf(theirs(by = listOf("Mori Ren"))))) shouldBe Doubt.AUTHOR
+        doubt(judged(found = arrayOf(theirs(by = emptyList())))) shouldBe null
+        // Half the chapters may be behind; a few of many are another series, as are many of a few
+        mapOf(20 to null, 9 to Doubt.CHAPTERS, 63 to null, 64 to Doubt.CHAPTERS, null to null).forEach { (here, why) ->
+            withClue(here) { doubt(judged(here = here, found = arrayOf(theirs()))) shouldBe why }
+        }
+    }
+
+    @Test
+    fun `of several with its name only the one by its author is offered, and none where another may be theirs`() {
+        fun offered(vararg found: CatalogEntry) =
+            SameSeries.theOne(judged(found = found))?.ids?.get(MangaTracker.MangaBaka)
+        val other = theirs(by = listOf("Mori Ren"), id = 2)
+        offered(theirs(), other) shouldBe "1"
+        offered(theirs(), theirs(by = emptyList(), id = 2)) shouldBe null
+        offered(theirs(), theirs(id = 2)) shouldBe null
+        offered(theirs(chapters = null), other) shouldBe null
+        // The only one is offered whatever speaks against it
+        offered(other) shouldBe "2"
     }
 
     @Test

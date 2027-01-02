@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import neiro.db.TestDatabase
 import neiro.library.HiddenSeries
 import neiro.series.FakeSeriesSettings
 import neiro.series.FakeSharedPreferences
@@ -38,6 +39,7 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.track.repository.TrackRepository
 import java.io.IOException
 import kotlin.time.Instant
 
@@ -85,17 +87,23 @@ class AutoTrackingTest {
     private val trackerManager = mockk<TrackerManager> {
         every { get(any<Long>()) } answers { loggedIn.find { it.id == firstArg<Long>() } }
     }
+    private val base = TestDatabase(Dispatchers.Unconfined)
+    private val tracks = mockk<TrackRepository> { coEvery { getTracksByMangaId(any()) } answers { tracked } }
+    private var isIncognito = false
+    private val hiddenSeries = HiddenFromSites(mockk { coEvery { await(any()) } answers { isIncognito } }, mockk())
     private val parts = Tracking(
-        db = mockk(relaxed = true),
+        db = base.db,
         edits = mockk(),
         settings = settings,
         preferences = store,
         trackers = loggedIn.map { MihonTracker(it, trackPreferences) },
         scope = CoroutineScope(Dispatchers.Unconfined),
+        tracks = tracks,
+        catalog = catalog,
+        isHidden = hiddenSeries::isHidden,
     )
     private val said = parts.answers.apply { setLibrary(listOf(2, 1), true) }
     private val context = mockk<Context>()
-    private var isIncognito = false
 
     private val auto = AutoTracking(
         context = context,
@@ -105,18 +113,16 @@ class AutoTrackingTest {
             coEvery { await(any(), any()) } answers { listOf(Chapter.create().copy(read = isRead)) }
         },
         trackPreferences = trackPreferences,
+        identity = parts.identity,
         finder = TrackFinder(
-            tracks = mockk { coEvery { getTracksByMangaId(any()) } answers { tracked } },
+            tracks = tracks,
             trackerManager = trackerManager,
             logins = parts.logins,
             wishes = parts.wishes,
-            proofs = parts.proofs,
-            incognito = mockk { coEvery { await(any()) } answers { isIncognito } },
-            sourcePreferences = mockk(),
-            catalog = catalog,
+            identity = parts.identity,
+            hidden = hiddenSeries,
             said = said,
             getLibrary = mockk(),
-            preferenceStore = store,
         ),
         logins = parts.logins,
         said = said,
@@ -144,10 +150,12 @@ class AutoTrackingTest {
         mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
         every { context.isOnline() } returns true
         coEvery { catalog.byId(any(), any()) } returns emptyList()
+        runBlocking { base.manga(1) }
     }
 
     @AfterEach
     fun tearDown() {
+        base.close()
         HiddenSeries.reset()
     }
 

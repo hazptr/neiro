@@ -211,6 +211,49 @@ class LibraryScanTest {
     }
 
     @Test
+    fun `where an entry has only the name of the series, what it leads to is his to pick`() = runBlocking<Unit> {
+        linkedByHand(3)
+        world.proofs.add(page(1), 11, 91, Proof.NAME)
+        world.proofs.add(page(2), 11, 92, Proof.NAME_AND_AUTHOR)
+        // As the app kept it before it said how
+        world.settings.set(SeriesKey.of(page(3)), LinkProofs.TRACKERS_MATCHED, """["11:93"]""")
+        yes(2, 1)
+        world.scanAll()
+        world.read(1, 2, 3)
+        world.work()
+        world.tries.shouldBeEmpty()
+        results().ready.map { Triple(it.series.id, it.trackerIds.toSet(), it.isUnsure) } shouldContainExactly
+            listOf(1L, 2L, 3L).map { Triple(it, setOf(1L, 2L), true) }
+        // He says that it is
+        world.app.trackReady(mapOf(1L to setOf(2L)), isPrivate = false).shouldBeEmpty()
+        world.work()
+        world.linked(1) shouldBe mapOf(11L to 91L, 2L to 91L)
+        world.proofs.of(page(1), world.links.value.filter { it.mangaId == 1L })[2] shouldBe Proof.HIS
+    }
+
+    @Test
+    fun `of two with its name the one by its author is to check, and nothing is tracked by it`() = runBlocking<Unit> {
+        world.has(world.manga(1).copy(author = "Aki Ito"))
+        world.sql(
+            """
+            INSERT INTO chapter(manga_id, remote_url, remote_name, remote_scanlators, remote_order, remote_number,
+                remote_memo, remote_content_access, remote_stats, remote_has_music, user_read, user_bookmark,
+                user_last_page_read, state_date_fetch)
+            VALUES (1, '/c', 'Chapter', '[]', 0, '40', x'', 0, '{}', 0, 0, 0, 0, 0)
+            """,
+        )
+        world.bySource = { emptyMap() }
+        fun named(id: Int, by: String) = world.entry(aniList = id, id = id + 0L)
+            .copy(authors = listOf(by), totalChapters = JsonPrimitive("41"))
+        world.byName = { listOf(named(11, "Mori Ren"), named(12, "Ito Aki")) }
+        yes(2)
+        world.scanAll()
+        results().toCheck.single().match.ids[AniList] shouldBe "12"
+        state() shouldBe ScanState.Over(0, 0, toCheck = 1)
+        world.tries.shouldBeEmpty()
+    }
+
+    @Test
     fun `linked by hand it goes nowhere where its ids are of two series`() = runBlocking<Unit> {
         linkedByHand(3)
         // The second is another one to its source, the third to MangaBaka
@@ -723,7 +766,7 @@ class LibraryScanTest {
         world.sql("UPDATE neiro_title_match SET at = ?", (Clock.System.now() - 31.days).toEpochMilliseconds())
         // A page asks about another
         world.has(world.manga(2, called = "Minato"))
-        val _ = world.titles.search(page(2))
+        val _ = world.identity.byName(page(2))
         results().toCheck.shouldBeEmpty()
         state() shouldBe ScanState.Over(0, 0, toCheck = 0)
     }

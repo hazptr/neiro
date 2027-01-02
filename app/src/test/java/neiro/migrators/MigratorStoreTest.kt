@@ -137,6 +137,9 @@ class MigratorStoreTest {
             InMemoryPreferenceStore(),
             emptyList(),
             backgroundScope,
+            mockk(),
+            mockk(),
+            { false },
         ).sourceAsked
         asked.isAsked(1) shouldBe false
         asked.isAsked(2) shouldBe true

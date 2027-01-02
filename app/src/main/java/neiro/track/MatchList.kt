@@ -65,7 +65,8 @@ class MatchList internal constructor(
             val manga = app.getManga.await(mangaId) ?: return@launch
             val trackers = app.finder.own().values.map { it.id }
             val first = only ?: trackers.firstOrNull() ?: return@launch
-            val isTracker = only != null || !app.finder.asksCatalog || (isKnownEmpty && isAloneOrAsked(manga, trackers))
+            val isTracker =
+                only != null || !app.said.matchesWithMangaBaka() || (isKnownEmpty && isAloneOrAsked(manga, trackers))
             mutableState.value = State(manga.title, first.takeIf { isTracker }, first, Results.Searching)
             search()
         }
@@ -73,7 +74,7 @@ class MatchList internal constructor(
 
     /** By a name MangaBaka may still have it, by its ids it doesn't. */
     private suspend fun isAloneOrAsked(manga: Manga, trackers: List<Long>) =
-        trackers.size == 1 || app.finder.isKnownById(manga)
+        trackers.size == 1 || app.identity.isKnownById(manga)
 
     /** Searches for [words] where it did last. */
     fun search(words: String) {
@@ -110,13 +111,20 @@ class MatchList internal constructor(
     private suspend fun inCatalog(manga: Manga, words: String): List<Match> {
         val own = app.finder.own().keys
         val isByTitle = words == manga.title
-        val all = if (isByTitle) app.titles.entries(manga) else app.catalog.search(words)
-        if (isByTitle) app.titles.searched(manga, all)
+        val all = if (isByTitle) byTitle(manga) else app.catalog.search(words)
+        if (isByTitle) app.identity.heard(manga, all)
         val found = all
             .filter { entry -> entry.mergedWith == null && entry.ids.keys.any { it in own } }
         // It may be there under its source's title only
         val isBySource = isByTitle && SameSeries.named(words, all).isEmpty()
         return ordered(if (isBySource) manga.sourceTitle else words, found)
+    }
+
+    /** All it finds for the title of [manga]; where the user gave it one the catalog doesn't have, for its source's too. */
+    private suspend fun byTitle(manga: Manga): List<CatalogEntry> {
+        val found = app.catalog.search(manga.title)
+        val isEnough = manga.sourceTitle == manga.title || SameSeries.named(manga.title, found).isNotEmpty()
+        return if (isEnough) found else (found + app.catalog.search(manga.sourceTitle)).distinctBy { it.id }
     }
 
     private suspend fun on(manga: Manga, trackerId: Long, words: String): List<Match> {
@@ -170,32 +178,19 @@ private fun isNovel(type: String) = type.contains("novel", ignoreCase = true)
 
 private class Known(manga: Manga) {
     private val names = SeriesName.all(manga).mapTo(HashSet(), SeriesName::key)
-    private val people = people(listOfNotNull(manga.author, manga.artist))
+    private val people = People.of(listOfNotNull(manga.author, manga.artist))
 
     fun hasName(entry: TrackSearch) = SeriesName.key(entry.title) in names
 
-    fun hasAuthor(entry: TrackSearch) = people(entry.authors + entry.artists).any { it in people }
+    fun hasAuthor(entry: TrackSearch) = People.of(entry.authors + entry.artists).any { it in people }
 }
-
-/** Who [credits] name, each written the same whatever the order of the names and the spelling of long vowels. */
-private fun people(credits: List<String>): Set<String> =
-    credits.flatMap { it.split(BETWEEN_PEOPLE) }.mapNotNullTo(HashSet()) { person ->
-        person.split(' ', '-', '.').map { SeriesName.key(it).replace(LONG_VOWEL, "$1") }
-            .filter { it.isNotBlank() }
-            .sorted()
-            .joinToString("")
-            .ifEmpty { null }
-    }
-
-private val BETWEEN_PEOPLE = Regex("""[,;/&、，]""")
-private val LONG_VOWEL = Regex("""([ou])[ou]""")
 
 internal fun Match.Companion.of(site: MangaTracker, entry: TrackSearch) = Match(
     title = entry.title,
     type = entry.publishing_type,
     year = YEAR.find(entry.start_date)?.value?.toInt(),
     cover = entry.cover_url,
-    ids = mapOf(site to TrackFinder.idOf(site, entry)),
+    ids = mapOf(site to EntryIds.of(site, entry.remote_id, entry.tracking_url)),
     isFromCatalog = false,
 )
 

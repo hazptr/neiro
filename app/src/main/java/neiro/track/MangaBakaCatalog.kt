@@ -28,10 +28,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** MangaBaka's catalog: series by their name, and the ids each has on the trackers. It takes no login. */
+/** Asks MangaBaka's site. It takes no login. */
 @Inject
 @SingleIn(AppScope::class)
-class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
+class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) : Catalog {
 
     // It took two lookups by id a second for over a minute, and refused some at four
     private val client by lazy {
@@ -47,8 +47,7 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
     @Volatile
     private var restsUntil = TimeSource.Monotonic.markNow()
 
-    /** How long it wants to be left alone. */
-    val restsFor: Duration get() = (-restsUntil.elapsedNow()).coerceAtLeast(Duration.ZERO)
+    override val restsFor: Duration get() = (-restsUntil.elapsedNow()).coerceAtLeast(Duration.ZERO)
 
     /** The entries it finds for [words], without novels. */
     suspend fun search(words: String): List<CatalogEntry> {
@@ -57,8 +56,9 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
         return get(url, Search.serializer(), searchClient)?.data.orEmpty()
     }
 
-    /** The entries with [id] on [tracker]. */
-    suspend fun byId(tracker: MangaTracker, id: String): List<CatalogEntry> {
+    override suspend fun called(title: String): List<CatalogEntry> = search(title)
+
+    override suspend fun byId(tracker: MangaTracker, id: String): List<CatalogEntry> {
         if (tracker == MangaTracker.MangaBaka) {
             val entry = single(id) ?: return emptyList()
             // A double goes on as the entry it was merged into
@@ -135,23 +135,7 @@ class MangaBakaCatalog(networkHelper: NetworkHelper, private val json: Json) {
     @Serializable
     private class Search(val data: List<CatalogEntry>)
 
-    companion object {
-        /** The trackers it can be asked by the ids of. */
-        val ASKED_BY: Set<MangaTracker> =
-            CatalogSite.entries.filter { it.path != null }.mapTo(HashSet()) { it.tracker } + MangaTracker.MangaBaka
-
-        /** The trackers whose ids it knows. */
-        val TRACKERS: Set<MangaTracker> = CatalogSite.entries.mapTo(HashSet()) { it.tracker } + MangaTracker.MangaBaka
-
-        /**
-         * [id], as a source names it on [tracker], in the form [CatalogEntry.ids] has: MangaUpdates' links have it in base 36.
-         */
-        fun idOn(tracker: MangaTracker, id: String): String = if (tracker == MangaTracker.MangaUpdates) {
-            (id.toLongOrNull() ?: id.toLongOrNull(CatalogSite.BASE_36))?.toString() ?: id
-        } else {
-            id
-        }
-
+    private companion object {
         private const val MOST = 20
         private const val TOO_MANY_REQUESTS = 429
         private val REST = 10.seconds

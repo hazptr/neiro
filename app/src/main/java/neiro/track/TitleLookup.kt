@@ -9,37 +9,27 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.source.interactor.UpdateMangaFromRemote
-import neiro.data.db.NeiroDb
-import neiro.data.db.NeiroTables
-import neiro.details.sourceTitle
-import neiro.names.SeriesName
 import neiro.network.Connection
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
-/** Finds the series whose source names no id of use by their name, and has the source name its ids where it can. */
+/** Has MangaBaka and the source asked about a series for its page, which is waited for but goes on once that is left. */
 @Inject
 @SingleIn(AppScope::class)
 class TitleLookup(
     private val context: Context,
     private val getManga: GetManga,
     private val finder: TrackFinder,
-    private val catalog: MangaBakaCatalog,
+    private val identity: Identity,
     private val updateFromRemote: UpdateMangaFromRemote,
     private val sourceAsked: SourceAsked,
-    private val db: NeiroDb,
     @AppCoroutineScope private val appScope: CoroutineScope,
 ) {
     /** The lookups under way, by series id. */
@@ -54,31 +44,6 @@ class TitleLookup(
     /** The sources that never named an id and were asked for one since the app was opened: most never will. */
     private val tried = ConcurrentHashMap.newKeySet<Long>()
 
-    /** What was found before for the name of [manga], null when that is nothing or too long ago. */
-    suspend fun known(manga: Manga): List<Match>? = db.queryOne(
-        "SELECT matches FROM $KEPT WHERE manga_id = ? AND name = ? AND at >= ?",
-        manga.id,
-        nameOf(manga),
-        oldest(),
-    ) { Json.decodeFromString<List<Match>>(getString(0)!!) }
-
-    /** Asks MangaBaka for the comics under the name of [manga], and keeps them. */
-    suspend fun search(manga: Manga): List<Match> = keep(manga, entries(manga))
-
-    /**
-     * All MangaBaka finds for the title of [manga]. Where the user gave it one the catalog doesn't have, for the one of
-     * its source too.
-     */
-    suspend fun entries(manga: Manga): List<CatalogEntry> {
-        val found = catalog.search(manga.title)
-        val isEnough = manga.sourceTitle == manga.title || SameSeries.named(manga.title, found).isNotEmpty()
-        return if (isEnough) found else (found + catalog.search(manga.sourceTitle)).distinctBy { it.id }
-    }
-
-    /** What the answer for [manga] is kept under: with another title it is asked for again. */
-    private fun nameOf(manga: Manga): String =
-        listOf(manga.title, manga.sourceTitle).map(SeriesName::key).distinct().joinToString("\n")
-
     /**
      * The comics MangaBaka has under the name of [manga]. It goes on when nobody waits for
      * it any more: the page was left, and has it at once the next time.
@@ -88,7 +53,7 @@ class TitleLookup(
             appScope.async {
                 val connection = Connection(context)
                 val matches = try {
-                    known(manga) ?: withTimeoutOrNull(PATIENCE) { search(manga) }
+                    withTimeoutOrNull(PATIENCE) { identity.byName(manga) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -101,35 +66,6 @@ class TitleLookup(
             }
         }
     }
-
-    /** What is known of the name of [manga], now and whenever that changes. */
-    fun answers(manga: Manga): Flow<List<Match>> = db.followed(KEPT).mapNotNull { known(manga) }.distinctUntilChanged()
-
-    /** The user searched for the name of [manga] himself, and MangaBaka gave [found] as [entries]: its page has that too. */
-    suspend fun searched(manga: Manga, found: List<CatalogEntry>) {
-        if (finder.isQuiet(manga)) return
-        val _ = keep(manga, found)
-    }
-
-    private suspend fun keep(manga: Manga, found: List<CatalogEntry>): List<Match> {
-        val matches = SameSeries.named(manga.title, found)
-            .ifEmpty { SameSeries.named(manga.sourceTitle, found) }
-            .map(Match::of)
-        db.transaction {
-            db.execute("DELETE FROM $KEPT WHERE manga_id = ? OR at < ?", manga.id, oldest())
-            db.execute(
-                "INSERT INTO $KEPT(manga_id, name, matches, at) SELECT id, ?, ?, ? FROM manga WHERE id = ?",
-                nameOf(manga),
-                Json.encodeToString(matches),
-                Clock.System.now().toEpochMilliseconds(),
-                manga.id,
-            )
-            db.changed(NeiroTables.TitleMatch)
-        }
-        return matches
-    }
-
-    private fun oldest(): Long = (Clock.System.now() - TrackFinder.FRESH).toEpochMilliseconds()
 
     /**
      * Has the source name the ids of the series [mangaId], if it isn't known to have none ([SourceAsked]): one that was
@@ -169,6 +105,5 @@ class TitleLookup(
     companion object {
         /** It answers in half a second, and may want ten to itself first. */
         private val PATIENCE = 20.seconds
-        private val KEPT = NeiroTables.TitleMatch.name
     }
 }

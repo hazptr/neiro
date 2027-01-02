@@ -71,6 +71,7 @@ class AutoTracking(
     private val getManga: GetManga,
     private val getChapters: GetChaptersByMangaId,
     private val trackPreferences: TrackPreferences,
+    private val identity: Identity,
     private val finder: TrackFinder,
     private val logins: Logins,
     private val said: TrackingAnswers,
@@ -226,7 +227,7 @@ class AutoTracking(
             }
         }
         if (line != null) {
-            val named = finder.named(target).keys
+            val named = EntryIds.named(target).keys
             val expected = line.expected.filter {
                 siteOf(it) in named && it !in linked && !leftOut.has(it)
             }
@@ -367,7 +368,7 @@ class AutoTracking(
 
     /** Those of [trackers] that the source of [manga] names an entry on. */
     private suspend fun namedOf(manga: Manga, trackers: Map<MangaTracker, Tracker>): List<Long> {
-        val named = finder.sourceIds(manga).keys
+        val named = identity.idsOf(manga).named.keys
         return trackers.filterKeys { it in named }.map { it.value.id }
     }
 
@@ -492,13 +493,12 @@ class AutoTracking(
     }
 
     /** How long the next run has to wait, as MangaBaka wants to be left alone. */
-    val restsFor: Duration get() = finder.catalogRestsFor
+    val restsFor: Duration get() = identity.restsFor
 
     /** Stores what [run] and [follow] came to: until then it is only in memory, and would be gone through again. */
     internal fun save() = synchronized(waiting) {
         waiting.save()
         failed.save()
-        finder.saveAnswers()
         saved = TimeSource.Monotonic.markNow()
     }
 
@@ -569,7 +569,6 @@ class AutoTracking(
         synchronized(waiting) {
             failed.hold(if (hasFailed) failed.get() + "${manga.id}" else failed.get() - "${manga.id}")
         }
-        finder.forgetAnswer(manga)
         logins.waitFor(line.on.filterNot(logins::isGood))
         return followed
     }
@@ -588,7 +587,7 @@ class AutoTracking(
         asks: (Tracker?) -> Unit,
     ): Followed {
         val missing = missing(manga, line)
-        val named = finder.sourceIds(manga)
+        val named = identity.idsOf(manga).named
         val states = missing.values.associateTo(HashMap()) { it.id to OnTracker.MISSING }
         val refused = HashMap<Long, String?>()
         val unread = missing.filterValues { it.supportsPrivateTracking }.keys.toMutableSet()
@@ -700,11 +699,17 @@ class AutoTracking(
         var end: Fill? = null
         try {
             asks(null)
-            val ids = finder.ids(manga, unnamed)
-            unread.retainAll(ids.keys)
-            val proof = finder.proofOf(manga, ids)
+            val work = identity.ids(manga, unnamed)
+            unread.retainAll(work.ids.keys)
             for ((site, tracker) in others) {
-                ids[site]?.let { read(site, tracker, it, proof) }
+                val id = work.ids[site] ?: continue
+                val proof = work.proofOn(site)
+                if (line.isByHand || proof.isSure) {
+                    read(site, tracker, id, proof)
+                } else {
+                    unread -= site
+                    states[tracker.id] = OnTracker.READY
+                }
             }
             add()
             val linked = finder.links(manga).map { it.trackerId }

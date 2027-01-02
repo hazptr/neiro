@@ -90,6 +90,9 @@ class Wishes internal constructor(private val settings: SeriesSettingStore, priv
         /** The popup about it was there, in 0.21.3.48 and 49, which didn't count for each tracker. */
         val wasShown: Boolean get() = SHOWN in names
 
+        /** The entries of MangaBaka he said the series isn't, by their ids there. */
+        val isNot: Set<String> get() = names.filter { it.startsWith(NOT) }.mapTo(HashSet()) { it.removePrefix(NOT) }
+
         /** Whether he was asked about this tracker. */
         operator fun contains(trackerId: Long): Boolean = "$trackerId" in names
     }
@@ -101,6 +104,9 @@ class Wishes internal constructor(private val settings: SeriesSettingStore, priv
 
     /** [manga] is none of what was found for it, and isn't looked for by itself again. */
     fun giveUp(manga: Manga) = addAsked(manga, listOf(NONE))
+
+    /** [manga] isn't the entry [id] of MangaBaka. */
+    fun itIsNot(manga: Manga, id: String) = addAsked(manga, listOf(NOT + id))
 
     private fun addAsked(manga: Manga, names: List<String>) {
         val key = SeriesKey.of(manga)
@@ -141,7 +147,7 @@ class Wishes internal constructor(private val settings: SeriesSettingStore, priv
         /** Trackers a series is kept off: a [StoredSet] of their ids, [EVERYWHERE] and [PUBLIC]. */
         const val TRACKERS_UNLINKED = "trackers_unlinked"
 
-        /** A [StoredSet] of the ids of the trackers he was asked about, [NONE] and [SHOWN]. */
+        /** A [StoredSet] of the ids of the trackers he was asked about, [NONE], [SHOWN] and [NOT] with an id. */
         const val TRACKING_ASKED = "tracking_asked"
         const val TRACKING_SCORE = "tracking_score"
 
@@ -152,6 +158,9 @@ class Wishes internal constructor(private val settings: SeriesSettingStore, priv
         private const val PUBLIC = "public"
         private const val NONE = "none"
         private const val SHOWN = "shown"
+
+        /** Before the id of an entry of MangaBaka that the series isn't. */
+        private const val NOT = "not:"
 
         /** What stands for something that can't be read. */
         private val UNREADABLE = setOf(EVERYWHERE, PUBLIC)

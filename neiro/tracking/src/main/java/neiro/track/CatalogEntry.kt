@@ -19,7 +19,17 @@ data class CatalogEntry(
     val titles: List<Title>? = null,
     val year: Int? = null,
     val cover: Cover? = null,
+    val authors: List<String>? = null,
+    val artists: List<String>? = null,
+    val genres: List<String>? = null,
+    /** A number, or the same as text. */
+    @SerialName("total_chapters") val totalChapters: JsonPrimitive? = null,
 ) {
+    val people: List<String> get() = authors.orEmpty() + artists.orEmpty()
+
+    /** How many chapters it has there, null when it doesn't say. */
+    val chapters: Int? get() = totalChapters?.content?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 }
+
     /** All it is called. */
     val names: List<String>
         get() = listOfNotNull(title, nativeTitle, romanizedTitle) +
@@ -63,6 +73,13 @@ enum class CatalogSite(val tracker: MangaTracker, val path: String?, val key: St
     companion object {
         /** What the ids in the links of MangaUpdates are written in. */
         const val BASE_36 = 36
+
+        /** The trackers it can be asked by the ids of. */
+        val ASKED_BY: Set<MangaTracker> =
+            entries.filter { it.path != null }.mapTo(HashSet()) { it.tracker } + MangaTracker.MangaBaka
+
+        /** The trackers whose ids it knows. */
+        val TRACKERS: Set<MangaTracker> = entries.mapTo(HashSet()) { it.tracker } + MangaTracker.MangaBaka
     }
 }
 

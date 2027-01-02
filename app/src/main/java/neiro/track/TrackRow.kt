@@ -149,6 +149,8 @@ internal fun wordsOf(say: Say): String = when (say) {
         NotTracked.REMOVED -> stringResource(MR.strings.neiro_not_tracked_removed)
 
         NotTracked.SKIPPED -> stringResource(MR.strings.neiro_not_tracked_skipped)
+
+        NotTracked.UNSURE -> stringResource(MR.strings.neiro_match_title_only)
     }
 }
 

@@ -93,7 +93,7 @@ class EditedTracksTest {
 
         world.retitle(1, "Minato")
         val manga = world.series.value.getValue(1)
-        world.titles.known(manga).shouldBeNull()
+        world.identity.knownByName(manga).shouldBeNull()
         world.isWorkWaiting.shouldBeFalse()
         world.isScanWaiting.shouldBeFalse()
         // Its page is opened
@@ -117,6 +117,6 @@ class EditedTracksTest {
         shown.words shouldBe "My harbour"
         (shown.results as MatchList.Results.Found).matches.map { it.title } shouldContainExactly
             listOf("Harbour", "Harbour lights")
-        world.titles.known(world.series.value.getValue(1))!!.single().title shouldBe "Harbour"
+        world.identity.knownByName(world.series.value.getValue(1))!!.single().title shouldBe "Harbour"
     }
 }

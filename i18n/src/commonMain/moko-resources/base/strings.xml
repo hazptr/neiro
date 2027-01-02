@@ -619,6 +619,7 @@
     <string name="neiro_not_tracked_no_links">No tracker links</string>
     <string name="neiro_not_tracked_removed">Tracking removed</string>
     <string name="neiro_not_tracked_skipped">Skipped</string>
+    <string name="neiro_match_title_only">Title only</string>
     <string name="neiro_not_tracked_logged_out">Logged out of %1$s</string>
     <string name="neiro_not_tracked_missing">Not on %1$s</string>
     <string name="neiro_not_tracked_log_in">Log in</string>

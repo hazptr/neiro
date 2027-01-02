@@ -246,7 +246,7 @@ class TrackPageTest {
         model.until("known") { it.tracked() == listOf(1L) }
         model.undo(1)
         model.until("undone") { it.missed().isNotEmpty() }
-        world.finder.forgetAnswer(world.series.value.getValue(1))
+        world.forgetAnswers()
         world.byId = { _, _ -> emptyList() }
         model.track(1)
         world.work()

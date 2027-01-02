@@ -130,6 +130,8 @@ class TrackingAnswers internal constructor(private val preferences: PreferenceSt
             "neiro_tracking_library",
             "neiro_metadata_refresh",
             "neiro_metadata_refresh_failed",
+            // Until Next 26
+            "neiro_auto_tracking_answers",
         )
 
         private fun PreferenceStore.oldStart() = getString("pref_neiro_start_tracking", "")

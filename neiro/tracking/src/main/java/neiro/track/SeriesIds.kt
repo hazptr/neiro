@@ -21,6 +21,12 @@ class SeriesIds(
     /** All that lead to it. */
     val all: Map<MangaTracker, String> = named + linked
 
+    /** Whether MangaBaka can be asked by any of them. */
+    val canBeAsked: Boolean get() = all.keys.any { it in CatalogSite.ASKED_BY }
+
+    /** How sure the best of those is that MangaBaka can be asked by. */
+    val proof: Proof get() = all.keys.filter { it in CatalogSite.ASKED_BY }.minOfOrNull(::proofOf) ?: Proof.NAME
+
     /**
      * How it is known that the entry with the ids [found], which these led to, is the series: as well as of the best of
      * these that it has too, and never better.

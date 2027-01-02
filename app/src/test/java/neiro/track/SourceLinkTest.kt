@@ -7,7 +7,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import neiro.series.FakeSeriesSettings
 import neiro.series.FakeSharedPreferences
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.AndroidPreferenceStore
@@ -26,20 +29,19 @@ class SourceLinkTest {
         coEvery { await(1) } answers { Manga.create().copy(id = 1, trackers = ids) }
     }
     private val listEntry = mockk<ListEntry>(relaxed = true)
-    private val finder = TrackFinder(
+    private val finder = TrackFinder(mockk(), mockk(), mockk(), mockk(), mockk(), mockk(), mockk(), mockk())
+    private val identity = Tracking(
+        db = mockk(relaxed = true),
+        edits = mockk(),
+        settings = FakeSeriesSettings(),
+        preferences = AndroidPreferenceStore(FakeSharedPreferences()),
+        trackers = emptyList(),
+        scope = CoroutineScope(Dispatchers.Unconfined),
         tracks = mockk { coEvery { getTracksByMangaId(1) } answers { links } },
-        trackerManager = mockk(),
-        logins = mockk(),
-        wishes = mockk(),
-        proofs = mockk { every { of(any(), any()) } returns emptyMap() },
-        incognito = mockk(),
-        sourcePreferences = mockk(),
         catalog = mockk(),
-        said = mockk(),
-        getLibrary = mockk(),
-        preferenceStore = AndroidPreferenceStore(FakeSharedPreferences()),
-    )
-    private val link = SourceLink(getManga, finder, listEntry)
+        isHidden = { false },
+    ).identity
+    private val link = SourceLink(getManga, finder, identity, listEntry)
 
     private fun tracker(trackerId: Long, find: () -> List<TrackSearch>) = mockk<Tracker> {
         every { id } returns trackerId

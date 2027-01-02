@@ -19,8 +19,8 @@ import kotlin.time.Instant
 enum class ScanStep { SOURCE, IDS, TITLE }
 
 /**
- * What came of a series: its ids lead to trackers the library isn't tracked on ([READY]), MangaBaka has one match for
- * its title ([CHECK]), or there is nothing to say of it, as it stands where it can or isn't to be tracked any more
+ * What came of a series: its ids lead to trackers the library isn't tracked on ([READY]), MangaBaka has a match to
+ * offer for its title ([CHECK]), or there is nothing to say of it, as it stands where it can or isn't to be tracked any more
  * ([NOTHING]).
  */
 enum class ScanResult { TRACKED, READY, CHECK, NOT_TRACKED, NOTHING }
@@ -81,9 +81,14 @@ data class ScanResults(
         val isTracking: Boolean = false,
     )
 
-    /** [isLeftOut]: the user took it off, or skipped it. */
+    /** [isLeftOut]: the user took it off, or skipped it. [isUnsure]: what it is linked to doesn't prove it. */
     @Immutable
-    data class Ready(val series: ScannedSeries, val trackerIds: List<Long>, val isLeftOut: Boolean = false)
+    data class Ready(
+        val series: ScannedSeries,
+        val trackerIds: List<Long>,
+        val isLeftOut: Boolean = false,
+        val isUnsure: Boolean = false,
+    )
 
     @Immutable
     data class ToCheck(val series: ScannedSeries, val match: Match)
@@ -521,13 +526,13 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
 
     /**
      * All but those the user left out. One that isn't in the library any more, or he tracked himself, came to nothing, and
-     * so did one to check that has another title by now, and under that not one match.
+     * so did one to check that has another title by now, and under that no match to offer.
      */
     suspend fun standing(since: Long = 0): List<Standing> = db.query(
         """
         SELECT s.manga_id, s.result, m.user_favorite_at, $LINKED,
             EXISTS (SELECT 1 FROM $TRACKER r WHERE r.manga_id = s.manga_id AND r.state = ? AND $NOT_LINKED),
-            json_array_length(x.matches),
+            x.matches,
             EXISTS (SELECT 1 FROM $TRACKER t WHERE t.manga_id = s.manga_id AND t.state = ? AND t.at >= ?),
             m.source_id
         FROM $SERIES s JOIN manga m ON m.id = s.manga_id $MATCHES WHERE $NOT_LEFT_OUT
@@ -538,7 +543,9 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
     ) {
         val result = getString(1)?.let(ScanResult::valueOf)
         val isInLibrary = getLong(2) != null
-        val holds = isInLibrary && (result != ScanResult.CHECK || (linked(3).isEmpty() && getLong(5) == 1L))
+        val holds =
+            isInLibrary &&
+                (result != ScanResult.CHECK || (linked(3).isEmpty() && SameSeries.theOne(matches(5).orEmpty()) != null))
         Standing(
             mangaId = getLong(0)!!,
             sourceId = getLong(7)!!,
@@ -597,7 +604,7 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
         val offered = db.query(
             "SELECT manga_id, turn, reason, door FROM $SERIES WHERE result = 'READY' OR door IS NOT NULL",
         ) {
-            Offered(getLong(0)!!, getLong(1)!!, isLeftOut = getString(2) in LEFT_OUT, getLong(3))
+            Offered(getLong(0)!!, getLong(1)!!, getString(2), getLong(3))
         }.associateBy { it.mangaId }
         val seen = db.query(
             """
@@ -609,7 +616,7 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
             val trackerId = getLong(SHOWN_COUNT + 2)
             val linked = linked(SHOWN_COUNT + 4)
             val isSettled = if (trackerId == null) linked.isNotEmpty() else trackerId in linked
-            val matches = getString(SHOWN_COUNT + 5)?.let { Json.decodeFromString<List<Match>>(it) }
+            val matches = matches(SHOWN_COUNT + 5)
             val reason = getString(SHOWN_COUNT + 1)?.let(NotTracked::valueOf)
             when {
                 // Meanwhile he tracked it himself
@@ -621,7 +628,7 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
 
                 matches.isEmpty() -> ScanResults.Missed(series(), NotTracked.NO_MATCH)
 
-                else -> matches.singleOrNull()?.let { ScanResults.ToCheck(series(), it) }
+                else -> SameSeries.theOne(matches)?.let { ScanResults.ToCheck(series(), it) }
                     ?: ScanResults.Missed(series(), NotTracked.SEVERAL_MATCHES)
             }
         }
@@ -637,7 +644,9 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
                 }.sortedByDescending { it.at },
             ready = trackers.mapNotNull { (series, rows) ->
                 val ids = rows.map { it.second }.filter { it.second == OnTracker.READY }.map { it.first }
-                if (ids.isEmpty()) null else ScanResults.Ready(series, ids, offered[series.id]?.isLeftOut == true)
+                val reason = offered[series.id]?.reason
+                if (ids.isEmpty()) return@mapNotNull null
+                ScanResults.Ready(series, ids, reason in LEFT_OUT, isUnsure = reason == NotTracked.UNSURE.name)
             }.sortedBy { offered[it.series.id]?.turn ?: Long.MAX_VALUE },
             toCheck = titled(seen.filterIsInstance<ScanResults.ToCheck>(), { it.series }) { row, series ->
                 row.copy(series = series)
@@ -649,7 +658,7 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
         )
     }
 
-    private class Offered(val mangaId: Long, val turn: Long, val isLeftOut: Boolean, val door: Long?)
+    private class Offered(val mangaId: Long, val turn: Long, val reason: String?, val door: Long?)
 
     // How far the user is
 
@@ -698,6 +707,8 @@ class ScanStore internal constructor(private val db: NeiroDb, private val edits:
         )
         return ScannedSeries(id, getString(1)!!, cover)
     }
+
+    private fun SqlCursor.matches(at: Int): List<Match>? = getString(at)?.let { Json.decodeFromString(it) }
 
     /** Those that link by themselves say nothing of the others. */
     private fun SqlCursor.linked(at: Int): Set<Long> = getString(at)?.split(',').orEmpty()

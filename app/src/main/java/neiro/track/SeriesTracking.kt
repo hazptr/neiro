@@ -62,6 +62,7 @@ class SeriesTrackings(
     internal val logins: Logins,
     internal val said: TrackingAnswers,
     internal val finder: TrackFinder,
+    internal val identity: Identity,
     internal val titles: TitleLookup,
     internal val auto: AutoTracking,
     internal val wishes: Wishes,
@@ -122,7 +123,7 @@ class SeriesTrackings(
             )
         }
         val to = picks.mapTo(HashSet()) { it.trackerId }
-        val bySource = finder.bySource(manga, links) - to
+        val bySource = EntryIds.bySource(manga, links) - to
         auto.unlink(manga, proofs.among(manga, links) + bySource - to)
         wishes.letIn(manga, to)
         // Its source would have it there again
@@ -131,7 +132,7 @@ class SeriesTrackings(
         wishes.setAsked(manga, to)
         auto.track(manga.id, picks)
         // One tracker's own entry leads to the others'
-        if (!match.isFromCatalog && finder.asksCatalog) {
+        if (!match.isFromCatalog && said.matchesWithMangaBaka()) {
             auto.trackByIds(manga, isEverywhere = false, isPrivate = isPrivateElsewhere)
         }
         return true
@@ -158,24 +159,22 @@ class SeriesTrackings(
         val isKeptPrivate = isPrivate || finder.isPrivate(manga)
         val left = on - auto.pickedOn(manga.id)
         val trackers = finder.open(manga, isAgain = true, isPrivate).filterValues { it.id in left }
-        val ids = try {
-            finder.ids(manga, trackers.keys)
+        val work = try {
+            identity.ids(manga, trackers.keys)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "A ready series put off" }
             return null
         }
-        val bySource = finder.sourceIds(manga)
-        // He ticked it, which says it where nothing else did
-        val proof = finder.proofOf(manga, ids).takeIf { it.isSure } ?: Proof.HIS
         val picks = trackers.mapNotNull { (site, tracker) ->
             Pick(
                 trackerId = tracker.id,
-                id = ids[site] ?: return@mapNotNull null,
+                id = work.ids[site] ?: return@mapNotNull null,
                 isPrivate = isKeptPrivate,
-                isMatched = site !in bySource,
-                proof = proof,
+                isMatched = !work.isNamed(site),
+                // He ticked it, which says it where nothing else did
+                proof = work.proofOn(site).takeIf { it.isSure } ?: Proof.HIS,
                 isInLibrary = true,
                 isKept = true,
             )
@@ -191,7 +190,7 @@ class SeriesTrackings(
 
                 trackers.isEmpty() -> return null
 
-                finder.asksCatalog -> scans.leadsNowhere(manga.id, NotTracked.NO_MATCH, trackerId = null)
+                said.matchesWithMangaBaka() -> scans.leadsNowhere(manga.id, NotTracked.NO_MATCH, trackerId = null)
 
                 else -> scans.leadsNowhere(manga.id, NotTracked.NO_LINKS, trackerId = null)
             }
@@ -343,13 +342,13 @@ class SeriesTracking internal constructor(
         val byIds = app.finder.byIds(manga)
         if (byIds.isNotEmpty()) {
             if (hasFailed) return Basis.Plain
-            val bySource = app.finder.sourceIds(manga)
+            val bySource = app.identity.idsOf(manga).named
             val named = byIds.filter { siteOf(it.id) in bySource }
             return Basis.Named(byIds.map { it.id }, named.map { it.id })
         }
         val ids = trackers.mapValues { it.value.id }
-        if (app.finder.isKnownById(manga)) return Basis.NotFound
-        if (app.finder.isQuiet(manga) || app.wishes.asked(manga).isGivenUp) return Basis.Plain
+        if (app.identity.isKnownById(manga)) return Basis.NotFound
+        if (!app.identity.mayAsk(manga) || app.wishes.asked(manga).isGivenUp) return Basis.Plain
         // What he wants private isn't asked about with a button that makes it public
         val isAskedAbout = !app.wishes.asked(manga).wasShown && !app.finder.isPrivate(manga)
         val unasked = if (isAskedAbout) unasked(manga) else emptyMap()
@@ -422,11 +421,11 @@ class SeriesTracking internal constructor(
         val manga = app.getManga.await(mangaId) ?: return@transformLatest
         lookUp(manga, basis)
         // The list may get an answer after there was none
-        emitAll(app.titles.answers(manga).map { resultOf(basis, it) })
+        emitAll(app.identity.answersByName(manga).map { resultOf(basis, it) })
     }
 
     private suspend fun FlowCollector<Lookup>.lookUp(manga: Manga, basis: Basis.Unnamed) {
-        val known = app.titles.known(manga)
+        val known = app.identity.knownByName(manga)
         if (known != null) return emit(resultOf(basis, known))
         emit(Lookup.None)
         // It goes on, and if it names the series this starts over
@@ -457,11 +456,14 @@ class SeriesTracking internal constructor(
         // The list has only those that can be tracked
         val on = found.associateWith { match -> basis.trackers.filterKeys { it in match.ids }.values.toList() }
             .filterValues { it.isNotEmpty() }
-        return when (on.size) {
-            0 -> Lookup.NoMatch
+        val one = SameSeries.theOne(found)
+        return when {
+            on.isEmpty() -> Lookup.NoMatch
+
+            one != null && one in on -> Lookup.One(one, on.getValue(one), isOnly = true)
 
             // With another of its name it may not be this one
-            1 -> Lookup.One(on.keys.single(), on.values.single(), isOnly = found.size == 1)
+            on.size == 1 -> Lookup.One(on.keys.single(), on.values.single(), isOnly = false)
 
             else -> Lookup.Several(on.size)
         }

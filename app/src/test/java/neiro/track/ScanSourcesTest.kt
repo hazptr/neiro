@@ -73,8 +73,6 @@ class ScanSourcesTest {
     private val mal = tracker(1)
     private val kitsu = tracker(3)
     private val loggedIn = MutableStateFlow(listOf(aniList))
-    private val tracking = parts()
-    private val sourceAsked = tracking.sourceAsked
     private var incognitoSource = 0L
     private var isOnline = true
 
@@ -128,6 +126,12 @@ class ScanSourcesTest {
             }
         }
     }
+    private val sourcePreferences = mockk<SourcePreferences> {
+        every { incognitoExtensions } returns store.getStringSet("incognito", emptySet())
+    }
+    private val hidden = HiddenFromSites(incognito, sourcePreferences)
+    private val tracking = parts()
+    private val sourceAsked = tracking.sourceAsked
     private val updateFromRemote = mockk<UpdateMangaFromRemote> {
         coEvery { this@mockk.invoke(any<Manga>(), any(), any(), any(), any()) } coAnswers {
             val id = firstArg<Manga>().id
@@ -149,21 +153,15 @@ class ScanSourcesTest {
         coEvery { follow(any(), any()) } returns AutoTracking.Followed(emptyMap(), emptyMap())
     }
     private val said = tracking.answers
-    private val sourcePreferences = mockk<SourcePreferences> {
-        every { incognitoExtensions } returns store.getStringSet("incognito", emptySet())
-    }
     private val finder = TrackFinder(
         tracks = tracks,
         trackerManager = trackerManager,
         logins = tracking.logins,
         wishes = tracking.wishes,
-        proofs = tracking.proofs,
-        incognito = incognito,
-        sourcePreferences = sourcePreferences,
-        catalog = mockk(relaxed = true),
+        identity = tracking.identity,
+        hidden = hidden,
         said = said,
         getLibrary = getLibrary,
-        preferenceStore = store,
     )
     private val untracked = Untracked(
         context = context,
@@ -180,7 +178,13 @@ class ScanSourcesTest {
 
     private fun parts(): Tracking {
         val trackers = listOf(mal, aniList, kitsu).map { MihonTracker(it, TrackPreferences(store)) }
-        return Tracking(base.db, base.edits, settings, store, trackers, scope)
+        return Tracking(
+            base.db, base.edits, settings, store, trackers, scope, tracks,
+            mockk(
+                relaxed = true,
+            ),
+            hidden::isHidden,
+        )
     }
 
     /** A new one, as after the app was closed. */
@@ -192,8 +196,9 @@ class ScanSourcesTest {
         said = said,
         wishes = parts.wishes,
         finder = finder,
-        sources = ScanSources(base.db, sourceManager, getManga, finder, sourceAsked, updateFromRemote),
-        titles = titles(),
+        sources = ScanSources(base.db, sourceManager, getManga, finder, said, sourceAsked, updateFromRemote),
+        identity = parts.identity,
+        hidden = hidden,
         auto = auto,
         store = parts.scans,
         choices = parts.choices,
@@ -266,7 +271,7 @@ class ScanSourcesTest {
     }
 
     private fun titles() =
-        TitleLookup(context, getManga, finder, mockk(), updateFromRemote, sourceAsked, base.db, scope)
+        TitleLookup(context, getManga, finder, tracking.identity, updateFromRemote, sourceAsked, scope)
 
     /** The user scans the library, for as long as it takes. */
     private suspend fun scanned(longest: Duration = 1.minutes): AutoTracking.Outcome {

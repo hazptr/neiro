@@ -14,6 +14,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaTracker
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -61,8 +62,9 @@ class MangaBakaCatalogTest {
     fun `it is asked for its own form of an id, and follows a merged entry`() = runBlocking<Unit> {
         answers["source/manga-updates/pb8uwds"] = 200 to """{"data":{"series":[${entry(1)}]}}"""
         catalog.byId(MangaTracker.MangaUpdates, "${"pb8uwds".toLong(36)}").single().id shouldBe 1
-        MangaBakaCatalog.idOn(MangaTracker.MangaUpdates, "pb8uwds") shouldBe "${"pb8uwds".toLong(36)}"
-        MangaBakaCatalog.idOn(MangaTracker.MangaUpdates, "55099564912") shouldBe "55099564912"
+        fun named(id: String) = EntryIds.named(Manga.create().copy(trackers = mapOf(MangaTracker.MangaUpdates to id)))
+        named("pb8uwds").values.single() shouldBe "${"pb8uwds".toLong(36)}"
+        named("55099564912").values.single() shouldBe "55099564912"
         answers["series/3"] = 200 to """{"data":${entry(3, merged = 1)}}"""
         answers["series/1"] = 200 to """{"data":${entry(1)}}"""
         catalog.byId(MangaTracker.MangaBaka, "3").single().id shouldBe 1

@@ -807,8 +807,8 @@ class ReadyTest {
         has(1)
         val model = scanned(picked(1))
         model.until("ready") { it.ids(TrackTab.READY) == listOf(1L) }
-        mockkObject(world.finder)
-        coEvery { world.finder.ids(any(), any()) } throws IOException()
+        mockkObject(world.identity)
+        coEvery { world.identity.ids(any(), any()) } throws IOException()
         model.trackReady(setOf(1))
         model.until("ready again") { it.ids(TrackTab.READY) == listOf(1L) && it.tracked().isEmpty() }
         world.work()

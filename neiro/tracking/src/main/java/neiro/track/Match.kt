@@ -17,7 +17,19 @@ data class Match(
     val cover: String,
     val ids: Map<MangaTracker, String>,
     val isFromCatalog: Boolean = true,
+    /** Somebody who made the series made this, by the names of both. */
+    val isByAuthor: Boolean = false,
+    /** What speaks against it being the series. */
+    val doubt: Doubt? = null,
+    /** How it is known that it is the series, null for one that was only searched for. */
+    val proof: Proof? = null,
+    val chapters: Chapters? = null,
 ) {
+    /** How many chapters there are, by their numbers. */
+    @Immutable
+    @Serializable
+    data class Chapters(val here: Int, val there: Int)
+
     companion object {
         fun of(entry: CatalogEntry) = Match(
             title = entry.title.orEmpty(),

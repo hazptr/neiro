@@ -253,7 +253,25 @@ object NeiroTables {
     )
 
     /**
-     * What MangaBaka has under the title of a series (`neiro.track.TitleLookup`): the `name` it was asked for, its
+     * The entry of MangaBaka the ids of a series lead to (`neiro.track.Identity`): what it was asked `about`, the `ids`
+     * that entry has on the trackers (JSON, none when it knows none) and when. It can be asked again.
+     */
+    val SeriesWork = NeiroTable(
+        name = "neiro_series_work",
+        version = 1,
+        create = """
+            CREATE TABLE IF NOT EXISTS neiro_series_work(
+                manga_id INTEGER NOT NULL PRIMARY KEY,
+                about INTEGER NOT NULL,
+                ids TEXT NOT NULL,
+                at INTEGER NOT NULL
+            )
+        """.trimIndent(),
+        refs = listOf(Ref.Manga("manga_id")),
+    )
+
+    /**
+     * What MangaBaka has under the names of a series (`neiro.track.Identity`): the `name` it was asked about, its
      * `matches` (JSON) and when.
      */
     val TitleMatch = NeiroTable(
@@ -440,6 +458,7 @@ object NeiroTables {
         UpdateResult,
         UpdateLast,
         SourceAsked,
+        SeriesWork,
         TitleMatch,
         ScanSeries,
         ScanTracker,

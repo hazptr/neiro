@@ -279,6 +279,7 @@ class TrackingWorld(
     val trackerManager = mockk<TrackerManager> {
         every { get(any<Long>()) } answers { sites.find { it.id == firstArg<Long>() } }
     }
+    private val hidden = HiddenFromSites(getIncognito, SourcePreferences(AndroidPreferenceStore(preferences)))
     var restsFor = Duration.ZERO
     private val catalog = mockk<MangaBakaCatalog> {
         every { restsFor } answers { this@TrackingWorld.restsFor }
@@ -287,6 +288,10 @@ class TrackingWorld(
             this@TrackingWorld.byId(firstArg(), secondArg())
         }
         coEvery { search(any()) } coAnswers {
+            asked += firstArg<String>()
+            byName(firstArg())
+        }
+        coEvery { called(any()) } coAnswers {
             asked += firstArg<String>()
             byName(firstArg())
         }
@@ -321,14 +326,12 @@ class TrackingWorld(
         trackerManager = trackerManager,
         logins = logins,
         wishes = parts.wishes,
-        proofs = parts.proofs,
-        incognito = getIncognito,
-        sourcePreferences = SourcePreferences(store),
-        catalog = catalog,
+        identity = parts.identity,
+        hidden = hidden,
         said = said,
         getLibrary = getLibrary,
-        preferenceStore = store,
     )
+    val identity = parts.identity
     val wishes = parts.wishes
     val proofs = parts.proofs
     val scans = parts.scans
@@ -339,6 +342,7 @@ class TrackingWorld(
         getManga = getManga,
         getChapters = getChapters,
         trackPreferences = trackPreferences,
+        identity = identity,
         finder = finder,
         logins = logins,
         said = said,
@@ -353,8 +357,7 @@ class TrackingWorld(
         coEvery { isAsked(any()) } returns false
         coEvery { isKnown(any()) } returns true
     }
-    val titles =
-        TitleLookup(context, getManga, finder, catalog, updateFromRemote, sourceAsked, base.db, appScope)
+    val titles = TitleLookup(context, getManga, finder, identity, updateFromRemote, sourceAsked, appScope)
     private val sourceManager = mockk<SourceManager> { coEvery { this@mockk.get(any()) } returns mockk() }
     val untracked = mockk<Untracked>(relaxed = true)
     val app = SeriesTrackings(
@@ -366,6 +369,7 @@ class TrackingWorld(
         logins = logins,
         said = said,
         finder = finder,
+        identity = identity,
         titles = titles,
         auto = auto,
         wishes = wishes,
@@ -413,8 +417,9 @@ class TrackingWorld(
         said = said,
         wishes = wishes,
         finder = finder,
-        sources = ScanSources(base.db, sourceManager, getManga, finder, parts.sourceAsked, updateFromRemote),
-        titles = titles,
+        sources = ScanSources(base.db, sourceManager, getManga, finder, said, parts.sourceAsked, updateFromRemote),
+        identity = identity,
+        hidden = hidden,
         auto = auto,
         store = scans,
         choices = choices,
@@ -426,7 +431,7 @@ class TrackingWorld(
     /** Tracking's own parts, as the app has them once it is opened again. */
     fun parts(): Tracking {
         val trackers = sites.sortedBy { ORDER.indexOf(it.id) }.map { MihonTracker(it, trackPreferences) }
-        return Tracking(base.db, base.edits, settings, store, trackers, appScope)
+        return Tracking(base.db, base.edits, settings, store, trackers, appScope, repository, catalog, hidden::isHidden)
     }
 
     /** The app was closed and is opened again. */
@@ -461,6 +466,11 @@ class TrackingWorld(
         base.edits.change(mangaId) { it.copy(title = title?.let { own -> Edit(own) }) }
         val manga = series.value.getValue(mangaId).asGiven()
         series.value += mangaId to manga.edited(base.edits.edits()[mangaId])
+    }
+
+    /** What MangaBaka said to ids is too long ago. */
+    suspend fun forgetAnswers() {
+        val _ = base.exec("DELETE FROM neiro_series_work")
     }
 
     /** The title of the series [mangaId] in Mihon's column. */

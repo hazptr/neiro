@@ -16,6 +16,7 @@ import neiro.library.LibraryViewUpdate
 import neiro.series.SeriesSettingStore
 import neiro.trackers.MihonTracker
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.domain.track.repository.TrackRepository
 
 /** Hands `:neiro:tracking` what it needs, and its parts to the app. */
 @BindingContainer
@@ -31,10 +32,13 @@ object TrackingBindings {
         preferences: PreferenceStore,
         trackerManager: TrackerManager,
         trackPreferences: TrackPreferences,
+        tracks: TrackRepository,
+        catalog: MangaBakaCatalog,
+        hidden: HiddenFromSites,
         @AppCoroutineScope scope: CoroutineScope,
     ): Tracking {
         val trackers = trackerManager.trackers.map { MihonTracker(it, trackPreferences) }
-        return Tracking(db, edits, settings, preferences, trackers, scope)
+        return Tracking(db, edits, settings, preferences, trackers, scope, tracks, catalog, hidden::isHidden)
     }
 
     @Provides
@@ -54,6 +58,9 @@ object TrackingBindings {
 
     @Provides
     fun providesLinkProofs(tracking: Tracking): LinkProofs = tracking.proofs
+
+    @Provides
+    fun providesIdentity(tracking: Tracking): Identity = tracking.identity
 
     @Provides
     fun providesSourceAsked(tracking: Tracking): SourceAsked = tracking.sourceAsked

@@ -209,6 +209,7 @@ internal val NOT_KEPT: Map<String, String> = mapOf(
     "neiro_category_lock" to "of a category",
     "neiro_update_run" to "of an update of the library",
     "neiro_update_result" to "of an update of the library, whose last one is kept",
+    "neiro_series_work" to "of the row's ids, and asked for again",
     "neiro_title_match" to "of the row's title, and asked for again",
     "neiro_scan_series" to "of the last scan, which begins anew",
     "neiro_scan_tracker" to "of the last scan: to undo a link of the row it was made for",

@@ -78,7 +78,8 @@ class LibraryScan(
     private val wishes: Wishes,
     private val finder: TrackFinder,
     private val sources: ScanSources,
-    private val titles: TitleLookup,
+    private val identity: Identity,
+    private val hidden: HiddenFromSites,
     private val auto: AutoTracking,
     private val store: ScanStore,
     private val choices: ReadyChoices,
@@ -117,7 +118,7 @@ class LibraryScan(
     // What the app shows
 
     private val progress: Flow<ScanState> =
-        combine(store.changes(), kept.changes(), finder.hides, auto.allPicks) { _, _, _, picks -> picks }
+        combine(store.changes(), kept.changes(), hidden.changes, auto.allPicks) { _, _, _, picks -> picks }
             .conflate().map { read(it) }.distinctUntilChanged()
 
     private suspend fun read(picks: Map<Long, List<Pick>>): ScanState {
@@ -125,7 +126,7 @@ class LibraryScan(
         val done = all.count { it.result != null }
         if (done < all.size) return ScanState.Running(done, all.size)
         if (kept.get().since == 0L) return ScanState.None
-        val shown = finder.shown(all, { it.mangaId }, { it.sourceId })
+        val shown = hidden.shown(all, { it.mangaId }, { it.sourceId })
         return ScanState.Over(
             tracked = shown.count { it.isTracked || picks[it.mangaId].orEmpty().any { pick -> pick.isComing } },
             ready = shown.count { it.isReady },
@@ -154,15 +155,15 @@ class LibraryScan(
 
     private fun waitsFor(): ScanState.Wait? {
         if (!context.isOnline()) return ScanState.Wait.Connection
-        val site = kept.get().waitsFor ?: MANGABAKA.takeIf { finder.catalogRestsFor.isPositive() }
+        val site = kept.get().waitsFor ?: MANGABAKA.takeIf { identity.restsFor.isPositive() }
         return site?.let(ScanState.Wait::Site)
     }
 
     /** What to say of it wherever the user is: null once he saw how it ended ([seen]). */
-    val news: Flow<ScanNews?> = combine(state, kept.changes(), finder.hides) { state, scan, _ ->
+    val news: Flow<ScanNews?> = combine(state, kept.changes(), hidden.changes) { state, scan, _ ->
         val isNews = state is ScanState.Running || (state is ScanState.Over && !scan.isSeen)
         if (!isNews) return@combine null
-        ScanNews(state, finder.shown(store.lastTracked(scan.since), { it.mangaId }, { it.sourceId }).firstOrNull())
+        ScanNews(state, hidden.shown(store.lastTracked(scan.since), { it.mangaId }, { it.sourceId }).firstOrNull())
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     /** The user saw how it ended. */
@@ -170,7 +171,7 @@ class LibraryScan(
 
     /** All there is to show of the last scan, and of what was tracked by itself. */
     val results: Flow<ScanResults> =
-        combine(store.changes(), turn, finder.hides, auto.allPicks) { _, turn, _, picks -> turn to picks }
+        combine(store.changes(), turn, hidden.changes, auto.allPicks) { _, turn, _, picks -> turn to picks }
             .conflate().map { (turn, picks) -> results(turn, picks) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     /** Whether what the user [picked] for a series leaves nothing to check. One refused on its own page is told there. */
@@ -225,7 +226,7 @@ class LibraryScan(
     }
 
     private suspend fun <T> shown(rows: List<T>, series: (T) -> ScannedSeries): List<T> =
-        finder.shown(rows, { series(it).id }, { series(it).cover.sourceId })
+        hidden.shown(rows, { series(it).id }, { series(it).cover.sourceId })
 
     /**
      * What the page that [door] opened is about, null as long as that hasn't begun. Without one, or once another scan took
@@ -279,7 +280,7 @@ class LibraryScan(
 
     private fun saidNow(): Said {
         val own = finder.own().values.mapTo(HashSet()) { it.id }
-        return Said(own, said.trackedOn().filterTo(HashSet()) { it in own }, finder.asksCatalog)
+        return Said(own, said.trackedOn().filterTo(HashSet()) { it in own }, said.matchesWithMangaBaka())
     }
 
     /**
@@ -332,12 +333,12 @@ class LibraryScan(
             }
         }
         val series = series(atDoors = null, isIn)
-        val hidden = selected?.let { finder.countHidden(it) } ?: 0
+        val howManyHidden = selected?.let { finder.countHidden(it) } ?: 0
         val isRunning = store.hasOpen()
         choices.begin(series.map { it.mangaId }, isAlone = !isRunning)
         store.join(series, door.at, goesOn = isRunning)
         change {
-            val mine = door.copy(hidden = hidden)
+            val mine = door.copy(hidden = howManyHidden)
             if (isRunning) {
                 it.copy(vain = 0, waitsFor = null, doors = it.doors + mine)
             } else {
@@ -394,7 +395,7 @@ class LibraryScan(
     // The work
 
     /** How long the next [run] has to wait, as MangaBaka wants to be left alone. */
-    val restsFor: Duration get() = finder.catalogRestsFor
+    val restsFor: Duration get() = identity.restsFor
 
     /**
      * Goes on with the scan: ids first, as they bring the most, then a series at a time from each source, from a few
@@ -458,24 +459,28 @@ class LibraryScan(
                 val byIds = ready.filterValues { it.id !in auto.pickedOn(id) }
                 if (byIds.isEmpty() && ready.isNotEmpty()) return settle(id, ScanResult.NOTHING)
                 val isHis = isPicked || choices.now.value.ticks[id] == false
-                val on = if (isHis) emptySet() else said.trackedOn()
-                val (ticked, others) = byIds.entries.partition { it.value.id in on }
+                val sure = if (isHis) emptySet() else finder.missing(manga).keys
+                val (ticked, others) = byIds.entries.partition { it.key in sure }
                 if (ticked.isNotEmpty()) turn.value = Turn(id, ticked.map { it.value.id }, now())
                 val followed = if (ticked.isEmpty()) null else auto.follow(manga) { asked = it }
                 // Meanwhile he asked for it by a door: what is left is his to pick, in its turn there
                 if (!isPicked && store.isAwaited(id)) return
                 asked = null
-                val ids = if (others.isEmpty()) emptyMap() else finder.ids(manga, others.mapTo(HashSet()) { it.key })
+                val work = if (others.isEmpty()) null else identity.ids(manga, others.mapTo(HashSet()) { it.key })
                 // Meanwhile he may have answered
                 val stillOpen = finder.open(manga) - auto.pickedOn(id).mapNotNull(::siteOf)
-                val left = others.filter { it.key in ids && it.key in stillOpen }
-                    .associate { it.value.id to OnTracker.READY }
-                store.found(id, followed?.on.orEmpty().filterValues { it != OnTracker.TRACKED } + left, now())
+                val left = others.filter { it.key in work?.ids.orEmpty() && it.key in stillOpen }
+                val on = followed?.on.orEmpty().filterValues { it != OnTracker.TRACKED } +
+                    left.associate { it.value.id to OnTracker.READY }
+                store.found(id, on, now())
                 val unreached = followed?.waitsFor
                     ?: followed?.on?.entries?.find { it.value == OnTracker.UNREACHED }?.key
                 if (unreached != null) return failed(id, finder.tracker(unreached), isRefused = false)
                 unanswered = 0
-                settle(manga, followed, isReady = left.isNotEmpty())
+                // What the entries he has lead to is left to him only where they are no proof
+                val isSure = followed?.on.orEmpty().none { it.value == OnTracker.READY } &&
+                    left.all { work!!.proofOn(it.key).isSure }
+                settle(manga, followed, isReady = OnTracker.READY in on.values, isSure)
             } catch (e: Exception) {
                 failed(id, asked, e)
             } finally {
@@ -487,7 +492,7 @@ class LibraryScan(
         private suspend fun offer(manga: Manga): Boolean {
             val leftOut = finder.leftOutAs(manga) ?: return false
             val again = finder.readyAgain(manga)
-            val ids = if (again.isEmpty()) emptyMap() else finder.ids(manga, again.keys)
+            val ids = if (again.isEmpty()) emptyMap() else identity.ids(manga, again.keys).ids
             val on = again.filterKeys { it in ids }.ifEmpty { return false }
             store.found(manga.id, on.values.associate { it.id to OnTracker.READY }, now())
             settle(manga.id, ScanResult.READY, leftOut)
@@ -506,14 +511,14 @@ class LibraryScan(
 
         private suspend fun isTracked(id: Long) = store.isTracked(id, kept.get().since)
 
-        private suspend fun settle(manga: Manga, followed: AutoTracking.Followed?, isReady: Boolean) {
+        private suspend fun settle(manga: Manga, followed: AutoTracking.Followed?, isReady: Boolean, isSure: Boolean) {
             val on = followed?.on.orEmpty()
             val loggedOut = on.entries.find { it.value == OnTracker.LOGGED_OUT }?.key
             val refused = on.entries.find { it.value == OnTracker.REFUSED }?.key
             when {
                 isTracked(manga.id) -> settle(manga.id, ScanResult.TRACKED)
 
-                isReady -> settle(manga.id, ScanResult.READY)
+                isReady -> settle(manga.id, ScanResult.READY, NotTracked.UNSURE.takeIf { !isSure })
 
                 loggedOut != null -> settle(manga.id, ScanResult.NOT_TRACKED, NotTracked.LOGGED_OUT, loggedOut)
 
@@ -525,10 +530,10 @@ class LibraryScan(
                     settle(manga.id, ScanResult.NOTHING)
 
                 // What it knows by the id it would only find again
-                on.isNotEmpty() || finder.isKnownById(manga) || wishes.asked(manga).isGivenUp ->
+                on.isNotEmpty() || identity.isKnownById(manga) || wishes.asked(manga).isGivenUp ->
                     settle(manga.id, ScanResult.NOT_TRACKED, NotTracked.NO_MATCH)
 
-                finder.asksCatalog -> move(manga.id, ScanStep.TITLE)
+                said.matchesWithMangaBaka() -> move(manga.id, ScanStep.TITLE)
 
                 else -> {
                     val isUnreached = manga.source in leftAlone || store.hasSourceFailed(manga.id, kept.get().since)
@@ -571,22 +576,24 @@ class LibraryScan(
                         return settleClosed(manga)
 
                     // Its source named one meanwhile, or he said no to MangaBaka or to what it found
-                    finder.ready(manga).isNotEmpty() || !finder.asksCatalog || wishes.asked(manga).isGivenUp ->
+                    finder.ready(manga).isNotEmpty() || !said.matchesWithMangaBaka() || wishes.asked(manga).isGivenUp ->
                         return follow(id)
                 }
-                val known = titles.known(manga)
-                val matches = known ?: titles.search(manga)
+                val isKnown = identity.knownByName(manga) != null
+                // Locked or in incognito since a moment ago
+                val matches = identity.byName(manga) ?: return settleClosed(manga)
                 unanswered = 0
-                val leading = matches.filter { match -> open.keys.any { it in match.ids } }
+                val one = SameSeries.theOne(matches)
+                fun leads(match: Match) = open.keys.any { it in match.ids }
                 when {
-                    leading.isEmpty() -> settle(id, ScanResult.NOT_TRACKED, NotTracked.NO_MATCH)
+                    matches.none(::leads) -> settle(id, ScanResult.NOT_TRACKED, NotTracked.NO_MATCH)
+
+                    one != null && leads(one) -> settle(id, ScanResult.CHECK)
 
                     // With another of its name it may not be this one
-                    matches.size > 1 -> settle(id, ScanResult.NOT_TRACKED, NotTracked.SEVERAL_MATCHES)
-
-                    else -> settle(id, ScanResult.CHECK)
+                    else -> settle(id, ScanResult.NOT_TRACKED, NotTracked.SEVERAL_MATCHES)
                 }
-                if (known == null) delay(if (manga.title == manga.sourceTitle) pace else pace * 2)
+                if (!isKnown) delay(if (manga.title == manga.sourceTitle) pace else pace * 2)
             } catch (e: Exception) {
                 failed(id, by = null, e)
             }

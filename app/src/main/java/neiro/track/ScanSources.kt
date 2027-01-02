@@ -23,6 +23,7 @@ class ScanSources(
     private val sourceManager: SourceManager,
     private val getManga: GetManga,
     private val finder: TrackFinder,
+    private val said: TrackingAnswers,
     private val sourceAsked: SourceAsked,
     private val updateFromRemote: UpdateMangaFromRemote,
 ) {
@@ -47,8 +48,8 @@ class ScanSources(
 
     /** Whether ids on the sites [named] lead to a tracker it can be put on, by themselves or as MangaBaka is asked by them. */
     private fun TrackFinder.InLibrary.isLedToBy(named: Set<MangaTracker>): Boolean {
-        val isAsked = finder.asksCatalog && named.any { it in MangaBakaCatalog.ASKED_BY }
-        return open.keys.any { it in named || (isAsked && it in MangaBakaCatalog.TRACKERS) }
+        val isAsked = said.matchesWithMangaBaka() && named.any { it in CatalogSite.ASKED_BY }
+        return open.keys.any { it in named || (isAsked && it in CatalogSite.TRACKERS) }
     }
 
     /** Whether [source] named an id for any series. */

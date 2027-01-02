@@ -109,6 +109,7 @@ import neiro.series.FakeSharedPreferences
 import neiro.series.SeriesSettings
 import neiro.track.AutoTracking
 import neiro.track.AutoTrackingWorker
+import neiro.track.HiddenFromSites
 import neiro.track.ListEntry
 import neiro.track.TrackFinder
 import neiro.track.Tracking
@@ -360,6 +361,7 @@ internal class PinnedApp(
             every { supportsPrivateTracking } returns (id == 2L)
         }
 
+        private val hidden = HiddenFromSites(mockk { coEvery { await(any()) } returns false }, mockk())
         val parts = Tracking(
             data.db,
             data.edits,
@@ -367,6 +369,9 @@ internal class PinnedApp(
             store,
             both.map { MihonTracker(it, tracking) },
             scope,
+            tracks,
+            mockk(relaxed = true),
+            hidden::isHidden,
         )
         val said = parts.answers
         val finder = TrackFinder(
@@ -374,13 +379,10 @@ internal class PinnedApp(
             trackerManager,
             parts.logins,
             parts.wishes,
-            parts.proofs,
-            mockk { coEvery { await(any()) } returns false },
-            mockk(),
-            mockk(relaxed = true),
+            parts.identity,
+            hidden,
             said,
             GetLibraryManga(mangas),
-            store,
         )
         val auto = AutoTracking(
             context = context,
@@ -388,6 +390,7 @@ internal class PinnedApp(
             getManga = getManga,
             getChapters = getChapters,
             trackPreferences = tracking,
+            identity = parts.identity,
             finder = finder,
             logins = parts.logins,
             said = said,

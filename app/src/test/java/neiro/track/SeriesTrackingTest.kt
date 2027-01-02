@@ -236,7 +236,7 @@ class SeriesTrackingTest {
         page.list(backgroundScope)
         after(1)
         world.asked shouldBe listOf("Harbour")
-        world.app.titles.known(world.series.value.getValue(1)) shouldBe null
+        world.app.identity.knownByName(world.series.value.getValue(1)) shouldBe null
     }
 
     @Test

@@ -168,7 +168,7 @@ internal class TrackPageModel(
             view = view,
             scan = now.scan,
             lists = all.filter { it.count > 0 || it === filled },
-            isWithoutMangaBaka = !app.finder.asksCatalog,
+            isWithoutMangaBaka = !app.said.matchesWithMangaBaka(),
             readyOn = lists.readyOn(now),
             checkOn = lists.checkOn(now),
             to = now.to,

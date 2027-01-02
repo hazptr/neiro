@@ -10,9 +10,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import logcat.LogPriority
 import neiro.network.Connection
+import neiro.track.Identity
 import neiro.track.MangaBakaCatalog
 import neiro.track.MatchList
-import neiro.track.TrackFinder
+import neiro.track.entryBy
 import neiro.trackers.Details
 import neiro.trackers.Fact
 import neiro.trackers.Place
@@ -37,7 +38,7 @@ class DetailsAsker(
     private val context: Context,
     private val trackers: TrackerManager,
     private val details: TrackerDetails,
-    private val finder: TrackFinder,
+    private val identity: Identity,
     private val catalog: MangaBakaCatalog,
     private val getManga: GetManga,
     private val getTracks: GetTracks,
@@ -51,7 +52,7 @@ class DetailsAsker(
     internal suspend fun whom(manga: Manga): List<Long> {
         val language = context.resources.configuration.locales[0]?.language
         val on = getTracks.await(manga.id).mapTo(HashSet()) { it.trackerId }
-        if (finder.allIds(manga).keys.any { it in MangaBakaCatalog.ASKED_BY }) on += mangaBaka
+        if (identity.idsOf(manga).canBeAsked) on += mangaBaka
         val foreign = mapOf(trackers.shikimori.id to "ru", trackers.hikka.id to "uk", trackers.bangumi.id to "zh")
             .filterValues { it != language }
         return trackers.trackers.map { it.id }.filter { it in on && details.canAnswer(it) }
@@ -82,7 +83,8 @@ class DetailsAsker(
             details.of(link)
         } else {
             details.of(who) {
-                (entry ?: finder.onCatalog(manga, finder.allIds(manga)))?.let { Place(it, "", manga.source) }
+                // He asked, so it may be asked too, whatever the settings say
+                (entry ?: catalog.entryBy(identity.idsOf(manga).all)?.id)?.let { Place(it, "", manga.source) }
             }
         }
         return when (answer) {
