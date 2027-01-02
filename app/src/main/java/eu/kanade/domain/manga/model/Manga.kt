@@ -70,7 +70,8 @@ fun Manga.hasCustomCover(coverCache: CoverCache): Boolean {
 }
 
 fun Manga.getComicInfo(urls: List<String>, categories: List<String>?, sourceName: String): ComicInfo {
-    return toSManga().getComicInfo().copy(
+    // Neiro: a downloaded chapter names the series as the user does, not as the source
+    return toSourceManga().getComicInfo().copy(
         web = urls.toComicInfoWeb(),
         seriesGroup = categories?.let { ComicInfo.SeriesGroup(it.joinToString()) },
         categories = categories?.let { ComicInfo.CategoriesTachiyomi(it.joinToString()) },
