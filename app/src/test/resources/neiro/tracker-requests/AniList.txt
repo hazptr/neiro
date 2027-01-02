@@ -1,0 +1,292 @@
+# A chapter is read
+- the next one
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":6,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 6.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the first one
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":1,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":21}}
+  stored: chapter 1.0, of 10, status 1, score 0.0, from 2026-12-21, to null, private 0, entry 5
+- half a chapter on
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 5.5, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- half a chapter back
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the last one
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":0,"completedAt":{"year":2026,"month":12,"day":21}}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from null, to 2026-12-21, private 0, entry 5
+- the last one, started and with a score
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":70,"completedAt":{"year":2026,"month":12,"day":21}}
+  stored: chapter 10.0, of 10, status 2, score 70.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+- past the last one
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":12,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 12.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- of a completed series
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":11,"status":"COMPLETED","private":false,"score":0}
+  stored: chapter 11.0, of 10, status 2, score 0.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
+- the list is further than the app thinks
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 8.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the list is behind what the app thinks
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- of one on hold
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":4,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 4.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- the last one known, without a total
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 10.0, of 0, status 1, score 0.0, from null, to null, private 0, entry 5
+- the next one of a private entry
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":6,"status":"CURRENT","private":true,"score":0}
+  stored: chapter 6.0, of 10, status 1, score 0.0, from null, to null, private 1, entry 5
+- no longer on the list
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+  waits: 6.0 of 2026-12-21
+- again
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":4,"status":"REPEATING","private":false,"score":0}
+  stored: chapter 4.0, of 10, status 6, score 0.0, from null, to 2026-11-01, private 0, entry 5
+- again, the first one
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":1,"status":"REPEATING","private":false,"score":0}
+  stored: chapter 1.0, of 10, status 6, score 0.0, from null, to 2026-11-01, private 0, entry 5
+- again, the last one
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":0}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from null, to 2026-11-01, private 0, entry 5
+# A series is linked
+- not on the list, none read
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":0,"status":"PLANNING","private":false}
+  stored: chapter 0.0, of 10, status 5, score 0.0, from null, to null, private 0, entry 5
+- not on the list, 5 read
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":0,"status":"CURRENT","private":false}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{},"completedAt":{}}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- not on the list, 5 and a half read
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":0,"status":"CURRENT","private":false}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{},"completedAt":{}}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 5.5, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- not on the list, all read
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":0,"status":"CURRENT","private":false}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":0,"startedAt":{},"completedAt":{"year":2026,"month":12,"day":21}}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1},"completedAt":{"year":2026,"month":12,"day":10}}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01, to 2026-12-10, private 0, entry 5
+- not on the list, all read, without a total
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":0,"status":"CURRENT","private":false}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"CURRENT","private":false,"score":0,"startedAt":{},"completedAt":{}}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 10.0, of 0, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- not on the list, read past the last
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":0,"status":"CURRENT","private":false}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":12,"status":"CURRENT","private":false,"score":0,"startedAt":{},"completedAt":{}}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":12,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 12.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- on the list, none read
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- on the list, further here
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":7,"status":"CURRENT","private":false,"score":0}
+  stored: chapter 7.0, of 10, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
+- on the list, half a chapter further here
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 5.5, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- on the list, further there
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":7,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":7,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 7.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- on the list, all read here
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":9,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":0,"completedAt":{"year":2026,"month":12,"day":21}}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1},"completedAt":{"year":2026,"month":12,"day":10}}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01, to 2026-12-10, private 0, entry 5
+- planned, further here
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":0,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- on hold, further here
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":3,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- completed, further here
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":12,"status":"COMPLETED","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":12,"status":"COMPLETED","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 12.0, of 10, status 2, score 0.0, from 2026-12-01, to 2026-11-01, private 0, entry 5
+- rereading, further here
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":3,"status":"REPEATING","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"REPEATING","private":false,"score":0}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"REPEATING","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1}}
+  stored: chapter 5.0, of 10, status 6, score 0.0, from 2026-12-01, to 2026-11-01, private 0, entry 5
+# Neiro links a series
+- not on the list, none read
+  new on the list: true
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":0,"status":"PLANNING","private":false}
+  stored: chapter 0.0, of 10, status 5, score 0.0, from null, to null, private 0, entry 5
+- not on the list, 5 read
+  new on the list: true
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":5,"status":"CURRENT","private":false}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- not on the list, all read
+  new on the list: true
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":10,"status":"CURRENT","private":false}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1},"completedAt":{"year":2026,"month":12,"day":10}}
+  stored: chapter 10.0, of 10, status 2, score 0.0, from 2026-12-01, to 2026-12-10, private 0, entry 5
+- not on the list, read past the last
+  new on the list: true
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  POST https://graphql.anilist.co/ AniListAddManga {"manga_id":7,"progress":10,"status":"CURRENT","private":false}
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":1},"completedAt":{}}
+  stored: chapter 10.0, of 10, status 1, score 0.0, from 2026-12-01, to null, private 0, entry 5
+- on the list, further here
+  new on the list: false
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- on hold, further here
+  new on the list: false
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 3.0, of 10, status 3, score 70.0, from 2026-11-01, to null, private 0, entry 5
+# A refresh
+- further there
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 7.0, of 10, status 1, score 0.0, from null, to null, private 1, entry 5
+- further here
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 3.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+- completed there
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 10.0, of 10, status 2, score 70.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
+- on hold there
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 5.0, of 10, status 3, score 0.0, from null, to null, private 0, entry 5
+- rereading there
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 2.0, of 10, status 6, score 0.0, from null, to 2026-11-01, private 0, entry 5
+- without a total
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 5.0, of 0, status 1, score 0.0, from null, to null, private 0, entry 5
+- no longer on the list
+  failed: Could not find manga
+  POST https://graphql.anilist.co/ AniListGetLibManga {"user_id":3,"manga_id":7}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from null, to null, private 0, entry 5
+# A dialog
+- status 1
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- status 2
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{"year":2026,"month":12,"day":21}}
+  stored: chapter 10.0, of 10, status 2, score 70.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+- status 3
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"PAUSED","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 3, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- status 4
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"DROPPED","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 4, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- status 5
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"PLANNING","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 5, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- status 6
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"REPEATING","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 6, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- completed on a day
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{"year":2026,"month":11,"day":1}}
+  stored: chapter 10.0, of 10, status 2, score 70.0, from 2026-11-01, to 2026-11-01, private 0, entry 5
+- chapter 0
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":0,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 0.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- chapter 6
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":6,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 6.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- chapter 10
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"COMPLETED","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{"year":2026,"month":12,"day":21}}
+  stored: chapter 10.0, of 10, status 2, score 70.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+- chapter 12
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":12,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 12.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- chapter 1 of one not started
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":1,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":12,"day":21},"completedAt":{}}
+  stored: chapter 1.0, of 10, status 1, score 0.0, from 2026-12-21, to null, private 0, entry 5
+- chapter 6 of one on hold
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":6,"status":"PAUSED","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 6.0, of 10, status 3, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- chapter 1 of one read again
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":1,"status":"REPEATING","private":false,"score":0,"startedAt":{},"completedAt":{}}
+  stored: chapter 1.0, of 10, status 6, score 0.0, from null, to null, private 0, entry 5
+- completed, without a total
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"COMPLETED","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{"year":2026,"month":12,"day":21}}
+  stored: chapter 5.0, of 0, status 2, score 70.0, from 2026-11-01, to 2026-12-21, private 0, entry 5
+- chapter 10, without a total
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":10,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 10.0, of 0, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- score 7
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- no score
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":0,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 0.0, from 2026-11-01, to null, private 0, entry 5
+- another start
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":2},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from 2026-11-02, to null, private 0, entry 5
+- no start
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":70,"startedAt":{},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from null, to null, private 0, entry 5
+- an end
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{"year":2026,"month":11,"day":2}}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from 2026-11-01, to 2026-11-02, private 0, entry 5
+- no end
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- private
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":true,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 1, entry 5
+- no longer private
+  POST https://graphql.anilist.co/ AniListUpdateManga {"library_id":5,"progress":5,"status":"CURRENT","private":false,"score":70,"startedAt":{"year":2026,"month":11,"day":1},"completedAt":{}}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+- taken off the list
+  POST https://graphql.anilist.co/ AniListDeleteManga {"library_id":5}
+  stored: chapter 5.0, of 10, status 1, score 70.0, from 2026-11-01, to null, private 0, entry 5
+# What the requests ask
+query AniListGetLibManga($user_id: Int!, $manga_id: Int!) { Page { mediaList(userId: $user_id, type: MANGA, mediaId: $manga_id) { id status scoreRaw: score(format: POINT_100) progress private startedAt { year month day } completedAt { year month day } media { __typename ...MangaFragment } } } } fragment MangaFragment on Media { id staff { edges { role node { name { userPreferred } } } } title { userPreferred } coverImage { large } format countryOfOrigin status chapters description startDate { year month day } averageScore }
+mutation AniListUpdateManga($library_id: Int!, $progress: Int!, $status: MediaListStatus!, $private: Boolean!, $score: Int!, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput) { SaveMediaListEntry(id: $library_id, progress: $progress, status: $status, private: $private, scoreRaw: $score, startedAt: $startedAt, completedAt: $completedAt) { id } }
+mutation AniListAddManga($manga_id: Int!, $progress: Int!, $status: MediaListStatus!, $private: Boolean!) { SaveMediaListEntry(mediaId: $manga_id, progress: $progress, status: $status, private: $private) { id } }
+mutation AniListDeleteManga($library_id: Int!) { DeleteMediaListEntry(id: $library_id) { deleted } }
